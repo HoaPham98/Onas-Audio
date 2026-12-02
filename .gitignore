@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/audiocpp.dll
+assets/vieneu/models/
+assets/vieneu/g2p/
+*.log
