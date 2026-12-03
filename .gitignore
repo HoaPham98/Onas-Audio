@@ -1,7 +1,20 @@
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/audiocpp.dll
+# Rust / Cargo
+target/
+**/*.rs.bk
+
+# Flutter / Dart
+apps/onas_app/.dart_tool/
+apps/onas_app/build/
+apps/onas_app/.flutter-plugins
+apps/onas_app/.flutter-plugins-dependencies
+apps/onas_app/windows/flutter/ephemeral/
+apps/onas_app/linux/flutter/ephemeral/
+apps/onas_app/macos/Flutter/ephemeral/
+apps/onas_app/ios/Flutter/ephemeral/
+apps/onas_app/.metadata
+
+# Large model & dictionary assets (fetched via scripts/fetch_assets.py)
 assets/vieneu/models/
 assets/vieneu/g2p/
+
 *.log

@@ -9,6 +9,13 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-03 — Flutter + FRB v2 (Native Assets) + `crates/onas-core` Windows Verification
+- **Setup**: Removed Tauri PoC shell (`src/`, `src-tauri/`); extracted `crates/onas-core` (`flutter_rust_bridge = 2.13.0`) and created `apps/onas_app` (Flutter `3.47.7`, Dart `3.13.5`) with `hook/build.dart` bundling `onas_core.dll` and prebuilt `audiocpp.dll` (`DynamicLoadingBundled`).
+- **Observed Results (`onas_app.exe`, 4 CPU threads, warm session)**:
+  - Multi-sentence VI+EN+numbers paragraph: `TTFA = 141 ms`, `186 frames` (`14.90 s` audio), `elapsed = 4.76 s`, `RTF = 0.319`, `underruns = 0`.
+  - Short sentence `"Xin chào."` (PR #234): `TTFA = 145 ms`, `11 frames` (`0.88 s` audio), `elapsed = 0.40 s`, `RTF = 0.457`, `underruns = 0`.
+- **Automated Checks**: `cargo test -p onas-core` (`4 passed, 1 ignored`), `dart analyze` (0 issues), `flutter test` with `mockito` + `WidgetTester` (`4 passed`).
+
 ## 2026-12-03 — Thin Rust Core Boundary (DB & EPUB Moved to Flutter)
 - **Decision**: Keep local database (`drift`/SQLite/ObjectBox) and EPUB parsing (Dart `Isolate`) inside `apps/onas_app` (Flutter/Dart) rather than `crates/onas-core`.
 - **Rationale**: Eliminates unnecessary FFI serialization for library queries, reading progress updates, and chapter text/cover rendering, while leveraging Flutter's reactive DB ecosystem (`drift` streams). `crates/onas-core` stays a focused, stateless speech/audio engine (`sea-g2p-rs` + `libaudiocpp` + `cpal`/WAV).

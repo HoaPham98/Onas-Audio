@@ -1,0 +1,16 @@
+[package]
+name = "onas-core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "onas_core"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+cpal = "0.15"
+ringbuf = "0.4"
+sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", tag = "v0.11.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

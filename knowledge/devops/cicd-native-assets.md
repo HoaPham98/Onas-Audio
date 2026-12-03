@@ -57,6 +57,7 @@ Compiling `audio.cpp` (`ggml` + `sentencepiece` + C++17) from source inside ever
 ### Windows (`x86_64-pc-windows-msvc`) & macOS (`aarch64-apple-darwin`)
 - Bundle `audiocpp.dll` / `libaudiocpp.dylib` alongside `onas_core.dll` / `libonas_core.dylib`.
 - Keep large runtime assets (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, voices) **outside** app installers; download into `app_support_dir` on first launch.
+- **Local Windows Agent Sandbox Note**: Running `flutter` / `dart` CLI inside a restricted sandbox hangs on `D:\tools\flutter\bin\cache\lockfile`; invoke `flutter` and `dart` outside the sandbox (`BypassSandbox: true`), while reading `D:\tools\flutter\bin\cache\flutter.version.json` for version checks.
 
 ## Related
 - [[monorepo-flutter-rust]]

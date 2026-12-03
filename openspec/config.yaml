@@ -13,6 +13,7 @@ context: |
     - Widget & responsive UI tests: use skills `flutter-add-widget-test` (`WidgetTester`), `flutter-apply-architecture-best-practices`, and `flutter-build-responsive-layout` (desktop + mobile).
     - Integration tests: use skill `flutter-add-integration-test` for end-to-end library/playback flows.
     - Accessibility: invoke `flutter_a11y_agent` on new/updated screens.
+  - Windows Agent Environment Note: `flutter` and `dart` CLI wrappers hang in the restricted sandbox when locking/writing `D:\tools\flutter\bin\cache\lockfile`; run `flutter` and `dart` commands with `BypassSandbox: true` (while `cargo` and `openspec` run sandboxed).
 
 rules:
   proposal:
