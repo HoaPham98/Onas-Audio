@@ -70,7 +70,7 @@ enum EnginePhase {
   uninitialized,
   initializing,
   ready,
-  speaking,
+  synthesizing,
   stopping,
   error,
 }
@@ -79,9 +79,6 @@ class EngineStatus {
   final EnginePhase phase;
   final String? assetRoot;
   final int threads;
-  final String? audioDevice;
-  final int? audioSampleRate;
-  final int? audioChannels;
   final String buildVersion;
   final String? lastError;
 
@@ -89,9 +86,6 @@ class EngineStatus {
     required this.phase,
     this.assetRoot,
     required this.threads,
-    this.audioDevice,
-    this.audioSampleRate,
-    this.audioChannels,
     required this.buildVersion,
     this.lastError,
   });
@@ -101,9 +95,6 @@ class EngineStatus {
       phase.hashCode ^
       assetRoot.hashCode ^
       threads.hashCode ^
-      audioDevice.hashCode ^
-      audioSampleRate.hashCode ^
-      audioChannels.hashCode ^
       buildVersion.hashCode ^
       lastError.hashCode;
 
@@ -115,9 +106,6 @@ class EngineStatus {
           phase == other.phase &&
           assetRoot == other.assetRoot &&
           threads == other.threads &&
-          audioDevice == other.audioDevice &&
-          audioSampleRate == other.audioSampleRate &&
-          audioChannels == other.audioChannels &&
           buildVersion == other.buildVersion &&
           lastError == other.lastError;
 }
@@ -129,7 +117,6 @@ class StreamingMetricsEvent {
   final double audioDurationS;
   final double elapsedS;
   final double? rtf;
-  final BigInt underruns;
   final String? phonemesPreview;
   final String? error;
 
@@ -140,7 +127,6 @@ class StreamingMetricsEvent {
     required this.audioDurationS,
     required this.elapsedS,
     this.rtf,
-    required this.underruns,
     this.phonemesPreview,
     this.error,
   });
@@ -153,7 +139,6 @@ class StreamingMetricsEvent {
       audioDurationS.hashCode ^
       elapsedS.hashCode ^
       rtf.hashCode ^
-      underruns.hashCode ^
       phonemesPreview.hashCode ^
       error.hashCode;
 
@@ -168,7 +153,6 @@ class StreamingMetricsEvent {
           audioDurationS == other.audioDurationS &&
           elapsedS == other.elapsedS &&
           rtf == other.rtf &&
-          underruns == other.underruns &&
           phonemesPreview == other.phonemesPreview &&
           error == other.error;
 }

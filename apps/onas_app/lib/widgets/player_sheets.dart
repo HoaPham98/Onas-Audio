@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/player_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
+import '../models/audiobook_models.dart';
 import '../theme/onas_theme.dart';
 
 /// Persistent Mini-Player dock displayed above bottom nav (Compact) or at the
@@ -26,12 +29,18 @@ class MiniPlayerBar extends StatelessWidget {
 
         final palette = OnasThemeExtension.of(context);
         final chapter = controller.activeChapter;
-        final pos = PlayerController.formatDuration(
-          controller.positionInChapterSeconds,
-        );
+        final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
+        final posSec = controller.positionInChapterSeconds.clamp(0, maxSec);
+        final bufSec = controller.bufferedSecondsInChapter.clamp(0, maxSec);
+        final posRatio = (posSec / maxSec).clamp(0.0, 1.0);
+        final bufRatio = (bufSec / maxSec).clamp(0.0, 1.0);
+        final pos = PlayerController.formatDuration(posSec);
         final dur = PlayerController.formatDuration(
           controller.chapterDurationSeconds,
         );
+        final isBusy =
+            controller.isInitializingEngine || controller.isBuffering;
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
         return Material(
           color: palette.surface,
@@ -39,82 +48,161 @@ class MiniPlayerBar extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: palette.border)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    excludeSemantics: true,
-                    label: 'Mở trình phát đầy đủ cho ${book.title}',
-                    child: InkWell(
-                      onTap: onExpand,
-                      borderRadius: BorderRadius.circular(10),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: book.coverColor,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.menu_book_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    book.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  Text(
-                                    chapter?.title ?? book.author,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: palette.primary),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '$pos / $dur',
-                              style: OnasTheme.tabular(
-                                Theme.of(context).textTheme.labelSmall ??
-                                    const TextStyle(fontSize: 11),
-                              ).copyWith(color: palette.primary),
-                            ),
-                          ],
+                ExcludeSemantics(
+                  child: SizedBox(
+                    height: 3,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: palette.border.withValues(alpha: 0.4)),
+                        FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: bufRatio,
+                          child: ColoredBox(
+                            color: palette.accent.withValues(alpha: 0.28),
+                          ),
                         ),
-                      ),
+                        FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: posRatio,
+                          child: ColoredBox(color: palette.accent),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: controller.togglePlayPause,
-                  tooltip: controller.isPlaying ? 'Tạm dừng' : 'Phát',
-                  icon: Icon(
-                    controller.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          label: 'Mở trình phát đầy đủ cho ${book.title}',
+                          child: InkWell(
+                            onTap: onExpand,
+                            borderRadius: BorderRadius.circular(10),
+                            child: ExcludeSemantics(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                child: Row(
+                                  children: [
+                                    _BookCoverArt(
+                                      book: book,
+                                      size: 40,
+                                      radius: 8,
+                                      iconSize: 20,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            book.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          Text(
+                                            chapter?.title ?? book.author,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: palette.primary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '$pos / $dur',
+                                      style: OnasTheme.tabular(
+                                        Theme.of(context)
+                                                .textTheme
+                                                .labelSmall ??
+                                            const TextStyle(fontSize: 11),
+                                      ).copyWith(color: palette.primary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        child: IconButton(
+                          onPressed: () => controller.seekBySeconds(-15),
+                          tooltip: 'Tua lùi 15 giây',
+                          icon: const _SkipBadgeIcon(
+                            seconds: 15,
+                            forward: false,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (isBusy)
+                            ExcludeSemantics(
+                              child: IgnorePointer(
+                                child: SizedBox(
+                                  width: 46,
+                                  height: 46,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    value: reduceMotion ? 0.65 : null,
+                                    color: palette.accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            child: IconButton.filled(
+                              onPressed: controller.togglePlayPause,
+                              tooltip: controller.isPlaying
+                                  ? 'Tạm dừng'
+                                  : 'Phát',
+                              icon: Icon(
+                                controller.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -140,7 +228,7 @@ class FullPlayerView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Đang phát'),
+        title: Semantics(header: true, child: const Text('Đang phát')),
         leading: IconButton(
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
           tooltip: 'Đóng trình phát',
@@ -266,27 +354,22 @@ class _PlayerContextPane extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          width: compactArtwork ? 96 : 152,
-          height: compactArtwork ? 96 : 152,
-          decoration: BoxDecoration(
-            color: book.coverColor,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.auto_stories_rounded,
-            size: compactArtwork ? 44 : 64,
-            color: Colors.white,
-          ),
+        _BookCoverArt(
+          book: book,
+          size: compactArtwork ? 96 : 152,
+          radius: 18,
+          iconSize: compactArtwork ? 44 : 64,
         ),
         const SizedBox(height: 14),
-        Text(
-          book.title,
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        Semantics(
+          header: true,
+          child: Text(
+            book.title,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
         const SizedBox(height: 4),
         Text(
@@ -296,6 +379,29 @@ class _PlayerContextPane extends StatelessWidget {
             context,
           ).textTheme.bodyMedium?.copyWith(color: palette.secondary),
         ),
+        if (controller.isChapterPinned ||
+            controller.isInitializingEngine ||
+            controller.isBuffering) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: palette.accentSoft,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: palette.border),
+            ),
+            child: Text(
+              controller.isInitializingEngine
+                  ? 'Đang khởi tạo giọng đọc offline...'
+                  : controller.isBuffering
+                  ? 'Đang chuẩn bị âm thanh...'
+                  : 'Đã ghim chương offline',
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: palette.secondary),
+            ),
+          ),
+        ],
         if (sentence != null) ...[
           const SizedBox(height: 12),
           Container(
@@ -318,157 +424,573 @@ class _PlayerContextPane extends StatelessWidget {
   }
 }
 
-class _PlayerControlsPane extends StatelessWidget {
+class _PlayerControlsPane extends StatefulWidget {
   const _PlayerControlsPane({required this.controller, required this.palette});
 
   final PlayerController controller;
   final OnasPalette palette;
 
   @override
-  Widget build(BuildContext context) {
-    final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
-    final posSec = controller.positionInChapterSeconds.clamp(0, maxSec);
-    final timeStyle = OnasTheme.tabular(
-      Theme.of(context).textTheme.labelMedium ?? const TextStyle(fontSize: 12),
-    ).copyWith(color: palette.primary);
+  State<_PlayerControlsPane> createState() => _PlayerControlsPaneState();
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          label: 'Tiến độ phát chương',
-          child: Slider(
-            value: posSec.toDouble(),
-            max: maxSec.toDouble(),
-            activeColor: palette.accent,
-            semanticFormatterCallback: (v) =>
-                PlayerController.formatDuration(v.round()),
-            onChanged: (v) => controller.seekBySeconds(v.round() - posSec),
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(PlayerController.formatDuration(posSec), style: timeStyle),
-            Text(PlayerController.formatDuration(maxSec), style: timeStyle),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.outlined(
-              onPressed: () => controller.seekBySeconds(-15),
-              tooltip: 'Tua lùi 15 giây',
-              icon: const Icon(Icons.fast_rewind_rounded),
-            ),
-            const SizedBox(width: 12),
-            Semantics(
-              button: true,
-              excludeSemantics: true,
-              label: controller.isPlaying ? 'Tạm dừng' : 'Phát sách nói',
-              child: SizedBox(
-                width: 64,
-                height: 64,
-                child: FilledButton(
-                  onPressed: controller.togglePlayPause,
-                  style: FilledButton.styleFrom(shape: const CircleBorder()),
-                  child: Icon(
-                    controller.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    size: 32,
+class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
+  double? _dragSeconds;
+
+  String _shortVoiceLabel(String preset) {
+    final parenIdx = preset.indexOf('(');
+    return (parenIdx > 0 ? preset.substring(0, parenIdx) : preset).trim();
+  }
+
+  String _sleepLabel(PlayerController c) {
+    final rem = c.sleepRemainingSeconds;
+    if (rem != null) return PlayerController.formatDuration(rem);
+    if (c.sleepTimerMinutes == kSleepTimerEndOfChapter) return 'Hết chương';
+    if (c.sleepTimerMinutes != null) return '${c.sleepTimerMinutes}p';
+    return 'Hẹn giờ';
+  }
+
+  void _showSpeedSheet(BuildContext context, PlayerController controller) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (ctx, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Tốc độ phát • ${controller.speed.toStringAsFixed(2)}x',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            IconButton.outlined(
-              onPressed: () => controller.seekBySeconds(15),
-              tooltip: 'Tua tới 15 giây',
-              icon: const Icon(Icons.fast_forward_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            Semantics(
-              label: 'Tốc độ phát',
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: DropdownButton<double>(
-                  value: controller.speed,
-                  onChanged: (v) {
-                    if (v != null) controller.setSpeed(v);
-                  },
-                  items: kOnasPlaybackSpeeds
+                const SizedBox(height: 12),
+                Semantics(
+                  label: 'Tốc độ phát',
+                  child: Slider(
+                    value: controller.speed,
+                    min: 0.8,
+                    max: 2.0,
+                    divisions: 24,
+                    label: '${controller.speed.toStringAsFixed(2)}x',
+                    semanticFormatterCallback: (v) =>
+                        '${v.toStringAsFixed(2)}x',
+                    onChanged: controller.setSpeed,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: kOnasPlaybackSpeeds
                       .map(
-                        (s) => DropdownMenuItem(
-                          value: s,
-                          child: Text(
-                            '${s}x',
-                            style: OnasTheme.tabular(
-                              const TextStyle(fontSize: 14),
-                            ),
+                        (s) => ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          child: ChoiceChip(
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            label: Text('${s}x'),
+                            selected: (controller.speed - s).abs() < 0.01,
+                            onSelected: (_) => controller.setSpeed(s),
                           ),
                         ),
                       )
                       .toList(),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showVoiceSheet(BuildContext context, PlayerController controller) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Chọn giọng đọc offline',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
-            Semantics(
-              label: 'Chọn giọng đọc',
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: 48,
-                  minWidth: 48,
-                  maxWidth: 240,
+            for (final voice in kOnasVoicePresets)
+              ListTile(
+                minTileHeight: 48,
+                leading: Icon(
+                  controller.selectedVoice == voice
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
                 ),
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: controller.selectedVoice,
-                  onChanged: (v) {
-                    if (v != null) controller.setVoice(v);
-                  },
-                  items: kOnasVoicePresets
-                      .map(
-                        (voice) => DropdownMenuItem(
-                          value: voice,
-                          child: Text(voice, overflow: TextOverflow.ellipsis),
-                        ),
-                      )
-                      .toList(),
+                title: Text(voice),
+                selected: controller.selectedVoice == voice,
+                onTap: () {
+                  controller.setVoice(voice);
+                  Navigator.of(ctx).pop();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSleepTimerSheet(BuildContext context, PlayerController controller) {
+    final options = <(int?, String)>[
+      (null, 'Không hẹn'),
+      (15, '15 phút'),
+      (30, '30 phút'),
+      (60, '60 phút'),
+      (kSleepTimerEndOfChapter, 'Hết chương hiện tại'),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Hẹn giờ tắt',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
-            Semantics(
-              label: 'Hẹn giờ tắt',
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: DropdownButton<int?>(
-                  value: controller.sleepTimerMinutes,
-                  hint: const Text('Hẹn giờ tắt'),
-                  onChanged: controller.setSleepTimer,
-                  items: const [
-                    DropdownMenuItem<int?>(
-                      value: null,
-                      child: Text('Không hẹn'),
+            for (final (value, label) in options)
+              ListTile(
+                minTileHeight: 48,
+                leading: Icon(
+                  controller.sleepTimerMinutes == value
+                      ? Icons.check_circle_rounded
+                      : Icons.timer_outlined,
+                ),
+                title: Text(label),
+                selected: controller.sleepTimerMinutes == value,
+                onTap: () {
+                  controller.setSleepTimer(value);
+                  Navigator.of(ctx).pop();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final palette = widget.palette;
+    final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
+    final posSec = (_dragSeconds?.round() ?? controller.positionInChapterSeconds)
+        .clamp(0, maxSec);
+    final bufferedSec = controller.bufferedSecondsInChapter
+        .clamp(posSec, maxSec)
+        .toDouble();
+    final timeStyle = OnasTheme.tabular(
+      Theme.of(context).textTheme.labelMedium ?? const TextStyle(fontSize: 12),
+    ).copyWith(color: palette.primary);
+    final isBusy = controller.isInitializingEngine || controller.isBuffering;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (controller.playbackError != null) ...[
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Material(
+              color: colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.error_outline_rounded,
+                        color: colorScheme.onErrorContainer,
+                      ),
                     ),
-                    DropdownMenuItem<int?>(value: 15, child: Text('15 phút')),
-                    DropdownMenuItem<int?>(value: 30, child: Text('30 phút')),
-                    DropdownMenuItem<int?>(value: 60, child: Text('60 phút')),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        controller.playbackError!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: TextButton.icon(
+                        onPressed: controller.retryPlayback,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Thử lại'),
+                      ),
+                    ),
                   ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Semantics(
+          label: 'Tiến độ phát chương',
+          child: Slider(
+            value: posSec.toDouble(),
+            secondaryTrackValue: bufferedSec,
+            max: maxSec.toDouble(),
+            activeColor: palette.accent,
+            secondaryActiveColor: palette.accent.withValues(alpha: 0.32),
+            semanticFormatterCallback: (v) =>
+                PlayerController.formatDuration(v.round()),
+            onChanged: (v) => setState(() => _dragSeconds = v),
+            onChangeEnd: (v) {
+              setState(() => _dragSeconds = null);
+              controller.seekBySeconds(
+                v.round() - controller.positionInChapterSeconds,
+              );
+            },
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              PlayerController.formatDuration(posSec),
+              semanticsLabel:
+                  'Đã phát ${PlayerController.formatDuration(posSec)}',
+              style: timeStyle,
+            ),
+            Text(
+              PlayerController.formatDuration(maxSec),
+              semanticsLabel:
+                  'Tổng thời lượng ${PlayerController.formatDuration(maxSec)}',
+              style: timeStyle,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: IconButton.outlined(
+                onPressed: controller.hasPreviousChapter
+                    ? controller.previousChapter
+                    : null,
+                tooltip: 'Chương trước',
+                icon: const Icon(Icons.skip_previous_rounded),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: IconButton.outlined(
+                onPressed: () => controller.seekBySeconds(-15),
+                tooltip: 'Tua lùi 15 giây',
+                icon: const _SkipBadgeIcon(seconds: 15, forward: false),
+              ),
+            ),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                if (isBusy)
+                  ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: SizedBox(
+                        width: 72,
+                        height: 72,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          value: reduceMotion ? 0.65 : null,
+                          color: palette.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: FilledButton(
+                    onPressed: controller.togglePlayPause,
+                    style: FilledButton.styleFrom(shape: const CircleBorder()),
+                    child: Icon(
+                      controller.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 32,
+                      semanticLabel: controller.isPlaying
+                          ? 'Tạm dừng'
+                          : 'Phát sách nói',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: IconButton.outlined(
+                onPressed: () => controller.seekBySeconds(15),
+                tooltip: 'Tua tới 15 giây',
+                icon: const _SkipBadgeIcon(seconds: 15, forward: true),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: IconButton.outlined(
+                onPressed: controller.hasNextChapter
+                    ? controller.nextChapter
+                    : null,
+                tooltip: 'Chương sau',
+                icon: const Icon(Icons.skip_next_rounded),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            _ActionDockButton(
+              icon: Icons.speed_rounded,
+              label: '${controller.speed.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}x',
+              semanticLabel: 'Tốc độ phát ${controller.speed}x',
+              palette: palette,
+              onTap: () => _showSpeedSheet(context, controller),
+            ),
+            _ActionDockButton(
+              icon: Icons.record_voice_over_rounded,
+              label: _shortVoiceLabel(controller.selectedVoice),
+              semanticLabel: 'Giọng đọc ${controller.selectedVoice}',
+              palette: palette,
+              onTap: () => _showVoiceSheet(context, controller),
+            ),
+            _ActionDockButton(
+              icon: Icons.bedtime_outlined,
+              label: _sleepLabel(controller),
+              semanticLabel: 'Hẹn giờ tắt: ${_sleepLabel(controller)}',
+              selected: controller.sleepTimerMinutes != null,
+              palette: palette,
+              onTap: () => _showSleepTimerSheet(context, controller),
+            ),
+            _ActionDockButton(
+              icon: controller.isChapterPinned
+                  ? Icons.push_pin_rounded
+                  : Icons.push_pin_outlined,
+              label: controller.isChapterPinned ? 'Đã ghim' : 'Ghim offline',
+              semanticLabel: controller.isChapterPinned
+                  ? 'Bỏ ghim chương offline'
+                  : 'Ghim chương offline',
+              selected: controller.isChapterPinned,
+              palette: palette,
+              onTap: controller.toggleChapterPinned,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ActionDockButton extends StatelessWidget {
+  const _ActionDockButton({
+    required this.icon,
+    required this.label,
+    required this.semanticLabel,
+    required this.palette,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String semanticLabel;
+  final OnasPalette palette;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: ExcludeSemantics(
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 76, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? palette.accentSoft : palette.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? palette.accent : palette.border,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? palette.accent : palette.primary,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OnasTheme.tabular(
+                    Theme.of(context).textTheme.labelSmall ??
+                        const TextStyle(fontSize: 11),
+                  ).copyWith(
+                    color: selected ? palette.foreground : palette.secondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkipBadgeIcon extends StatelessWidget {
+  const _SkipBadgeIcon({required this.seconds, required this.forward});
+
+  final int seconds;
+  final bool forward;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(
+              forward ? Icons.refresh_rounded : Icons.replay_rounded,
+              size: 26,
+            ),
+            Positioned(
+              bottom: 1,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                color: Theme.of(context).colorScheme.surface,
+                child: MediaQuery.withNoTextScaling(
+                  child: Text(
+                    '$seconds',
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
+                    ),
+                  ),
                 ),
               ),
             ),
           ],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _BookCoverArt extends StatelessWidget {
+  const _BookCoverArt({
+    required this.book,
+    required this.size,
+    required this.radius,
+    required this.iconSize,
+  });
+
+  final Audiobook book;
+  final double size;
+  final double radius;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: book.coverColor,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.auto_stories_rounded,
+        color: Colors.white,
+        size: iconSize,
+      ),
+    );
+
+    final path = book.coverImagePath;
+    if (path == null || path.isEmpty) {
+      return ExcludeSemantics(child: fallback);
+    }
+
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.file(
+          File(path),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' show Color, ThemeMode;
 import '../epub/epub_isolate_parser.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
+import '../services/audio_player_backend.dart';
 import '../theme/onas_theme.dart';
 import 'onas_database.dart' hide Chapter, Sentence;
 
@@ -16,6 +17,7 @@ class PersistedAppSettings {
     this.selectedVoice,
     this.activeBookId,
     this.packingConfig = const UtterancePackingConfig(),
+    this.audioPlayerEngine = AudioPlayerEngine.justAudio,
   });
 
   final ThemeMode themeMode;
@@ -24,6 +26,7 @@ class PersistedAppSettings {
   final String? selectedVoice;
   final String? activeBookId;
   final UtterancePackingConfig packingConfig;
+  final AudioPlayerEngine audioPlayerEngine;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -38,6 +41,7 @@ class AudiobookRepository {
   static const _kSelectedVoice = 'selectedVoice';
   static const _kActiveBookId = 'activeBookId';
   static const _kPackingConfig = 'packingConfigJson';
+  static const _kAudioPlayerEngine = 'audioPlayerEngine';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -439,6 +443,11 @@ class AudiobookRepository {
       } catch (_) {}
     }
 
+    final audioPlayerEngine = AudioPlayerEngine.values.firstWhere(
+      (e) => e.name == map[_kAudioPlayerEngine],
+      orElse: () => AudioPlayerEngine.justAudio,
+    );
+
     return PersistedAppSettings(
       themeMode: themeMode,
       lightPreset: lightPreset,
@@ -446,6 +455,7 @@ class AudiobookRepository {
       selectedVoice: map[_kSelectedVoice],
       activeBookId: map[_kActiveBookId],
       packingConfig: packingConfig,
+      audioPlayerEngine: audioPlayerEngine,
     );
   }
 
@@ -466,6 +476,9 @@ class AudiobookRepository {
 
   Future<void> savePackingConfig(UtterancePackingConfig config) =>
       _putSetting(_kPackingConfig, config.toJsonString());
+
+  Future<void> saveAudioPlayerEngine(AudioPlayerEngine engine) =>
+      _putSetting(_kAudioPlayerEngine, engine.name);
 
   Future<void> _putSetting(String key, String value) async {
     await _db

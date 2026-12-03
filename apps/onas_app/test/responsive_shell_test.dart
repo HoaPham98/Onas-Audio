@@ -8,6 +8,7 @@ import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/main.dart';
 import 'package:onas_app/models/audiobook_models.dart';
+import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 import 'package:onas_app/widgets/player_sheets.dart';
@@ -170,10 +171,14 @@ void main() {
       tester,
     ) async {
       final themeCtrl = ThemeController(initialMode: ThemeMode.dark);
+      final playerCtrl = PlayerController(
+        initialBook: buildSampleLibrary().first,
+      );
       await _pumpAppAtSize(
         tester,
         size: const Size(1280, 860),
         themeController: themeCtrl,
+        playerController: playerCtrl,
       );
 
       await tester.tap(find.text('Giọng & Engine'));
@@ -187,6 +192,84 @@ void main() {
       await tester.tap(find.text('Paperwhite Stone'));
       await tester.pumpAndSettle();
       expect(themeCtrl.lightPreset, OnasLightPreset.tonalStone);
+
+      await tester.tap(find.text(AudioPlayerEngine.soloud.label));
+      await tester.pumpAndSettle();
+      expect(playerCtrl.audioPlayerEngine, AudioPlayerEngine.soloud);
+
+      await tester.tap(find.text(AudioPlayerEngine.justAudio.label));
+      await tester.pumpAndSettle();
+      expect(playerCtrl.audioPlayerEngine, AudioPlayerEngine.justAudio);
     });
+
+    testWidgets(
+      'FullPlayerView includes 5-button transport and Action Dock bottom sheets',
+      (tester) async {
+        await _pumpAppAtSize(tester, size: const Size(400, 820));
+
+        expect(find.byTooltip('Tua lùi 15 giây'), findsOneWidget);
+
+        await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FullPlayerView), findsOneWidget);
+        expect(find.byTooltip('Chương trước'), findsOneWidget);
+        expect(find.byTooltip('Chương sau'), findsOneWidget);
+        expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
+
+        await tester.tap(find.text('Hẹn giờ'));
+        await tester.pumpAndSettle();
+        expect(find.text('Hết chương hiện tại'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ReaderScreen pauses auto-scroll on manual drag and resumes on button tap',
+      (tester) async {
+        final longBook = Audiobook(
+          id: 'long_b1',
+          title: 'Long Book',
+          author: 'Author',
+          language: 'VI',
+          coverColor: const Color(0xFF334455),
+          chapters: [
+            Chapter(
+              id: 'c1',
+              title: 'Chương 1',
+              sentences: [
+                for (var i = 0; i < 20; i++)
+                  Sentence(
+                    id: 's$i',
+                    text: 'Đây là câu số ${i + 1} đủ dài để danh sách có thể cuộn được.',
+                    durationSeconds: 4,
+                  ),
+              ],
+            ),
+          ],
+        );
+        await _pumpAppAtSize(
+          tester,
+          size: const Size(400, 600),
+          playerController: PlayerController(initialBook: longBook),
+        );
+
+        await tester.tap(find.text('Đọc & Nghe'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Quay lại câu đang phát'), findsNothing);
+
+        await tester.drag(
+          find.byKey(const PageStorageKey<String>('reader_sentence_list')),
+          const Offset(0, -180),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Quay lại câu đang phát'), findsOneWidget);
+
+        await tester.tap(find.text('Quay lại câu đang phát'));
+        await tester.pumpAndSettle();
+        expect(find.text('Quay lại câu đang phát'), findsNothing);
+      },
+    );
   });
 }

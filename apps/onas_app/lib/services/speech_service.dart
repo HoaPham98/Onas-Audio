@@ -9,7 +9,7 @@ export '../src/rust/engine.dart'
         EngineStatus,
         StreamingMetricsEvent;
 
-/// Abstract contract for the speech synthesis engine, allowing `mockito`
+/// Abstract contract for the pure 1x speech synthesis engine, allowing `mockito`
 /// injection in unit and widget tests without loading native libraries.
 abstract class SpeechEngineService {
   Future<String> defaultAssetRoot();
@@ -23,9 +23,25 @@ abstract class SpeechEngineService {
     required int threads,
   });
 
-  Future<void> speak(String text);
+  Future<rust_api.WavCacheInfo?> synthesizeToWav({
+    required String text,
+    required String cacheWavPath,
+    int trailingPauseMs = 0,
+  });
 
-  Future<EngineStatus> stop();
+  Future<void> cancelSynthesis();
+
+  Future<rust_api.WavCacheInfo> writeSilenceWav({
+    required String outputPath,
+    required int durationMs,
+    int sampleRate = 48000,
+  });
+
+  Future<rust_api.MergedChapterInfo> mergeChapterWav({
+    required List<rust_api.MergeSegmentRequest> segments,
+    required String outputPath,
+    required int defaultSampleRate,
+  });
 
   Stream<EngineStatus> subscribeStatus();
 
@@ -51,10 +67,40 @@ class FrbSpeechEngineService implements SpeechEngineService {
       rust_api.initEngine(assetRoot: assetRoot, threads: threads);
 
   @override
-  Future<void> speak(String text) => rust_api.speak(text: text);
+  Future<rust_api.WavCacheInfo?> synthesizeToWav({
+    required String text,
+    required String cacheWavPath,
+    int trailingPauseMs = 0,
+  }) => rust_api.synthesizeToWav(
+    text: text,
+    cacheWavPath: cacheWavPath,
+    trailingPauseMs: trailingPauseMs,
+  );
 
   @override
-  Future<EngineStatus> stop() => rust_api.stop();
+  Future<void> cancelSynthesis() => rust_api.cancelSynthesis();
+
+  @override
+  Future<rust_api.WavCacheInfo> writeSilenceWav({
+    required String outputPath,
+    required int durationMs,
+    int sampleRate = 48000,
+  }) => rust_api.writeSilenceWav(
+    outputPath: outputPath,
+    durationMs: durationMs,
+    sampleRate: sampleRate,
+  );
+
+  @override
+  Future<rust_api.MergedChapterInfo> mergeChapterWav({
+    required List<rust_api.MergeSegmentRequest> segments,
+    required String outputPath,
+    required int defaultSampleRate,
+  }) => rust_api.mergeChapterWav(
+    segments: segments,
+    outputPath: outputPath,
+    defaultSampleRate: defaultSampleRate,
+  );
 
   @override
   Stream<EngineStatus> subscribeStatus() => rust_api.subscribeStatus();

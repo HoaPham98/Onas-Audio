@@ -21,7 +21,7 @@ class UtterancePackingConfig {
 
   /// Canonical signature used to detect stale cached `tts_utterances` rows.
   String get signature =>
-      's$minSyllables-c$minChars-m$maxClauseChars-p$pauseMs-b$sceneBreakPauseMs';
+      's$minSyllables-c$minChars-m$maxClauseChars-p$pauseMs-b$sceneBreakPauseMs-v2';
 
   Map<String, dynamic> toJson() => {
     'minSyllables': minSyllables,

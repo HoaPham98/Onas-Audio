@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../controllers/player_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
@@ -52,7 +53,9 @@ class ReaderScreen extends StatelessWidget {
         final readerPane = _SentenceReaderPane(
           book: book,
           chapter: chapter,
-          activeSentenceIndex: controller.sentenceIndex,
+          activeRangeStart: controller.activeRangeStart,
+          activeRangeEnd: controller.activeRangeEnd,
+          isPlaying: controller.isPlaying,
           showTocButton: !spec.hasVerticalSplit,
           onOpenToc: () => _openTocSheet(context, book),
           onSelectSentence: controller.selectSentence,
@@ -139,11 +142,13 @@ class _ChapterTocList extends StatelessWidget {
   }
 }
 
-class _SentenceReaderPane extends StatelessWidget {
+class _SentenceReaderPane extends StatefulWidget {
   const _SentenceReaderPane({
     required this.book,
     required this.chapter,
-    required this.activeSentenceIndex,
+    required this.activeRangeStart,
+    required this.activeRangeEnd,
+    required this.isPlaying,
     required this.showTocButton,
     required this.onOpenToc,
     required this.onSelectSentence,
@@ -151,10 +156,60 @@ class _SentenceReaderPane extends StatelessWidget {
 
   final Audiobook book;
   final Chapter chapter;
-  final int activeSentenceIndex;
+  final int activeRangeStart;
+  final int activeRangeEnd;
+  final bool isPlaying;
   final bool showTocButton;
   final VoidCallback onOpenToc;
   final ValueChanged<int> onSelectSentence;
+
+  @override
+  State<_SentenceReaderPane> createState() => _SentenceReaderPaneState();
+}
+
+class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _sentenceKeys = {};
+  bool _autoScrollPaused = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SentenceReaderPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.chapter.id != oldWidget.chapter.id) {
+      _autoScrollPaused = false;
+      _sentenceKeys.clear();
+      return;
+    }
+    if (widget.activeRangeStart != oldWidget.activeRangeStart &&
+        !_autoScrollPaused &&
+        widget.isPlaying) {
+      _scheduleScrollToActive();
+    }
+  }
+
+  GlobalKey _keyForIndex(int index) =>
+      _sentenceKeys.putIfAbsent(index, GlobalKey.new);
+
+  void _scheduleScrollToActive() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _sentenceKeys[widget.activeRangeStart]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: 0.25,
+        );
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +228,7 @@ class _SentenceReaderPane extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        chapter.title,
+                        widget.chapter.title,
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: palette.secondary,
@@ -181,7 +236,7 @@ class _SentenceReaderPane extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${book.title} — ${book.author}',
+                      '${widget.book.title} — ${widget.book.author}',
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall?.copyWith(color: palette.primary),
@@ -189,10 +244,10 @@ class _SentenceReaderPane extends StatelessWidget {
                   ],
                 ),
               ),
-              if (showTocButton) ...[
+              if (widget.showTocButton) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: onOpenToc,
+                  onPressed: widget.onOpenToc,
                   icon: const Icon(Icons.list_rounded),
                   label: const Text('Mục lục'),
                 ),
@@ -202,46 +257,103 @@ class _SentenceReaderPane extends StatelessWidget {
         ),
         const Divider(height: 1),
         Expanded(
-          child: ListView.separated(
-            key: const PageStorageKey<String>('reader_sentence_list'),
-            padding: const EdgeInsets.all(16),
-            itemCount: chapter.sentences.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final sentence = chapter.sentences[index];
-              final isActive = index == activeSentenceIndex;
-              return Semantics(
-                button: true,
-                selected: isActive,
-                excludeSemantics: true,
-                label: 'Câu ${index + 1}: ${sentence.text}',
-                child: InkWell(
-                  onTap: () => onSelectSentence(index),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isActive ? palette.accentSoft : palette.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isActive ? palette.accent : palette.border,
-                        width: isActive ? 2 : 1,
-                      ),
-                    ),
-                    child: Text(
-                      sentence.text,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyLarge?.copyWith(height: 1.55),
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Stack(
+              children: [
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.direction != ScrollDirection.idle &&
+                          !_autoScrollPaused) {
+                        setState(() => _autoScrollPaused = true);
+                      }
+                      return false;
+                    },
+                    child: ListView.separated(
+                      key: const PageStorageKey<String>('reader_sentence_list'),
+                      controller: _scrollController,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: widget.chapter.sentences.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final sentence = widget.chapter.sentences[index];
+                        final isActive =
+                            index >= widget.activeRangeStart &&
+                            index <= widget.activeRangeEnd;
+                        return Semantics(
+                          key: _keyForIndex(index),
+                          button: true,
+                          selected: isActive,
+                          label: 'Câu ${index + 1}: ${sentence.text}',
+                          child: InkWell(
+                            onTap: () {
+                              if (_autoScrollPaused) {
+                                setState(() => _autoScrollPaused = false);
+                              }
+                              widget.onSelectSentence(index);
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: ExcludeSemantics(
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isActive
+                                      ? palette.accentSoft
+                                      : palette.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isActive
+                                        ? palette.accent
+                                        : palette.border,
+                                    width: isActive ? 2 : 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  sentence.text,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodyLarge?.copyWith(height: 1.55),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
-              );
-            },
+                if (_autoScrollPaused)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: FocusTraversalOrder(
+                        order: const NumericFocusOrder(0),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: FloatingActionButton.extended(
+                            heroTag: 'reader_resume_autoscroll',
+                            onPressed: () {
+                              setState(() => _autoScrollPaused = false);
+                              _scheduleScrollToActive();
+                            },
+                            icon: const Icon(Icons.my_location_rounded),
+                            label: const Text('Quay lại câu đang phát'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],

@@ -9,6 +9,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `engine`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> defaultAssetRoot() =>
     RustLib.instance.api.crateApiDefaultAssetRoot();
@@ -26,13 +27,139 @@ Future<EngineStatus> initEngine({
   threads: threads,
 );
 
-Future<void> speak({required String text}) =>
-    RustLib.instance.api.crateApiSpeak(text: text);
-
-Future<EngineStatus> stop() => RustLib.instance.api.crateApiStop();
-
 Stream<EngineStatus> subscribeStatus() =>
     RustLib.instance.api.crateApiSubscribeStatus();
 
 Stream<StreamingMetricsEvent> subscribeMetrics() =>
     RustLib.instance.api.crateApiSubscribeMetrics();
+
+Future<WavCacheInfo?> synthesizeToWav({
+  required String text,
+  required String cacheWavPath,
+  required int trailingPauseMs,
+}) => RustLib.instance.api.crateApiSynthesizeToWav(
+  text: text,
+  cacheWavPath: cacheWavPath,
+  trailingPauseMs: trailingPauseMs,
+);
+
+Future<void> cancelSynthesis() =>
+    RustLib.instance.api.crateApiCancelSynthesis();
+
+Future<WavCacheInfo> writeSilenceWav({
+  required String outputPath,
+  required int durationMs,
+  required int sampleRate,
+}) => RustLib.instance.api.crateApiWriteSilenceWav(
+  outputPath: outputPath,
+  durationMs: durationMs,
+  sampleRate: sampleRate,
+);
+
+Future<MergedChapterInfo> mergeChapterWav({
+  required List<MergeSegmentRequest> segments,
+  required String outputPath,
+  required int defaultSampleRate,
+}) => RustLib.instance.api.crateApiMergeChapterWav(
+  segments: segments,
+  outputPath: outputPath,
+  defaultSampleRate: defaultSampleRate,
+);
+
+class ChapterSegmentOffset {
+  final int index;
+  final BigInt startMs;
+  final BigInt endMs;
+
+  const ChapterSegmentOffset({
+    required this.index,
+    required this.startMs,
+    required this.endMs,
+  });
+
+  @override
+  int get hashCode => index.hashCode ^ startMs.hashCode ^ endMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterSegmentOffset &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          startMs == other.startMs &&
+          endMs == other.endMs;
+}
+
+class MergeSegmentRequest {
+  final String? wavPath;
+  final int pauseMs;
+
+  const MergeSegmentRequest({this.wavPath, required this.pauseMs});
+
+  @override
+  int get hashCode => wavPath.hashCode ^ pauseMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MergeSegmentRequest &&
+          runtimeType == other.runtimeType &&
+          wavPath == other.wavPath &&
+          pauseMs == other.pauseMs;
+}
+
+class MergedChapterInfo {
+  final String filePath;
+  final BigInt durationMs;
+  final BigInt sizeBytes;
+  final List<ChapterSegmentOffset> segmentOffsets;
+
+  const MergedChapterInfo({
+    required this.filePath,
+    required this.durationMs,
+    required this.sizeBytes,
+    required this.segmentOffsets,
+  });
+
+  @override
+  int get hashCode =>
+      filePath.hashCode ^
+      durationMs.hashCode ^
+      sizeBytes.hashCode ^
+      segmentOffsets.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MergedChapterInfo &&
+          runtimeType == other.runtimeType &&
+          filePath == other.filePath &&
+          durationMs == other.durationMs &&
+          sizeBytes == other.sizeBytes &&
+          segmentOffsets == other.segmentOffsets;
+}
+
+class WavCacheInfo {
+  final String filePath;
+  final BigInt durationMs;
+  final BigInt sizeBytes;
+
+  const WavCacheInfo({
+    required this.filePath,
+    required this.durationMs,
+    required this.sizeBytes,
+  });
+
+  @override
+  int get hashCode =>
+      filePath.hashCode ^ durationMs.hashCode ^ sizeBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WavCacheInfo &&
+          runtimeType == other.runtimeType &&
+          filePath == other.filePath &&
+          durationMs == other.durationMs &&
+          sizeBytes == other.sizeBytes;
+}

@@ -28,14 +28,6 @@ pub fn init_engine(asset_root: String, threads: i32) -> Result<EngineStatus, Str
     engine().init_engine(PathBuf::from(asset_root), threads)
 }
 
-pub fn speak(text: String) -> Result<(), String> {
-    engine().speak(text)
-}
-
-pub fn stop() -> EngineStatus {
-    engine().stop()
-}
-
 pub fn subscribe_status(sink: crate::frb_generated::StreamSink<EngineStatus>) -> Result<(), String> {
     engine().set_status_callback(Arc::new(move |status| {
         let _ = sink.add(status);
@@ -50,4 +42,100 @@ pub fn subscribe_metrics(
         let _ = sink.add(metrics);
     }));
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct WavCacheInfo {
+    pub file_path: String,
+    pub duration_ms: u64,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct MergeSegmentRequest {
+    pub wav_path: Option<String>,
+    pub pause_ms: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChapterSegmentOffset {
+    pub index: u32,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct MergedChapterInfo {
+    pub file_path: String,
+    pub duration_ms: u64,
+    pub size_bytes: u64,
+    pub segment_offsets: Vec<ChapterSegmentOffset>,
+}
+
+pub fn synthesize_to_wav(
+    text: String,
+    cache_wav_path: String,
+    trailing_pause_ms: u32,
+) -> Result<Option<WavCacheInfo>, String> {
+    let res = engine().synthesize_to_wav(text, cache_wav_path, trailing_pause_ms)?;
+    Ok(res.map(|w| WavCacheInfo {
+        file_path: w.file_path,
+        duration_ms: w.duration_ms,
+        size_bytes: w.size_bytes,
+    }))
+}
+
+pub fn cancel_synthesis() -> Result<(), String> {
+    engine().cancel_synthesis()
+}
+
+pub fn write_silence_wav(
+    output_path: String,
+    duration_ms: u32,
+    sample_rate: u32,
+) -> Result<WavCacheInfo, String> {
+    let res = crate::wav_cache::write_silence_wav(
+        std::path::Path::new(&output_path),
+        duration_ms,
+        sample_rate,
+    )?;
+    Ok(WavCacheInfo {
+        file_path: res.file_path,
+        duration_ms: res.duration_ms,
+        size_bytes: res.size_bytes,
+    })
+}
+
+pub fn merge_chapter_wav(
+    segments: Vec<MergeSegmentRequest>,
+    output_path: String,
+    default_sample_rate: u32,
+) -> Result<MergedChapterInfo, String> {
+    let inputs: Vec<crate::wav_cache::MergeSegmentInput> = segments
+        .into_iter()
+        .map(|s| crate::wav_cache::MergeSegmentInput {
+            wav_path: s.wav_path,
+            pause_ms: s.pause_ms,
+        })
+        .collect();
+    let merged = crate::wav_cache::merge_chapter_wav(
+        &inputs,
+        std::path::Path::new(&output_path),
+        default_sample_rate,
+    )?;
+    Ok(MergedChapterInfo {
+        file_path: merged.file_path,
+        duration_ms: merged.duration_ms,
+        size_bytes: merged.size_bytes,
+        segment_offsets: merged
+            .segment_offsets
+            .into_iter()
+            .enumerate()
+            .map(|(idx, o)| ChapterSegmentOffset {
+                index: idx as u32,
+                start_ms: o.start_ms,
+                end_ms: o.end_ms,
+            })
+            .collect(),
+    })
 }

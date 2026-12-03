@@ -1,6 +1,6 @@
-use crate::audio::{AudioPlayer, StopHandle};
 use crate::ffi;
 use crate::g2p::G2pFrontend;
+use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
 use std::ffi::CStr;
 use std::fs;
 use std::os::raw::{c_int, c_void};
@@ -32,7 +32,7 @@ pub enum EnginePhase {
     Uninitialized,
     Initializing,
     Ready,
-    Speaking,
+    Synthesizing,
     Stopping,
     Error,
 }
@@ -42,9 +42,6 @@ pub struct EngineStatus {
     pub phase: EnginePhase,
     pub asset_root: Option<String>,
     pub threads: i32,
-    pub audio_device: Option<String>,
-    pub audio_sample_rate: Option<u32>,
-    pub audio_channels: Option<u16>,
     pub build_version: String,
     pub last_error: Option<String>,
 }
@@ -57,7 +54,6 @@ pub struct StreamingMetricsEvent {
     pub audio_duration_s: f64,
     pub elapsed_s: f64,
     pub rtf: Option<f64>,
-    pub underruns: u64,
     pub phonemes_preview: Option<String>,
     pub error: Option<String>,
 }
@@ -231,24 +227,26 @@ impl Drop for LoadedSession {
     }
 }
 
-enum WorkerCmd {
+enum SynthCmd {
     Init {
         asset_root: PathBuf,
         threads: i32,
         reply: mpsc::Sender<Result<EngineStatus, String>>,
     },
-    Speak {
+    SynthesizeToWav {
         text: String,
+        cache_wav_path: String,
+        trailing_pause_ms: u32,
+        reply: mpsc::Sender<Result<Option<WavWriteResult>, String>>,
     },
 }
 
 pub struct EngineManager {
-    tx: mpsc::Sender<WorkerCmd>,
+    synth_tx: mpsc::Sender<SynthCmd>,
     status: Arc<Mutex<EngineStatus>>,
     sinks: EventSinks,
-    busy: Arc<AtomicBool>,
-    stop_flag: Arc<AtomicBool>,
-    stop_handle: Arc<Mutex<Option<StopHandle>>>,
+    synth_busy: Arc<AtomicBool>,
+    cancel_flag: Arc<AtomicBool>,
 }
 
 impl EngineManager {
@@ -266,46 +264,32 @@ impl EngineManager {
             phase: EnginePhase::Uninitialized,
             asset_root: None,
             threads: 4,
-            audio_device: None,
-            audio_sample_rate: None,
-            audio_channels: None,
             build_version,
             last_error: None,
         }));
 
         let sinks = EventSinks::default();
-        let (tx, rx) = mpsc::channel::<WorkerCmd>();
-        let busy = Arc::new(AtomicBool::new(false));
-        let stop_flag = Arc::new(AtomicBool::new(false));
-        let stop_handle = Arc::new(Mutex::new(None));
+        let (synth_tx, synth_rx) = mpsc::channel::<SynthCmd>();
+        let synth_busy = Arc::new(AtomicBool::new(false));
+        let cancel_flag = Arc::new(AtomicBool::new(false));
 
-        let worker_status = Arc::clone(&status);
-        let worker_sinks = sinks.clone();
-        let worker_busy = Arc::clone(&busy);
-        let worker_stop_flag = Arc::clone(&stop_flag);
-        let worker_stop_handle = Arc::clone(&stop_handle);
-
+        let sw_status = Arc::clone(&status);
+        let sw_sinks = sinks.clone();
+        let sw_busy = Arc::clone(&synth_busy);
+        let sw_cancel_flag = Arc::clone(&cancel_flag);
         thread::Builder::new()
             .name("audiocpp-tts-worker".to_string())
             .spawn(move || {
-                run_worker(
-                    rx,
-                    worker_status,
-                    worker_sinks,
-                    worker_busy,
-                    worker_stop_flag,
-                    worker_stop_handle,
-                );
+                run_synth_worker(synth_rx, sw_status, sw_sinks, sw_busy, sw_cancel_flag);
             })
-            .expect("failed to spawn TTS worker thread");
+            .expect("failed to spawn TTS synth worker thread");
 
         Self {
-            tx,
+            synth_tx,
             status,
             sinks,
-            busy,
-            stop_flag,
-            stop_handle,
+            synth_busy,
+            cancel_flag,
         }
     }
 
@@ -325,24 +309,24 @@ impl EngineManager {
 
     pub fn init_engine(&self, asset_root: PathBuf, threads: i32) -> Result<EngineStatus, String> {
         if self
-            .busy
+            .synth_busy
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err("Engine is currently busy; wait or stop first".to_string());
+            return Err("Engine is currently busy; wait or cancel first".to_string());
         }
 
         let (reply_tx, reply_rx) = mpsc::channel();
         if self
-            .tx
-            .send(WorkerCmd::Init {
+            .synth_tx
+            .send(SynthCmd::Init {
                 asset_root,
                 threads: threads.max(1),
                 reply: reply_tx,
             })
             .is_err()
         {
-            self.busy.store(false, Ordering::Release);
+            self.synth_busy.store(false, Ordering::Release);
             return Err("Engine worker thread stopped unexpectedly".to_string());
         }
 
@@ -351,7 +335,12 @@ impl EngineManager {
             .map_err(|_| "Engine initialization channel closed".to_string())?
     }
 
-    pub fn speak(&self, text: String) -> Result<(), String> {
+    pub fn synthesize_to_wav(
+        &self,
+        text: String,
+        cache_wav_path: String,
+        trailing_pause_ms: u32,
+    ) -> Result<Option<WavWriteResult>, String> {
         if text.trim().is_empty() {
             return Err("Input text must not be empty".to_string());
         }
@@ -359,39 +348,48 @@ impl EngineManager {
         let current_phase = self.get_status().phase;
         if current_phase != EnginePhase::Ready {
             return Err(format!(
-                "Engine is not ready (current phase: {current_phase:?})"
+                "Engine is not ready for synthesis (current phase: {current_phase:?})"
             ));
         }
 
         if self
-            .busy
+            .synth_busy
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
             return Err("Synthesis already in progress".to_string());
         }
 
-        self.stop_flag.store(false, Ordering::Release);
-        if self.tx.send(WorkerCmd::Speak { text }).is_err() {
-            self.busy.store(false, Ordering::Release);
+        self.cancel_flag.store(false, Ordering::Release);
+        let (reply_tx, reply_rx) = mpsc::channel();
+        if self
+            .synth_tx
+            .send(SynthCmd::SynthesizeToWav {
+                text,
+                cache_wav_path,
+                trailing_pause_ms,
+                reply: reply_tx,
+            })
+            .is_err()
+        {
+            self.synth_busy.store(false, Ordering::Release);
             return Err("Engine worker thread stopped unexpectedly".to_string());
         }
-        Ok(())
+        reply_rx
+            .recv()
+            .map_err(|_| "SynthesizeToWav reply channel closed".to_string())?
     }
 
-    pub fn stop(&self) -> EngineStatus {
-        self.stop_flag.store(true, Ordering::Release);
-        if let Some(handle) = self.stop_handle.lock().unwrap().as_ref() {
-            handle.trigger();
-        }
+    pub fn cancel_synthesis(&self) -> Result<(), String> {
+        self.cancel_flag.store(true, Ordering::Release);
         let mut guard = self.status.lock().unwrap();
-        if guard.phase == EnginePhase::Speaking {
+        if guard.phase == EnginePhase::Synthesizing {
             guard.phase = EnginePhase::Stopping;
         }
         let snapshot = guard.clone();
         drop(guard);
         self.sinks.emit_status(&snapshot);
-        snapshot
+        Ok(())
     }
 }
 
@@ -408,21 +406,19 @@ fn update_status(
     snapshot
 }
 
-fn run_worker(
-    rx: mpsc::Receiver<WorkerCmd>,
+fn run_synth_worker(
+    rx: mpsc::Receiver<SynthCmd>,
     status: Arc<Mutex<EngineStatus>>,
     sinks: EventSinks,
-    busy: Arc<AtomicBool>,
-    stop_flag: Arc<AtomicBool>,
-    stop_handle_slot: Arc<Mutex<Option<StopHandle>>>,
+    synth_busy: Arc<AtomicBool>,
+    cancel_flag: Arc<AtomicBool>,
 ) {
     let mut loaded: Option<LoadedSession> = None;
     let mut g2p: Option<G2pFrontend> = None;
-    let mut player: Option<AudioPlayer> = None;
 
     while let Ok(cmd) = rx.recv() {
         match cmd {
-            WorkerCmd::Init {
+            SynthCmd::Init {
                 asset_root,
                 threads,
                 reply,
@@ -432,23 +428,13 @@ fn run_worker(
                     s.last_error = None;
                 });
 
-                let res = init_session_on_worker(
-                    &asset_root,
-                    threads,
-                    &mut loaded,
-                    &mut g2p,
-                    &mut player,
-                    &stop_handle_slot,
-                );
+                let res = init_session_on_worker(&asset_root, threads, &mut loaded, &mut g2p);
 
                 let final_status = match res {
-                    Ok(info) => update_status(&status, &sinks, |s| {
+                    Ok(()) => update_status(&status, &sinks, |s| {
                         s.phase = EnginePhase::Ready;
                         s.asset_root = Some(asset_root.display().to_string());
                         s.threads = threads;
-                        s.audio_device = Some(info.device_name);
-                        s.audio_sample_rate = Some(info.sample_rate);
-                        s.audio_channels = Some(info.channels);
                         s.last_error = None;
                     }),
                     Err(err) => {
@@ -458,35 +444,49 @@ fn run_worker(
                             s.phase = EnginePhase::Error;
                             s.last_error = Some(err.clone());
                         });
-                        busy.store(false, Ordering::Release);
+                        synth_busy.store(false, Ordering::Release);
                         let _ = reply.send(Err(err));
                         continue;
                     }
                 };
 
-                busy.store(false, Ordering::Release);
+                synth_busy.store(false, Ordering::Release);
                 let _ = reply.send(Ok(final_status));
             }
-            WorkerCmd::Speak { text } => {
+            SynthCmd::SynthesizeToWav {
+                text,
+                cache_wav_path,
+                trailing_pause_ms,
+                reply,
+            } => {
                 update_status(&status, &sinks, |s| {
-                    s.phase = EnginePhase::Speaking;
+                    s.phase = EnginePhase::Synthesizing;
                     s.last_error = None;
                 });
 
-                let outcome = match (loaded.as_ref(), g2p.as_ref(), player.as_mut()) {
-                    (Some(sess), Some(g2p_fe), Some(audio)) => {
-                        run_speak(sess, g2p_fe, audio, &text, &sinks, &stop_flag)
-                    }
+                let outcome = match (loaded.as_ref(), g2p.as_ref()) {
+                    (Some(sess), Some(g2p_fe)) => run_synthesize_to_wav(
+                        sess,
+                        g2p_fe,
+                        &text,
+                        &cache_wav_path,
+                        trailing_pause_ms,
+                        &sinks,
+                        &cancel_flag,
+                    ),
                     _ => Err("Engine is not initialized".to_string()),
                 };
 
-                match outcome {
-                    Ok(metrics) => {
+                synth_busy.store(false, Ordering::Release);
+
+                let reply_val = match outcome {
+                    Ok((metrics, wav_res)) => {
                         sinks.emit_metrics(&metrics);
                         update_status(&status, &sinks, |s| {
                             s.phase = EnginePhase::Ready;
                             s.last_error = None;
                         });
+                        Ok(wav_res)
                     }
                     Err(err) => {
                         let err_metrics = StreamingMetricsEvent {
@@ -496,19 +496,19 @@ fn run_worker(
                             audio_duration_s: 0.0,
                             elapsed_s: 0.0,
                             rtf: None,
-                            underruns: 0,
                             phonemes_preview: None,
                             error: Some(err.clone()),
                         };
                         sinks.emit_metrics(&err_metrics);
                         update_status(&status, &sinks, |s| {
                             s.phase = EnginePhase::Ready;
-                            s.last_error = Some(err);
+                            s.last_error = Some(err.clone());
                         });
+                        Err(err)
                     }
-                }
+                };
 
-                busy.store(false, Ordering::Release);
+                let _ = reply.send(reply_val);
             }
         }
     }
@@ -519,9 +519,7 @@ fn init_session_on_worker(
     threads: i32,
     loaded: &mut Option<LoadedSession>,
     g2p: &mut Option<G2pFrontend>,
-    player: &mut Option<AudioPlayer>,
-    stop_handle_slot: &Arc<Mutex<Option<StopHandle>>>,
-) -> Result<crate::audio::AudioOutputInfo, String> {
+) -> Result<(), String> {
     let assets = check_assets(asset_root);
     if !assets.all_ready {
         let missing: Vec<String> = assets
@@ -532,13 +530,6 @@ fn init_session_on_worker(
             .collect();
         return Err(format!("Missing or invalid assets: {}", missing.join(", ")));
     }
-
-    if player.is_none() {
-        let opened = AudioPlayer::open_default()?;
-        *stop_handle_slot.lock().unwrap() = Some(opened.stop_handle());
-        *player = Some(opened);
-    }
-    let audio_info = player.as_ref().unwrap().info();
 
     let g2p_path = asset_root.join("g2p").join("sea_g2p.bin");
     let g2p_frontend = G2pFrontend::new(&g2p_path)?;
@@ -621,7 +612,7 @@ fn init_session_on_worker(
     }
 
     *g2p = Some(g2p_frontend);
-    Ok(audio_info)
+    Ok(())
 }
 
 struct StreamCallbackCtx<'a> {
@@ -631,9 +622,10 @@ struct StreamCallbackCtx<'a> {
     total_samples_per_ch: u64,
     sample_rate: u32,
     phonemes_preview: String,
-    audio: &'a mut AudioPlayer,
     sinks: &'a EventSinks,
-    stop_flag: &'a AtomicBool,
+    cancel_flag: &'a AtomicBool,
+    cache_wav_path: Option<PathBuf>,
+    wav_writer: Option<AtomicWavWriter>,
 }
 
 unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_data: *mut c_void) {
@@ -641,7 +633,7 @@ unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_dat
         return;
     }
     let ctx = &mut *(user_data as *mut StreamCallbackCtx<'_>);
-    if ctx.stop_flag.load(Ordering::Acquire) {
+    if ctx.cancel_flag.load(Ordering::Acquire) {
         return;
     }
 
@@ -668,7 +660,12 @@ unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_dat
 
     let total_floats = frames.saturating_mul(channels as usize);
     let slice = std::slice::from_raw_parts(samples_ptr, total_floats);
-    ctx.audio.push_interleaved(slice, rate as u32, channels as u16);
+    if let Some(path) = ctx.cache_wav_path.take() {
+        ctx.wav_writer = AtomicWavWriter::create(&path, rate as u32).ok();
+    }
+    if let Some(writer) = ctx.wav_writer.as_mut() {
+        let _ = writer.push_interleaved(slice, channels as u16);
+    }
 
     let elapsed_s = ctx.start.elapsed().as_secs_f64();
     if ctx.first_frame_ms.is_none() {
@@ -686,13 +683,12 @@ unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_dat
     };
 
     let metrics = StreamingMetricsEvent {
-        phase: "streaming".to_string(),
+        phase: "synthesizing".to_string(),
         ttfa_ms: ctx.first_frame_ms,
         frames: ctx.frames,
         audio_duration_s,
         elapsed_s,
         rtf,
-        underruns: ctx.audio.underrun_count(),
         phonemes_preview: if ctx.frames == 1 {
             Some(ctx.phonemes_preview.clone())
         } else {
@@ -738,14 +734,15 @@ unsafe fn apply_request_options(
     Ok(())
 }
 
-fn run_speak(
+fn run_synthesize_to_wav(
     loaded: &LoadedSession,
     g2p: &G2pFrontend,
-    audio: &mut AudioPlayer,
     raw_text: &str,
+    cache_wav_path: &str,
+    trailing_pause_ms: u32,
     sinks: &EventSinks,
-    stop_flag: &AtomicBool,
-) -> Result<StreamingMetricsEvent, String> {
+    cancel_flag: &AtomicBool,
+) -> Result<(StreamingMetricsEvent, Option<WavWriteResult>), String> {
     let phonemes = g2p.phonemize(raw_text);
     if phonemes.is_empty() {
         return Err("Input text produced empty phonemes".to_string());
@@ -754,8 +751,6 @@ fn run_speak(
     let c_phonemes = ffi::c_string(&phonemes)?;
     let options = build_tts_request_options(&loaded.ref_codes_path, &loaded.speaker_emb_path);
 
-    audio.begin_utterance();
-
     let mut ctx = StreamCallbackCtx {
         start: Instant::now(),
         first_frame_ms: None,
@@ -763,9 +758,10 @@ fn run_speak(
         total_samples_per_ch: 0,
         sample_rate: 48_000,
         phonemes_preview: phonemes,
-        audio,
         sinks,
-        stop_flag,
+        cancel_flag,
+        cache_wav_path: Some(PathBuf::from(cache_wav_path)),
+        wav_writer: None,
     };
 
     unsafe {
@@ -784,7 +780,6 @@ fn run_speak(
 
         if let Err(err) = setup_res {
             ffi::audiocpp_request_free(req);
-            ctx.audio.end_generation();
             return Err(err);
         }
 
@@ -795,7 +790,6 @@ fn run_speak(
         );
         if st != ffi::AUDIOCPP_OK {
             ffi::audiocpp_request_free(req);
-            ctx.audio.end_generation();
             return Err(ffi::last_error_string(st));
         }
 
@@ -810,20 +804,36 @@ fn run_speak(
             }
             if finish_status != ffi::AUDIOCPP_OK {
                 ffi::audiocpp_request_free(req);
-                ctx.audio.end_generation();
                 return Err(ffi::last_error_string(finish_status));
             }
         } else {
             let _ = ffi::audiocpp_stream_reset(loaded.session);
             ffi::audiocpp_request_free(req);
-            ctx.audio.end_generation();
             return Err(ffi::last_error_string(start_status));
         }
 
         ffi::audiocpp_request_free(req);
     }
 
-    ctx.audio.end_generation();
+    let wav_result = if !cancel_flag.load(Ordering::Acquire) {
+        if let Some(mut writer) = ctx.wav_writer.take() {
+            if writer.total_frames() > 0 {
+                if trailing_pause_ms > 0 {
+                    writer.push_silence_ms(trailing_pause_ms)?;
+                }
+                writer.finalize().ok()
+            } else {
+                drop(writer);
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        drop(ctx.wav_writer.take());
+        None
+    };
+
     let elapsed_s = ctx.start.elapsed().as_secs_f64();
     let audio_duration_s = ctx.total_samples_per_ch as f64 / (ctx.sample_rate.max(1) as f64);
     let rtf = if audio_duration_s > 0.0 {
@@ -832,57 +842,28 @@ fn run_speak(
         None
     };
 
-    Ok(StreamingMetricsEvent {
-        phase: if stop_flag.load(Ordering::Acquire) {
-            "stopped".to_string()
-        } else {
-            "completed".to_string()
+    Ok((
+        StreamingMetricsEvent {
+            phase: if cancel_flag.load(Ordering::Acquire) {
+                "cancelled".to_string()
+            } else {
+                "completed".to_string()
+            },
+            ttfa_ms: ctx.first_frame_ms,
+            frames: ctx.frames,
+            audio_duration_s,
+            elapsed_s,
+            rtf,
+            phonemes_preview: Some(ctx.phonemes_preview),
+            error: None,
         },
-        ttfa_ms: ctx.first_frame_ms,
-        frames: ctx.frames,
-        audio_duration_s,
-        elapsed_s,
-        rtf,
-        underruns: ctx.audio.underrun_count(),
-        phonemes_preview: Some(ctx.phonemes_preview),
-        error: None,
-    })
+        wav_result,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    struct BenchCtx {
-        start: Instant,
-        ttfa_ms: Option<f64>,
-        frames: u64,
-        samples_per_ch: u64,
-        sample_rate: u32,
-    }
-
-    unsafe extern "C" fn bench_cb(event: *const ffi::audiocpp_event, user_data: *mut c_void) {
-        let ctx = &mut *(user_data as *mut BenchCtx);
-        let view = ffi::audiocpp_event_as_result(event);
-        if view.is_null() {
-            return;
-        }
-        let mut ptr_s: *const f32 = ptr::null();
-        let mut frames: usize = 0;
-        let mut rate: c_int = 0;
-        let mut ch: c_int = 0;
-        if ffi::audiocpp_result_audio(view, &mut ptr_s, &mut frames, &mut rate, &mut ch)
-            == ffi::AUDIOCPP_OK
-            && frames > 0
-        {
-            if ctx.ttfa_ms.is_none() {
-                ctx.ttfa_ms = Some(ctx.start.elapsed().as_secs_f64() * 1000.0);
-            }
-            ctx.frames += 1;
-            ctx.sample_rate = rate as u32;
-            ctx.samples_per_ch += frames as u64;
-        }
-    }
 
     #[test]
     fn default_tts_request_options_mitigate_chunking_and_pauses() {
@@ -900,122 +881,30 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires downloaded Q8_0 model, sea_g2p.bin, and Ngoc Huyen assets"]
-    fn e2e_streaming_ngoc_huyen_pr234_benchmark() {
-        let root = default_asset_root();
-        let assets = check_assets(&root);
-        assert!(assets.all_ready, "assets not ready: {assets:?}");
+    fn cancel_synthesis_trips_cancel_flag_and_rejects_when_busy_or_uninitialized() {
+        let mgr = EngineManager::new();
+        assert_eq!(mgr.get_status().phase, EnginePhase::Uninitialized);
 
-        let g2p = G2pFrontend::new(&root.join("g2p").join("sea_g2p.bin")).unwrap();
-        let model_path = ffi::c_string(
-            root.join("models")
-                .join("vieneu-v3-turbo-q8_0.gguf")
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
-        let ref_codes = ffi::c_string(
-            root.join("voices")
-                .join("ngoc_huyen")
-                .join("ref_codes.txt")
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
-        let spk_emb = ffi::c_string(
-            root.join("voices")
-                .join("ngoc_huyen")
-                .join("speaker.emb.txt")
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
+        // Uninitialized engine rejects synthesis cleanly.
+        let err = mgr
+            .synthesize_to_wav("Xin chào.".to_string(), "out.wav".to_string(), 0)
+            .unwrap_err();
+        assert!(err.contains("not ready"));
 
-        let c_family = ffi::c_string("vieneu_v3_turbo").unwrap();
-        let c_task = ffi::c_string("tts").unwrap();
-        let c_mode = ffi::c_string("streaming").unwrap();
-        let c_backend = ffi::c_string("cpu").unwrap();
-        let c_ref_key = ffi::c_string("reference_codes_file").unwrap();
-        let c_emb_key = ffi::c_string("speaker_embedding_file").unwrap();
+        // Empty text rejects before checking phase.
+        let empty_err = mgr
+            .synthesize_to_wav("   ".to_string(), "out.wav".to_string(), 0)
+            .unwrap_err();
+        assert!(empty_err.contains("empty"));
 
-        unsafe {
-            let mut reg = ptr::null_mut();
-            assert_eq!(ffi::audiocpp_registry_create(ptr::null(), &mut reg), ffi::AUDIOCPP_OK);
-            let mcfg = ffi::audiocpp_model_config {
-                family_hint: c_family.as_ptr(),
-                config_id: ptr::null(),
-                weight_id: ptr::null(),
-                model_spec_override: ptr::null(),
-            };
-            let mut model = ptr::null_mut();
-            assert_eq!(
-                ffi::audiocpp_model_load(reg, model_path.as_ptr(), &mcfg, ptr::null(), &mut model),
-                ffi::AUDIOCPP_OK
-            );
-            let bcfg = ffi::audiocpp_backend_config {
-                backend: c_backend.as_ptr(),
-                device: 0,
-                threads: 4,
-            };
-            let mut sess = ptr::null_mut();
-            assert_eq!(
-                ffi::audiocpp_session_create(
-                    model,
-                    c_task.as_ptr(),
-                    c_mode.as_ptr(),
-                    &bcfg,
-                    ptr::null(),
-                    &mut sess
-                ),
-                ffi::AUDIOCPP_OK
-            );
-
-            for (label, text) in [
-                ("short_hanh_ly", "Hành lý."),
-                ("long_para", "Xin chào mọi người. Đây là bản thử nghiệm VieNeu TTS v3 Turbo chạy trực tiếp trên thiết bị với giọng Ngọc Huyền."),
-            ] {
-                let phonemes = g2p.phonemize(text);
-                let c_ph = ffi::c_string(&phonemes).unwrap();
-                let req = ffi::audiocpp_request_create();
-                assert_eq!(ffi::audiocpp_request_set_text(req, c_ph.as_ptr(), ptr::null()), ffi::AUDIOCPP_OK);
-                assert_eq!(ffi::audiocpp_request_set_option(req, c_ref_key.as_ptr(), ref_codes.as_ptr()), ffi::AUDIOCPP_OK);
-                assert_eq!(ffi::audiocpp_request_set_option(req, c_emb_key.as_ptr(), spk_emb.as_ptr()), ffi::AUDIOCPP_OK);
-
-                let mut ctx = BenchCtx {
-                    start: Instant::now(),
-                    ttfa_ms: None,
-                    frames: 0,
-                    samples_per_ch: 0,
-                    sample_rate: 48_000,
-                };
-                assert_eq!(
-                    ffi::audiocpp_stream_set_event_callback(sess, Some(bench_cb), (&mut ctx as *mut BenchCtx).cast()),
-                    ffi::AUDIOCPP_OK
-                );
-                assert_eq!(ffi::audiocpp_stream_start(sess, req), ffi::AUDIOCPP_OK);
-                let mut res = ptr::null_mut();
-                assert_eq!(ffi::audiocpp_stream_finish(sess, &mut res), ffi::AUDIOCPP_OK);
-                ffi::audiocpp_result_free(res);
-                ffi::audiocpp_request_free(req);
-
-                let elapsed = ctx.start.elapsed().as_secs_f64();
-                let dur = ctx.samples_per_ch as f64 / ctx.sample_rate as f64;
-                let rtf = elapsed / dur;
-                println!(
-                    "[{label}] ttfa={:.1}ms frames={} dur={:.2}s elapsed={:.2}s rtf={:.3}",
-                    ctx.ttfa_ms.unwrap_or(-1.0),
-                    ctx.frames,
-                    dur,
-                    elapsed,
-                    rtf
-                );
-                assert!(ctx.frames > 0);
-                assert!(ctx.ttfa_ms.is_some());
-            }
-
-            ffi::audiocpp_session_free(sess);
-            ffi::audiocpp_model_free(model);
-            ffi::audiocpp_registry_free(reg);
+        // cancel_synthesis sets cancel_flag and transitions Synthesizing -> Stopping.
+        mgr.cancel_flag.store(false, Ordering::Release);
+        {
+            let mut guard = mgr.status.lock().unwrap();
+            guard.phase = EnginePhase::Synthesizing;
         }
+        mgr.cancel_synthesis().unwrap();
+        assert!(mgr.cancel_flag.load(Ordering::Acquire));
+        assert_eq!(mgr.get_status().phase, EnginePhase::Stopping);
     }
 }

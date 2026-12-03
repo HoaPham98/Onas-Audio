@@ -5,20 +5,26 @@ import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/screens/poc_home_screen.dart';
+import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/src/rust/api.dart' as rust_api;
 import 'package:onas_app/theme/onas_theme.dart';
 
 import 'tts_controller_test.mocks.dart';
 
 void main() {
   late MockSpeechEngineService mockService;
+  late MockAudioPlayerBackend mockPlayer;
   late StreamController<EngineStatus> statusStream;
   late StreamController<StreamingMetricsEvent> metricsStream;
+  late StreamController<PlaybackPositionSnapshot> posStream;
 
   setUp(() {
     mockService = MockSpeechEngineService();
+    mockPlayer = MockAudioPlayerBackend();
     statusStream = StreamController<EngineStatus>.broadcast();
     metricsStream = StreamController<StreamingMetricsEvent>.broadcast();
+    posStream = StreamController<PlaybackPositionSnapshot>.broadcast();
 
     when(mockService.subscribeStatus()).thenAnswer((_) => statusStream.stream);
     when(mockService.subscribeMetrics()).thenAnswer((_) => metricsStream.stream);
@@ -55,18 +61,39 @@ void main() {
       (_) async => const EngineStatus(
         phase: EnginePhase.ready,
         threads: 4,
-        audioDevice: 'Headphones (48kHz)',
-        audioSampleRate: 48000,
-        audioChannels: 2,
         buildVersion: 'dev',
       ),
     );
-    when(mockService.speak(any)).thenAnswer((_) async {});
+    when(
+      mockService.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(500),
+        sizeBytes: BigInt.from(64),
+      );
+    });
+    when(mockPlayer.positionStream).thenAnswer((_) => posStream.stream);
+    when(mockPlayer.currentSnapshot).thenReturn(PlaybackPositionSnapshot.empty);
+    when(
+      mockPlayer.setQueue(
+        any,
+        initialIndex: anyNamed('initialIndex'),
+        initialPositionMs: anyNamed('initialPositionMs'),
+        autoPlay: anyNamed('autoPlay'),
+      ),
+    ).thenAnswer((_) async {});
   });
 
   tearDown(() async {
     await statusStream.close();
     await metricsStream.close();
+    await posStream.close();
   });
 
   testWidgets('PocHomeScreen initializes, selects preset, and renders metrics', (
@@ -76,7 +103,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    final controller = TtsController(mockService);
+    final controller = TtsController(mockService, audioPlayer: mockPlayer);
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
@@ -97,23 +124,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('READY'), findsOneWidget);
+    expect(find.textContaining('just_audio (file-based)'), findsOneWidget);
+
+    await controller.setAudioPlayerEngine(AudioPlayerEngine.soloud);
+    await tester.pump();
+    expect(
+      find.textContaining('SoLoud (signalsmith-stretch) (file-based)'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('PR#234: "Xin chào."'));
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('speakBtn')));
     await tester.pump();
-    verify(mockService.speak('Xin chào.')).called(1);
+    verify(
+      mockService.synthesizeToWav(
+        text: 'Xin chào.',
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: 0,
+      ),
+    ).called(1);
 
     metricsStream.add(
       StreamingMetricsEvent(
-        phase: 'streaming',
+        phase: 'synthesizing',
         ttfaMs: 88.0,
         frames: BigInt.from(5),
         audioDurationS: 0.40,
         elapsedS: 0.15,
         rtf: 0.375,
-        underruns: BigInt.zero,
         phonemesPreview: 'sˈin tʃˈaː2w.',
       ),
     );
@@ -122,5 +162,12 @@ void main() {
     expect(find.text('88 ms'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
     expect(find.text('0.375'), findsOneWidget);
+
+    final semanticsHandle = tester.ensureSemantics();
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    semanticsHandle.dispose();
   });
 }

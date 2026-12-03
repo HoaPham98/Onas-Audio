@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 360357459;
+  int get rustContentHash => -1198992348;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -80,6 +80,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<void> crateApiCancelSynthesis();
+
   Future<AssetStatus> crateApiCheckAssets({required String assetRoot});
 
   Future<String> crateApiDefaultAssetRoot();
@@ -91,13 +93,27 @@ abstract class RustLibApi extends BaseApi {
     required int threads,
   });
 
-  Future<void> crateApiSpeak({required String text});
-
-  Future<EngineStatus> crateApiStop();
+  Future<MergedChapterInfo> crateApiMergeChapterWav({
+    required List<MergeSegmentRequest> segments,
+    required String outputPath,
+    required int defaultSampleRate,
+  });
 
   Stream<StreamingMetricsEvent> crateApiSubscribeMetrics();
 
   Stream<EngineStatus> crateApiSubscribeStatus();
+
+  Future<WavCacheInfo?> crateApiSynthesizeToWav({
+    required String text,
+    required String cacheWavPath,
+    required int trailingPauseMs,
+  });
+
+  Future<WavCacheInfo> crateApiWriteSilenceWav({
+    required String outputPath,
+    required int durationMs,
+    required int sampleRate,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -109,6 +125,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Future<void> crateApiCancelSynthesis() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCancelSynthesisConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCancelSynthesisConstMeta =>
+      const TaskConstMeta(debugName: "cancel_synthesis", argNames: []);
+
+  @override
   Future<AssetStatus> crateApiCheckAssets({required String assetRoot}) {
     return handler.executeNormal(
       NormalTask(
@@ -118,7 +161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 2,
             port: port_,
           );
         },
@@ -145,7 +188,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -172,7 +215,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -204,7 +247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -225,39 +268,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<void> crateApiSpeak({required String text}) {
+  Future<MergedChapterInfo> crateApiMergeChapterWav({
+    required List<MergeSegmentRequest> segments,
+    required String outputPath,
+    required int defaultSampleRate,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(text, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 5,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiSpeakConstMeta,
-        argValues: [text],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiSpeakConstMeta =>
-      const TaskConstMeta(debugName: "speak", argNames: ["text"]);
-
-  @override
-  Future<EngineStatus> crateApiStop() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_merge_segment_request(segments, serializer);
+          sse_encode_String(outputPath, serializer);
+          sse_encode_u_32(defaultSampleRate, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -266,18 +288,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_engine_status,
-          decodeErrorData: null,
+          decodeSuccessData: sse_decode_merged_chapter_info,
+          decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiStopConstMeta,
-        argValues: [],
+        constMeta: kCrateApiMergeChapterWavConstMeta,
+        argValues: [segments, outputPath, defaultSampleRate],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiStopConstMeta =>
-      const TaskConstMeta(debugName: "stop", argNames: []);
+  TaskConstMeta get kCrateApiMergeChapterWavConstMeta => const TaskConstMeta(
+    debugName: "merge_chapter_wav",
+    argNames: ["segments", "outputPath", "defaultSampleRate"],
+  );
 
   @override
   Stream<StreamingMetricsEvent> crateApiSubscribeMetrics() {
@@ -342,6 +366,78 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSubscribeStatusConstMeta =>
       const TaskConstMeta(debugName: "subscribe_status", argNames: ["sink"]);
+
+  @override
+  Future<WavCacheInfo?> crateApiSynthesizeToWav({
+    required String text,
+    required String cacheWavPath,
+    required int trailingPauseMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          sse_encode_String(cacheWavPath, serializer);
+          sse_encode_u_32(trailingPauseMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_wav_cache_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSynthesizeToWavConstMeta,
+        argValues: [text, cacheWavPath, trailingPauseMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSynthesizeToWavConstMeta => const TaskConstMeta(
+    debugName: "synthesize_to_wav",
+    argNames: ["text", "cacheWavPath", "trailingPauseMs"],
+  );
+
+  @override
+  Future<WavCacheInfo> crateApiWriteSilenceWav({
+    required String outputPath,
+    required int durationMs,
+    required int sampleRate,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(outputPath, serializer);
+          sse_encode_u_32(durationMs, serializer);
+          sse_encode_u_32(sampleRate, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wav_cache_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWriteSilenceWavConstMeta,
+        argValues: [outputPath, durationMs, sampleRate],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWriteSilenceWavConstMeta => const TaskConstMeta(
+    debugName: "write_silence_wav",
+    argNames: ["outputPath", "durationMs", "sampleRate"],
+  );
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -411,15 +507,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int dco_decode_box_autoadd_u_16(dynamic raw) {
+  WavCacheInfo dco_decode_box_autoadd_wav_cache_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as int;
+    return dco_decode_wav_cache_info(raw);
   }
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw) {
+  ChapterSegmentOffset dco_decode_chapter_segment_offset(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as int;
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ChapterSegmentOffset(
+      index: dco_decode_u_32(arr[0]),
+      startMs: dco_decode_u_64(arr[1]),
+      endMs: dco_decode_u_64(arr[2]),
+    );
   }
 
   @protected
@@ -432,17 +535,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EngineStatus dco_decode_engine_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return EngineStatus(
       phase: dco_decode_engine_phase(arr[0]),
       assetRoot: dco_decode_opt_String(arr[1]),
       threads: dco_decode_i_32(arr[2]),
-      audioDevice: dco_decode_opt_String(arr[3]),
-      audioSampleRate: dco_decode_opt_box_autoadd_u_32(arr[4]),
-      audioChannels: dco_decode_opt_box_autoadd_u_16(arr[5]),
-      buildVersion: dco_decode_String(arr[6]),
-      lastError: dco_decode_opt_String(arr[7]),
+      buildVersion: dco_decode_String(arr[3]),
+      lastError: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -465,9 +565,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ChapterSegmentOffset> dco_decode_list_chapter_segment_offset(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_chapter_segment_offset)
+        .toList();
+  }
+
+  @protected
+  List<MergeSegmentRequest> dco_decode_list_merge_segment_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_merge_segment_request)
+        .toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  MergeSegmentRequest dco_decode_merge_segment_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MergeSegmentRequest(
+      wavPath: dco_decode_opt_String(arr[0]),
+      pauseMs: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  MergedChapterInfo dco_decode_merged_chapter_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return MergedChapterInfo(
+      filePath: dco_decode_String(arr[0]),
+      durationMs: dco_decode_u_64(arr[1]),
+      sizeBytes: dco_decode_u_64(arr[2]),
+      segmentOffsets: dco_decode_list_chapter_segment_offset(arr[3]),
+    );
   }
 
   @protected
@@ -483,23 +627,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_16(dynamic raw) {
+  WavCacheInfo? dco_decode_opt_box_autoadd_wav_cache_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_u_16(raw);
-  }
-
-  @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+    return raw == null ? null : dco_decode_box_autoadd_wav_cache_info(raw);
   }
 
   @protected
   StreamingMetricsEvent dco_decode_streaming_metrics_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return StreamingMetricsEvent(
       phase: dco_decode_String(arr[0]),
       ttfaMs: dco_decode_opt_box_autoadd_f_64(arr[1]),
@@ -507,16 +645,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       audioDurationS: dco_decode_f_64(arr[3]),
       elapsedS: dco_decode_f_64(arr[4]),
       rtf: dco_decode_opt_box_autoadd_f_64(arr[5]),
-      underruns: dco_decode_u_64(arr[6]),
-      phonemesPreview: dco_decode_opt_String(arr[7]),
-      error: dco_decode_opt_String(arr[8]),
+      phonemesPreview: dco_decode_opt_String(arr[6]),
+      error: dco_decode_opt_String(arr[7]),
     );
-  }
-
-  @protected
-  int dco_decode_u_16(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as int;
   }
 
   @protected
@@ -541,6 +672,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  WavCacheInfo dco_decode_wav_cache_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return WavCacheInfo(
+      filePath: dco_decode_String(arr[0]),
+      durationMs: dco_decode_u_64(arr[1]),
+      sizeBytes: dco_decode_u_64(arr[2]),
+    );
   }
 
   @protected
@@ -617,15 +761,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer) {
+  WavCacheInfo sse_decode_box_autoadd_wav_cache_info(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_u_16(deserializer));
+    return (sse_decode_wav_cache_info(deserializer));
   }
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+  ChapterSegmentOffset sse_decode_chapter_segment_offset(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_u_32(deserializer));
+    var var_index = sse_decode_u_32(deserializer);
+    var var_startMs = sse_decode_u_64(deserializer);
+    var var_endMs = sse_decode_u_64(deserializer);
+    return ChapterSegmentOffset(
+      index: var_index,
+      startMs: var_startMs,
+      endMs: var_endMs,
+    );
   }
 
   @protected
@@ -641,18 +796,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_phase = sse_decode_engine_phase(deserializer);
     var var_assetRoot = sse_decode_opt_String(deserializer);
     var var_threads = sse_decode_i_32(deserializer);
-    var var_audioDevice = sse_decode_opt_String(deserializer);
-    var var_audioSampleRate = sse_decode_opt_box_autoadd_u_32(deserializer);
-    var var_audioChannels = sse_decode_opt_box_autoadd_u_16(deserializer);
     var var_buildVersion = sse_decode_String(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
     return EngineStatus(
       phase: var_phase,
       assetRoot: var_assetRoot,
       threads: var_threads,
-      audioDevice: var_audioDevice,
-      audioSampleRate: var_audioSampleRate,
-      audioChannels: var_audioChannels,
       buildVersion: var_buildVersion,
       lastError: var_lastError,
     );
@@ -685,10 +834,67 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ChapterSegmentOffset> sse_decode_list_chapter_segment_offset(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ChapterSegmentOffset>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_chapter_segment_offset(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<MergeSegmentRequest> sse_decode_list_merge_segment_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MergeSegmentRequest>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_merge_segment_request(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  MergeSegmentRequest sse_decode_merge_segment_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_wavPath = sse_decode_opt_String(deserializer);
+    var var_pauseMs = sse_decode_u_32(deserializer);
+    return MergeSegmentRequest(wavPath: var_wavPath, pauseMs: var_pauseMs);
+  }
+
+  @protected
+  MergedChapterInfo sse_decode_merged_chapter_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_filePath = sse_decode_String(deserializer);
+    var var_durationMs = sse_decode_u_64(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
+    var var_segmentOffsets = sse_decode_list_chapter_segment_offset(
+      deserializer,
+    );
+    return MergedChapterInfo(
+      filePath: var_filePath,
+      durationMs: var_durationMs,
+      sizeBytes: var_sizeBytes,
+      segmentOffsets: var_segmentOffsets,
+    );
   }
 
   @protected
@@ -714,22 +920,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer) {
+  WavCacheInfo? sse_decode_opt_box_autoadd_wav_cache_info(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_u_16(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_u_32(deserializer));
+      return (sse_decode_box_autoadd_wav_cache_info(deserializer));
     } else {
       return null;
     }
@@ -746,7 +943,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_audioDurationS = sse_decode_f_64(deserializer);
     var var_elapsedS = sse_decode_f_64(deserializer);
     var var_rtf = sse_decode_opt_box_autoadd_f_64(deserializer);
-    var var_underruns = sse_decode_u_64(deserializer);
     var var_phonemesPreview = sse_decode_opt_String(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
     return StreamingMetricsEvent(
@@ -756,16 +952,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       audioDurationS: var_audioDurationS,
       elapsedS: var_elapsedS,
       rtf: var_rtf,
-      underruns: var_underruns,
       phonemesPreview: var_phonemesPreview,
       error: var_error,
     );
-  }
-
-  @protected
-  int sse_decode_u_16(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint16();
   }
 
   @protected
@@ -789,6 +978,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  WavCacheInfo sse_decode_wav_cache_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_filePath = sse_decode_String(deserializer);
+    var var_durationMs = sse_decode_u_64(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
+    return WavCacheInfo(
+      filePath: var_filePath,
+      durationMs: var_durationMs,
+      sizeBytes: var_sizeBytes,
+    );
   }
 
   @protected
@@ -874,15 +1076,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer) {
+  void sse_encode_box_autoadd_wav_cache_info(
+    WavCacheInfo self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_16(self, serializer);
+    sse_encode_wav_cache_info(self, serializer);
   }
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+  void sse_encode_chapter_segment_offset(
+    ChapterSegmentOffset self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self, serializer);
+    sse_encode_u_32(self.index, serializer);
+    sse_encode_u_64(self.startMs, serializer);
+    sse_encode_u_64(self.endMs, serializer);
   }
 
   @protected
@@ -897,9 +1107,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_engine_phase(self.phase, serializer);
     sse_encode_opt_String(self.assetRoot, serializer);
     sse_encode_i_32(self.threads, serializer);
-    sse_encode_opt_String(self.audioDevice, serializer);
-    sse_encode_opt_box_autoadd_u_32(self.audioSampleRate, serializer);
-    sse_encode_opt_box_autoadd_u_16(self.audioChannels, serializer);
     sse_encode_String(self.buildVersion, serializer);
     sse_encode_opt_String(self.lastError, serializer);
   }
@@ -929,6 +1136,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_chapter_segment_offset(
+    List<ChapterSegmentOffset> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_chapter_segment_offset(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_merge_segment_request(
+    List<MergeSegmentRequest> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_merge_segment_request(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -936,6 +1167,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_merge_segment_request(
+    MergeSegmentRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.wavPath, serializer);
+    sse_encode_u_32(self.pauseMs, serializer);
+  }
+
+  @protected
+  void sse_encode_merged_chapter_info(
+    MergedChapterInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.filePath, serializer);
+    sse_encode_u_64(self.durationMs, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
+    sse_encode_list_chapter_segment_offset(self.segmentOffsets, serializer);
   }
 
   @protected
@@ -959,22 +1212,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer) {
+  void sse_encode_opt_box_autoadd_wav_cache_info(
+    WavCacheInfo? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_u_16(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_u_32(self, serializer);
+      sse_encode_box_autoadd_wav_cache_info(self, serializer);
     }
   }
 
@@ -990,15 +1236,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.audioDurationS, serializer);
     sse_encode_f_64(self.elapsedS, serializer);
     sse_encode_opt_box_autoadd_f_64(self.rtf, serializer);
-    sse_encode_u_64(self.underruns, serializer);
     sse_encode_opt_String(self.phonemesPreview, serializer);
     sse_encode_opt_String(self.error, serializer);
-  }
-
-  @protected
-  void sse_encode_u_16(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint16(self);
   }
 
   @protected
@@ -1022,5 +1261,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_wav_cache_info(WavCacheInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.filePath, serializer);
+    sse_encode_u_64(self.durationMs, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
   }
 }

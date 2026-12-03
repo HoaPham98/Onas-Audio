@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 360357459;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1198992348;
 
 // Section: executor
 
@@ -47,6 +47,38 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__cancel_synthesis_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cancel_synthesis",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::cancel_synthesis()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__check_assets_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -178,7 +210,7 @@ fn wire__crate__api__init_engine_impl(
         },
     )
 }
-fn wire__crate__api__speak_impl(
+fn wire__crate__api__merge_chapter_wav_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -186,7 +218,7 @@ fn wire__crate__api__speak_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "speak",
+            debug_name: "merge_chapter_wav",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -200,43 +232,18 @@ fn wire__crate__api__speak_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_text = <String>::sse_decode(&mut deserializer);
+            let api_segments =
+                <Vec<crate::api::MergeSegmentRequest>>::sse_decode(&mut deserializer);
+            let api_output_path = <String>::sse_decode(&mut deserializer);
+            let api_default_sample_rate = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::speak(api_text)?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
-fn wire__crate__api__stop_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "stop",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(crate::api::stop())?;
+                    let output_ok = crate::api::merge_chapter_wav(
+                        api_segments,
+                        api_output_path,
+                        api_default_sample_rate,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -309,6 +316,84 @@ fn wire__crate__api__subscribe_status_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::subscribe_status(api_sink)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__synthesize_to_wav_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "synthesize_to_wav",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            let api_cache_wav_path = <String>::sse_decode(&mut deserializer);
+            let api_trailing_pause_ms = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::synthesize_to_wav(
+                        api_text,
+                        api_cache_wav_path,
+                        api_trailing_pause_ms,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__write_silence_wav_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "write_silence_wav",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_output_path = <String>::sse_decode(&mut deserializer);
+            let api_duration_ms = <u32>::sse_decode(&mut deserializer);
+            let api_sample_rate = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::write_silence_wav(
+                        api_output_path,
+                        api_duration_ms,
+                        api_sample_rate,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -396,6 +481,20 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::ChapterSegmentOffset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_index = <u32>::sse_decode(deserializer);
+        let mut var_startMs = <u64>::sse_decode(deserializer);
+        let mut var_endMs = <u64>::sse_decode(deserializer);
+        return crate::api::ChapterSegmentOffset {
+            index: var_index,
+            start_ms: var_startMs,
+            end_ms: var_endMs,
+        };
+    }
+}
+
 impl SseDecode for crate::engine::EnginePhase {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -404,7 +503,7 @@ impl SseDecode for crate::engine::EnginePhase {
             0 => crate::engine::EnginePhase::Uninitialized,
             1 => crate::engine::EnginePhase::Initializing,
             2 => crate::engine::EnginePhase::Ready,
-            3 => crate::engine::EnginePhase::Speaking,
+            3 => crate::engine::EnginePhase::Synthesizing,
             4 => crate::engine::EnginePhase::Stopping,
             5 => crate::engine::EnginePhase::Error,
             _ => unreachable!("Invalid variant for EnginePhase: {}", inner),
@@ -418,18 +517,12 @@ impl SseDecode for crate::engine::EngineStatus {
         let mut var_phase = <crate::engine::EnginePhase>::sse_decode(deserializer);
         let mut var_assetRoot = <Option<String>>::sse_decode(deserializer);
         let mut var_threads = <i32>::sse_decode(deserializer);
-        let mut var_audioDevice = <Option<String>>::sse_decode(deserializer);
-        let mut var_audioSampleRate = <Option<u32>>::sse_decode(deserializer);
-        let mut var_audioChannels = <Option<u16>>::sse_decode(deserializer);
         let mut var_buildVersion = <String>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
         return crate::engine::EngineStatus {
             phase: var_phase,
             asset_root: var_assetRoot,
             threads: var_threads,
-            audio_device: var_audioDevice,
-            audio_sample_rate: var_audioSampleRate,
-            audio_channels: var_audioChannels,
             build_version: var_buildVersion,
             last_error: var_lastError,
         };
@@ -462,6 +555,30 @@ impl SseDecode for Vec<crate::engine::AssetFileStatus> {
     }
 }
 
+impl SseDecode for Vec<crate::api::ChapterSegmentOffset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::ChapterSegmentOffset>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::MergeSegmentRequest> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::MergeSegmentRequest>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -471,6 +588,35 @@ impl SseDecode for Vec<u8> {
             ans_.push(<u8>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::MergeSegmentRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_wavPath = <Option<String>>::sse_decode(deserializer);
+        let mut var_pauseMs = <u32>::sse_decode(deserializer);
+        return crate::api::MergeSegmentRequest {
+            wav_path: var_wavPath,
+            pause_ms: var_pauseMs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::MergedChapterInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_filePath = <String>::sse_decode(deserializer);
+        let mut var_durationMs = <u64>::sse_decode(deserializer);
+        let mut var_sizeBytes = <u64>::sse_decode(deserializer);
+        let mut var_segmentOffsets =
+            <Vec<crate::api::ChapterSegmentOffset>>::sse_decode(deserializer);
+        return crate::api::MergedChapterInfo {
+            file_path: var_filePath,
+            duration_ms: var_durationMs,
+            size_bytes: var_sizeBytes,
+            segment_offsets: var_segmentOffsets,
+        };
     }
 }
 
@@ -496,22 +642,11 @@ impl SseDecode for Option<f64> {
     }
 }
 
-impl SseDecode for Option<u16> {
+impl SseDecode for Option<crate::api::WavCacheInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
-            return Some(<u16>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
-impl SseDecode for Option<u32> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<u32>::sse_decode(deserializer));
+            return Some(<crate::api::WavCacheInfo>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -527,7 +662,6 @@ impl SseDecode for crate::engine::StreamingMetricsEvent {
         let mut var_audioDurationS = <f64>::sse_decode(deserializer);
         let mut var_elapsedS = <f64>::sse_decode(deserializer);
         let mut var_rtf = <Option<f64>>::sse_decode(deserializer);
-        let mut var_underruns = <u64>::sse_decode(deserializer);
         let mut var_phonemesPreview = <Option<String>>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
         return crate::engine::StreamingMetricsEvent {
@@ -537,17 +671,9 @@ impl SseDecode for crate::engine::StreamingMetricsEvent {
             audio_duration_s: var_audioDurationS,
             elapsed_s: var_elapsedS,
             rtf: var_rtf,
-            underruns: var_underruns,
             phonemes_preview: var_phonemesPreview,
             error: var_error,
         };
-    }
-}
-
-impl SseDecode for u16 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        deserializer.cursor.read_u16::<NativeEndian>().unwrap()
     }
 }
 
@@ -577,6 +703,20 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::WavCacheInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_filePath = <String>::sse_decode(deserializer);
+        let mut var_durationMs = <u64>::sse_decode(deserializer);
+        let mut var_sizeBytes = <u64>::sse_decode(deserializer);
+        return crate::api::WavCacheInfo {
+            file_path: var_filePath,
+            duration_ms: var_durationMs,
+            size_bytes: var_sizeBytes,
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -586,14 +726,16 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__check_assets_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__default_asset_root_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__get_status_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__init_engine_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__speak_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__stop_impl(port, ptr, rust_vec_len, data_len),
+        1 => wire__crate__api__cancel_synthesis_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__check_assets_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__default_asset_root_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__get_status_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__init_engine_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__merge_chapter_wav_impl(port, ptr, rust_vec_len, data_len),
         7 => wire__crate__api__subscribe_metrics_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__subscribe_status_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__synthesize_to_wav_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__write_silence_wav_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -654,13 +796,35 @@ impl flutter_rust_bridge::IntoIntoDart<crate::engine::AssetStatus> for crate::en
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::ChapterSegmentOffset {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.index.into_into_dart().into_dart(),
+            self.start_ms.into_into_dart().into_dart(),
+            self.end_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::ChapterSegmentOffset
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ChapterSegmentOffset>
+    for crate::api::ChapterSegmentOffset
+{
+    fn into_into_dart(self) -> crate::api::ChapterSegmentOffset {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::engine::EnginePhase {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             Self::Uninitialized => 0.into_dart(),
             Self::Initializing => 1.into_dart(),
             Self::Ready => 2.into_dart(),
-            Self::Speaking => 3.into_dart(),
+            Self::Synthesizing => 3.into_dart(),
             Self::Stopping => 4.into_dart(),
             Self::Error => 5.into_dart(),
             _ => unreachable!(),
@@ -680,9 +844,6 @@ impl flutter_rust_bridge::IntoDart for crate::engine::EngineStatus {
             self.phase.into_into_dart().into_dart(),
             self.asset_root.into_into_dart().into_dart(),
             self.threads.into_into_dart().into_dart(),
-            self.audio_device.into_into_dart().into_dart(),
-            self.audio_sample_rate.into_into_dart().into_dart(),
-            self.audio_channels.into_into_dart().into_dart(),
             self.build_version.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
         ]
@@ -698,6 +859,47 @@ impl flutter_rust_bridge::IntoIntoDart<crate::engine::EngineStatus>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::MergeSegmentRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.wav_path.into_into_dart().into_dart(),
+            self.pause_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::MergeSegmentRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::MergeSegmentRequest>
+    for crate::api::MergeSegmentRequest
+{
+    fn into_into_dart(self) -> crate::api::MergeSegmentRequest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::MergedChapterInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.file_path.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+            self.size_bytes.into_into_dart().into_dart(),
+            self.segment_offsets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::MergedChapterInfo {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::MergedChapterInfo>
+    for crate::api::MergedChapterInfo
+{
+    fn into_into_dart(self) -> crate::api::MergedChapterInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::engine::StreamingMetricsEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -707,7 +909,6 @@ impl flutter_rust_bridge::IntoDart for crate::engine::StreamingMetricsEvent {
             self.audio_duration_s.into_into_dart().into_dart(),
             self.elapsed_s.into_into_dart().into_dart(),
             self.rtf.into_into_dart().into_dart(),
-            self.underruns.into_into_dart().into_dart(),
             self.phonemes_preview.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
         ]
@@ -722,6 +923,23 @@ impl flutter_rust_bridge::IntoIntoDart<crate::engine::StreamingMetricsEvent>
     for crate::engine::StreamingMetricsEvent
 {
     fn into_into_dart(self) -> crate::engine::StreamingMetricsEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::WavCacheInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.file_path.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+            self.size_bytes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::WavCacheInfo {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::WavCacheInfo> for crate::api::WavCacheInfo {
+    fn into_into_dart(self) -> crate::api::WavCacheInfo {
         self
     }
 }
@@ -788,6 +1006,15 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::ChapterSegmentOffset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.index, serializer);
+        <u64>::sse_encode(self.start_ms, serializer);
+        <u64>::sse_encode(self.end_ms, serializer);
+    }
+}
+
 impl SseEncode for crate::engine::EnginePhase {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -796,7 +1023,7 @@ impl SseEncode for crate::engine::EnginePhase {
                 crate::engine::EnginePhase::Uninitialized => 0,
                 crate::engine::EnginePhase::Initializing => 1,
                 crate::engine::EnginePhase::Ready => 2,
-                crate::engine::EnginePhase::Speaking => 3,
+                crate::engine::EnginePhase::Synthesizing => 3,
                 crate::engine::EnginePhase::Stopping => 4,
                 crate::engine::EnginePhase::Error => 5,
                 _ => {
@@ -814,9 +1041,6 @@ impl SseEncode for crate::engine::EngineStatus {
         <crate::engine::EnginePhase>::sse_encode(self.phase, serializer);
         <Option<String>>::sse_encode(self.asset_root, serializer);
         <i32>::sse_encode(self.threads, serializer);
-        <Option<String>>::sse_encode(self.audio_device, serializer);
-        <Option<u32>>::sse_encode(self.audio_sample_rate, serializer);
-        <Option<u16>>::sse_encode(self.audio_channels, serializer);
         <String>::sse_encode(self.build_version, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);
     }
@@ -846,6 +1070,26 @@ impl SseEncode for Vec<crate::engine::AssetFileStatus> {
     }
 }
 
+impl SseEncode for Vec<crate::api::ChapterSegmentOffset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::ChapterSegmentOffset>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::MergeSegmentRequest> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::MergeSegmentRequest>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -853,6 +1097,24 @@ impl SseEncode for Vec<u8> {
         for item in self {
             <u8>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::MergeSegmentRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.wav_path, serializer);
+        <u32>::sse_encode(self.pause_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::MergedChapterInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.file_path, serializer);
+        <u64>::sse_encode(self.duration_ms, serializer);
+        <u64>::sse_encode(self.size_bytes, serializer);
+        <Vec<crate::api::ChapterSegmentOffset>>::sse_encode(self.segment_offsets, serializer);
     }
 }
 
@@ -876,22 +1138,12 @@ impl SseEncode for Option<f64> {
     }
 }
 
-impl SseEncode for Option<u16> {
+impl SseEncode for Option<crate::api::WavCacheInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
-            <u16>::sse_encode(value, serializer);
-        }
-    }
-}
-
-impl SseEncode for Option<u32> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <u32>::sse_encode(value, serializer);
+            <crate::api::WavCacheInfo>::sse_encode(value, serializer);
         }
     }
 }
@@ -905,16 +1157,8 @@ impl SseEncode for crate::engine::StreamingMetricsEvent {
         <f64>::sse_encode(self.audio_duration_s, serializer);
         <f64>::sse_encode(self.elapsed_s, serializer);
         <Option<f64>>::sse_encode(self.rtf, serializer);
-        <u64>::sse_encode(self.underruns, serializer);
         <Option<String>>::sse_encode(self.phonemes_preview, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
-    }
-}
-
-impl SseEncode for u16 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        serializer.cursor.write_u16::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -942,6 +1186,15 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::WavCacheInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.file_path, serializer);
+        <u64>::sse_encode(self.duration_ms, serializer);
+        <u64>::sse_encode(self.size_bytes, serializer);
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]

@@ -1,6 +1,52 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/models/audiobook_models.dart';
+import 'package:onas_app/services/audio_player_backend.dart';
+
+class _NoopBackend implements AudioPlayerBackend {
+  final StreamController<PlaybackPositionSnapshot> _controller =
+      StreamController<PlaybackPositionSnapshot>.broadcast();
+
+  @override
+  Stream<PlaybackPositionSnapshot> get positionStream => _controller.stream;
+
+  @override
+  PlaybackPositionSnapshot get currentSnapshot =>
+      PlaybackPositionSnapshot.empty;
+
+  @override
+  Future<void> setQueue(
+    List<AudioQueueItem> items, {
+    int initialIndex = 0,
+    int initialPositionMs = 0,
+    bool autoPlay = true,
+  }) async {}
+
+  @override
+  Future<void> appendQueueItem(AudioQueueItem item) async {}
+
+  @override
+  Future<void> play() async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> seek({int? segmentIndex, required int positionMs}) async {}
+
+  @override
+  Future<void> setSpeed(double speed) async {}
+
+  @override
+  Future<void> dispose() async {
+    await _controller.close();
+  }
+}
 
 void main() {
   group('PlayerController', () {
@@ -59,6 +105,32 @@ void main() {
       ctrl.nextSentence();
       ctrl.nextSentence();
       expect(ctrl.isPlaying, isFalse);
+    });
+
+    test('setAudioPlayerEngine switches backend, pauses, and notifies', () async {
+      final switchable = SwitchableAudioPlayerBackend(
+        initialEngine: AudioPlayerEngine.justAudio,
+        backendFactory: (_) => _NoopBackend(),
+      );
+      final notified = <AudioPlayerEngine>[];
+      final ctrl = PlayerController(
+        initialBook: buildSampleLibrary().first,
+        audioPlayer: switchable,
+        initialAudioEngine: AudioPlayerEngine.justAudio,
+        onAudioEngineChanged: (engine) async => notified.add(engine),
+      );
+
+      ctrl.togglePlayPause();
+      expect(ctrl.isPlaying, isTrue);
+
+      await ctrl.setAudioPlayerEngine(AudioPlayerEngine.soloud);
+
+      expect(ctrl.audioPlayerEngine, AudioPlayerEngine.soloud);
+      expect(ctrl.isPlaying, isFalse);
+      expect(switchable.engine, AudioPlayerEngine.soloud);
+      expect(notified, [AudioPlayerEngine.soloud]);
+
+      await switchable.dispose();
     });
   });
 }

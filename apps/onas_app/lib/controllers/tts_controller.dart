@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
+import '../services/audio_player_backend.dart';
 import '../services/speech_service.dart';
 
 class TtsPreset {
@@ -24,12 +27,28 @@ const List<TtsPreset> kDefaultPresets = [
 ];
 
 class TtsController extends ChangeNotifier {
-  TtsController(this._service);
+  TtsController(
+    this._service, {
+    AudioPlayerBackend? audioPlayer,
+    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
+  }) : _audioPlayer = audioPlayer,
+       _audioPlayerEngine = initialAudioEngine {
+    _previewSub = _audioPlayer?.positionStream.listen((snap) {
+      final playing = snap.isPlaying && !snap.isCompleted;
+      if (_isPreviewPlaying != playing) {
+        _isPreviewPlaying = playing;
+        notifyListeners();
+      }
+    });
+  }
 
   final SpeechEngineService _service;
+  final AudioPlayerBackend? _audioPlayer;
+  AudioPlayerEngine _audioPlayerEngine;
 
   StreamSubscription<EngineStatus>? _statusSub;
   StreamSubscription<StreamingMetricsEvent>? _metricsSub;
+  StreamSubscription<PlaybackPositionSnapshot>? _previewSub;
 
   String _assetRoot = '';
   int _threads = 4;
@@ -43,6 +62,7 @@ class TtsController extends ChangeNotifier {
   String _phonemesPreview = '(waiting)';
   final List<String> _logs = <String>[];
   bool _bootstrapped = false;
+  bool _isPreviewPlaying = false;
 
   String get assetRoot => _assetRoot;
   int get threads => _threads;
@@ -52,15 +72,31 @@ class TtsController extends ChangeNotifier {
   String get phonemesPreview => _phonemesPreview;
   List<String> get logs => List.unmodifiable(_logs);
   bool get bootstrapped => _bootstrapped;
+  bool get isPreviewPlaying => _isPreviewPlaying;
+  AudioPlayerEngine get audioPlayerEngine => _audioPlayerEngine;
+
+  Future<void> setAudioPlayerEngine(AudioPlayerEngine engine) async {
+    if (_audioPlayerEngine == engine) return;
+    _audioPlayerEngine = engine;
+    _isPreviewPlaying = false;
+    final player = _audioPlayer;
+    if (player is SwitchableAudioPlayerBackend) {
+      await player.switchEngine(engine);
+    } else {
+      await player?.stop();
+    }
+    notifyListeners();
+  }
 
   bool get isBusy =>
       _engineStatus.phase == EnginePhase.initializing ||
-      _engineStatus.phase == EnginePhase.speaking ||
+      _engineStatus.phase == EnginePhase.synthesizing ||
       _engineStatus.phase == EnginePhase.stopping;
 
   bool get canInitialize => (_assetStatus?.allReady ?? false) && !isBusy;
   bool get canSpeak => _engineStatus.phase == EnginePhase.ready;
-  bool get canStop => _engineStatus.phase == EnginePhase.speaking;
+  bool get canStop =>
+      _engineStatus.phase == EnginePhase.synthesizing || _isPreviewPlaying;
 
   Future<void> bootstrap() async {
     if (_bootstrapped) return;
@@ -130,7 +166,28 @@ class TtsController extends ChangeNotifier {
     _metrics = null;
     notifyListeners();
     try {
-      await _service.speak(text);
+      final previewPath = p.join(
+        Directory.systemTemp.path,
+        'onas_tts_preview.wav',
+      );
+      final wav = await _service.synthesizeToWav(
+        text: text,
+        cacheWavPath: previewPath,
+        trailingPauseMs: 0,
+      );
+      if (wav != null && _audioPlayer != null) {
+        await _audioPlayer.setQueue(
+          [
+            AudioQueueItem(
+              filePath: wav.filePath,
+              tag: const PlaybackSegmentTag(segmentId: 'tts_preview'),
+            ),
+          ],
+          initialIndex: 0,
+          initialPositionMs: 0,
+          autoPlay: true,
+        );
+      }
     } catch (err) {
       _appendLog('speak failed: $err');
       notifyListeners();
@@ -139,8 +196,10 @@ class TtsController extends ChangeNotifier {
 
   Future<void> stop() async {
     try {
-      _engineStatus = await _service.stop();
-      _appendLog('Stop requested: audio ring buffer flushed.');
+      await _service.cancelSynthesis();
+      await _audioPlayer?.stop();
+      _isPreviewPlaying = false;
+      _appendLog('Stop requested: synthesis cancelled and preview stopped.');
     } catch (err) {
       _appendLog('stop failed: $err');
     }
@@ -160,14 +219,14 @@ class TtsController extends ChangeNotifier {
     if (event.phonemesPreview != null && event.phonemesPreview!.isNotEmpty) {
       _phonemesPreview = event.phonemesPreview!;
     }
-    if (event.phase == 'completed' || event.phase == 'stopped') {
+    if (event.phase == 'completed' || event.phase == 'cancelled') {
       final ttfa = event.ttfaMs?.toStringAsFixed(0) ?? '—';
       final rtf = event.rtf?.toStringAsFixed(3) ?? '—';
       _appendLog(
         'Run ${event.phase}: TTFA=${ttfa}ms, frames=${event.frames}, '
         'audio=${event.audioDurationS.toStringAsFixed(2)}s, '
         'elapsed=${event.elapsedS.toStringAsFixed(2)}s, '
-        'RTF=$rtf, underruns=${event.underruns}',
+        'RTF=$rtf',
       );
     }
     if (event.error != null && event.error!.isNotEmpty) {
@@ -191,6 +250,7 @@ class TtsController extends ChangeNotifier {
   void dispose() {
     _statusSub?.cancel();
     _metricsSub?.cancel();
+    _previewSub?.cancel();
     super.dispose();
   }
 }

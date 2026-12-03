@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/player_controller.dart';
 import '../controllers/tts_controller.dart';
+import '../services/audio_player_backend.dart';
 import '../theme/onas_theme.dart';
 import 'poc_home_screen.dart';
 
@@ -22,8 +23,6 @@ class VoicesEngineScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
-
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
 
     return ListView(
       key: const PageStorageKey<String>('voices_engine_list'),
@@ -62,30 +61,35 @@ class VoicesEngineScreen extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SegmentedButton<ThemeMode>(
-                          segments: const [
-                            ButtonSegment(
-                              value: ThemeMode.system,
-                              icon: Icon(Icons.brightness_auto_rounded),
-                              label: Text('Hệ thống'),
-                            ),
-                            ButtonSegment(
-                              value: ThemeMode.light,
-                              icon: Icon(Icons.light_mode_rounded),
-                              label: Text('Sáng'),
-                            ),
-                            ButtonSegment(
-                              value: ThemeMode.dark,
-                              icon: Icon(Icons.dark_mode_rounded),
-                              label: Text('Tối'),
-                            ),
-                          ],
-                          selected: {themeController.themeMode},
-                          onSelectionChanged: (modes) {
-                            if (modes.isNotEmpty) {
-                              themeController.setThemeMode(modes.first);
-                            }
-                          },
+                        Semantics(
+                          container: true,
+                          explicitChildNodes: true,
+                          label: 'Chế độ giao diện đọc',
+                          child: SegmentedButton<ThemeMode>(
+                            segments: const [
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                icon: Icon(Icons.brightness_auto_rounded),
+                                label: Text('Hệ thống'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                icon: Icon(Icons.light_mode_rounded),
+                                label: Text('Sáng'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                icon: Icon(Icons.dark_mode_rounded),
+                                label: Text('Tối'),
+                              ),
+                            ],
+                            selected: {themeController.themeMode},
+                            onSelectionChanged: (modes) {
+                              if (modes.isNotEmpty) {
+                                themeController.setThemeMode(modes.first);
+                              }
+                            },
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Semantics(
@@ -139,21 +143,67 @@ class VoicesEngineScreen extends StatelessWidget {
                 ListenableBuilder(
                   listenable: playerController,
                   builder: (context, _) {
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: kOnasVoicePresets
-                          .map(
-                            (voice) => ChoiceChip(
-                              label: Text(voice),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              selected: playerController.selectedVoice == voice,
-                              onSelected: (_) =>
-                                  playerController.setVoice(voice),
-                            ),
-                          )
-                          .toList(),
+                    return Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: 'Chọn giọng đọc mặc định',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: kOnasVoicePresets
+                            .map(
+                              (voice) => ChoiceChip(
+                                label: Text(voice),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                                selected:
+                                    playerController.selectedVoice == voice,
+                                onSelected: (_) =>
+                                    playerController.setVoice(voice),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'BACKEND PHÁT ÂM THANH',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListenableBuilder(
+                  listenable: playerController,
+                  builder: (context, _) {
+                    return Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: 'Chọn backend phát âm thanh',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: AudioPlayerEngine.values
+                            .map(
+                              (engine) => ChoiceChip(
+                                label: Text(engine.label),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                                selected:
+                                    playerController.audioPlayerEngine ==
+                                    engine,
+                                onSelected: (_) => playerController
+                                    .setAudioPlayerEngine(engine),
+                              ),
+                            )
+                            .toList(),
+                      ),
                     );
                   },
                 ),
@@ -162,13 +212,7 @@ class VoicesEngineScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        SizedBox(
-          height: 620 * textScale,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: PocHomeScreen(controller: ttsController),
-          ),
-        ),
+        PocHomeBody(controller: ttsController),
       ],
     );
   }

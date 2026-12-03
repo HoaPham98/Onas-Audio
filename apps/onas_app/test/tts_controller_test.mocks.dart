@@ -4,11 +4,13 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
-import 'dart:async' as _i4;
+import 'dart:async' as _i6;
 
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i5;
-import 'package:onas_app/services/speech_service.dart' as _i3;
+import 'package:mockito/src/dummies.dart' as _i7;
+import 'package:onas_app/services/audio_player_backend.dart' as _i4;
+import 'package:onas_app/services/speech_service.dart' as _i5;
+import 'package:onas_app/src/rust/api.dart' as _i3;
 import 'package:onas_app/src/rust/engine.dart' as _i2;
 
 // ignore_for_file: type=lint
@@ -37,45 +39,62 @@ class _FakeEngineStatus_1 extends _i1.SmartFake implements _i2.EngineStatus {
     : super(parent, parentInvocation);
 }
 
+class _FakeWavCacheInfo_2 extends _i1.SmartFake implements _i3.WavCacheInfo {
+  _FakeWavCacheInfo_2(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeMergedChapterInfo_3 extends _i1.SmartFake
+    implements _i3.MergedChapterInfo {
+  _FakeMergedChapterInfo_3(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakePlaybackPositionSnapshot_4 extends _i1.SmartFake
+    implements _i4.PlaybackPositionSnapshot {
+  _FakePlaybackPositionSnapshot_4(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
 /// A class which mocks [SpeechEngineService].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockSpeechEngineService extends _i1.Mock
-    implements _i3.SpeechEngineService {
+    implements _i5.SpeechEngineService {
   MockSpeechEngineService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i4.Future<String> defaultAssetRoot() => (super.noSuchMethod(
+  _i6.Future<String> defaultAssetRoot() => (super.noSuchMethod(
     Invocation.method(#defaultAssetRoot, []),
-    returnValue: _i4.Future<String>.value(
-      _i5.dummyValue<String>(this, Invocation.method(#defaultAssetRoot, [])),
+    returnValue: _i6.Future<String>.value(
+      _i7.dummyValue<String>(this, Invocation.method(#defaultAssetRoot, [])),
     ),
-  ) as _i4.Future<String>);
+  ) as _i6.Future<String>);
 
   @override
-  _i4.Future<_i2.AssetStatus> checkAssets(String? assetRoot) =>
+  _i6.Future<_i2.AssetStatus> checkAssets(String? assetRoot) =>
       (super.noSuchMethod(
         Invocation.method(#checkAssets, [assetRoot]),
-        returnValue: _i4.Future<_i2.AssetStatus>.value(
+        returnValue: _i6.Future<_i2.AssetStatus>.value(
           _FakeAssetStatus_0(
             this,
             Invocation.method(#checkAssets, [assetRoot]),
           ),
         ),
-      ) as _i4.Future<_i2.AssetStatus>);
+      ) as _i6.Future<_i2.AssetStatus>);
 
   @override
-  _i4.Future<_i2.EngineStatus> getStatus() => (super.noSuchMethod(
+  _i6.Future<_i2.EngineStatus> getStatus() => (super.noSuchMethod(
     Invocation.method(#getStatus, []),
-    returnValue: _i4.Future<_i2.EngineStatus>.value(
+    returnValue: _i6.Future<_i2.EngineStatus>.value(
       _FakeEngineStatus_1(this, Invocation.method(#getStatus, [])),
     ),
-  ) as _i4.Future<_i2.EngineStatus>);
+  ) as _i6.Future<_i2.EngineStatus>);
 
   @override
-  _i4.Future<_i2.EngineStatus> initEngine({
+  _i6.Future<_i2.EngineStatus> initEngine({
     required String? assetRoot,
     required int? threads,
   }) => (super.noSuchMethod(
@@ -83,7 +102,7 @@ class MockSpeechEngineService extends _i1.Mock
       #assetRoot: assetRoot,
       #threads: threads,
     }),
-    returnValue: _i4.Future<_i2.EngineStatus>.value(
+    returnValue: _i6.Future<_i2.EngineStatus>.value(
       _FakeEngineStatus_1(
         this,
         Invocation.method(#initEngine, [], {
@@ -92,33 +111,185 @@ class MockSpeechEngineService extends _i1.Mock
         }),
       ),
     ),
-  ) as _i4.Future<_i2.EngineStatus>);
+  ) as _i6.Future<_i2.EngineStatus>);
 
   @override
-  _i4.Future<void> speak(String? text) => (super.noSuchMethod(
-    Invocation.method(#speak, [text]),
-    returnValue: _i4.Future<void>.value(),
-    returnValueForMissingStub: _i4.Future<void>.value(),
-  ) as _i4.Future<void>);
+  _i6.Future<_i3.WavCacheInfo?> synthesizeToWav({
+    required String? text,
+    required String? cacheWavPath,
+    int? trailingPauseMs = 0,
+  }) => (super.noSuchMethod(
+    Invocation.method(#synthesizeToWav, [], {
+      #text: text,
+      #cacheWavPath: cacheWavPath,
+      #trailingPauseMs: trailingPauseMs,
+    }),
+    returnValue: _i6.Future<_i3.WavCacheInfo?>.value(),
+  ) as _i6.Future<_i3.WavCacheInfo?>);
 
   @override
-  _i4.Future<_i2.EngineStatus> stop() => (super.noSuchMethod(
-    Invocation.method(#stop, []),
-    returnValue: _i4.Future<_i2.EngineStatus>.value(
-      _FakeEngineStatus_1(this, Invocation.method(#stop, [])),
+  _i6.Future<void> cancelSynthesis() => (super.noSuchMethod(
+    Invocation.method(#cancelSynthesis, []),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<_i3.WavCacheInfo> writeSilenceWav({
+    required String? outputPath,
+    required int? durationMs,
+    int? sampleRate = 48000,
+  }) => (super.noSuchMethod(
+    Invocation.method(#writeSilenceWav, [], {
+      #outputPath: outputPath,
+      #durationMs: durationMs,
+      #sampleRate: sampleRate,
+    }),
+    returnValue: _i6.Future<_i3.WavCacheInfo>.value(
+      _FakeWavCacheInfo_2(
+        this,
+        Invocation.method(#writeSilenceWav, [], {
+          #outputPath: outputPath,
+          #durationMs: durationMs,
+          #sampleRate: sampleRate,
+        }),
+      ),
     ),
-  ) as _i4.Future<_i2.EngineStatus>);
+  ) as _i6.Future<_i3.WavCacheInfo>);
 
   @override
-  _i4.Stream<_i2.EngineStatus> subscribeStatus() => (super.noSuchMethod(
+  _i6.Future<_i3.MergedChapterInfo> mergeChapterWav({
+    required List<_i3.MergeSegmentRequest>? segments,
+    required String? outputPath,
+    required int? defaultSampleRate,
+  }) => (super.noSuchMethod(
+    Invocation.method(#mergeChapterWav, [], {
+      #segments: segments,
+      #outputPath: outputPath,
+      #defaultSampleRate: defaultSampleRate,
+    }),
+    returnValue: _i6.Future<_i3.MergedChapterInfo>.value(
+      _FakeMergedChapterInfo_3(
+        this,
+        Invocation.method(#mergeChapterWav, [], {
+          #segments: segments,
+          #outputPath: outputPath,
+          #defaultSampleRate: defaultSampleRate,
+        }),
+      ),
+    ),
+  ) as _i6.Future<_i3.MergedChapterInfo>);
+
+  @override
+  _i6.Stream<_i2.EngineStatus> subscribeStatus() => (super.noSuchMethod(
     Invocation.method(#subscribeStatus, []),
-    returnValue: _i4.Stream<_i2.EngineStatus>.empty(),
-  ) as _i4.Stream<_i2.EngineStatus>);
+    returnValue: _i6.Stream<_i2.EngineStatus>.empty(),
+  ) as _i6.Stream<_i2.EngineStatus>);
 
   @override
-  _i4.Stream<_i2.StreamingMetricsEvent> subscribeMetrics() =>
+  _i6.Stream<_i2.StreamingMetricsEvent> subscribeMetrics() =>
       (super.noSuchMethod(
         Invocation.method(#subscribeMetrics, []),
-        returnValue: _i4.Stream<_i2.StreamingMetricsEvent>.empty(),
-      ) as _i4.Stream<_i2.StreamingMetricsEvent>);
+        returnValue: _i6.Stream<_i2.StreamingMetricsEvent>.empty(),
+      ) as _i6.Stream<_i2.StreamingMetricsEvent>);
+}
+
+/// A class which mocks [AudioPlayerBackend].
+///
+/// See the documentation for Mockito's code generation for more information.
+class MockAudioPlayerBackend extends _i1.Mock
+    implements _i4.AudioPlayerBackend {
+  MockAudioPlayerBackend() {
+    _i1.throwOnMissingStub(this);
+  }
+
+  @override
+  _i6.Stream<_i4.PlaybackPositionSnapshot> get positionStream =>
+      (super.noSuchMethod(
+        Invocation.getter(#positionStream),
+        returnValue: _i6.Stream<_i4.PlaybackPositionSnapshot>.empty(),
+      ) as _i6.Stream<_i4.PlaybackPositionSnapshot>);
+
+  @override
+  _i4.PlaybackPositionSnapshot get currentSnapshot => (super.noSuchMethod(
+    Invocation.getter(#currentSnapshot),
+    returnValue: _FakePlaybackPositionSnapshot_4(
+      this,
+      Invocation.getter(#currentSnapshot),
+    ),
+  ) as _i4.PlaybackPositionSnapshot);
+
+  @override
+  _i6.Future<void> setQueue(
+    List<_i4.AudioQueueItem>? items, {
+    int? initialIndex = 0,
+    int? initialPositionMs = 0,
+    bool? autoPlay = true,
+  }) => (super.noSuchMethod(
+    Invocation.method(
+      #setQueue,
+      [items],
+      {
+        #initialIndex: initialIndex,
+        #initialPositionMs: initialPositionMs,
+        #autoPlay: autoPlay,
+      },
+    ),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> appendQueueItem(_i4.AudioQueueItem? item) =>
+      (super.noSuchMethod(
+        Invocation.method(#appendQueueItem, [item]),
+        returnValue: _i6.Future<void>.value(),
+        returnValueForMissingStub: _i6.Future<void>.value(),
+      ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> play() => (super.noSuchMethod(
+    Invocation.method(#play, []),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> pause() => (super.noSuchMethod(
+    Invocation.method(#pause, []),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> stop() => (super.noSuchMethod(
+    Invocation.method(#stop, []),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> seek({int? segmentIndex, required int? positionMs}) =>
+      (super.noSuchMethod(
+        Invocation.method(#seek, [], {
+          #segmentIndex: segmentIndex,
+          #positionMs: positionMs,
+        }),
+        returnValue: _i6.Future<void>.value(),
+        returnValueForMissingStub: _i6.Future<void>.value(),
+      ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> setSpeed(double? speed) => (super.noSuchMethod(
+    Invocation.method(#setSpeed, [speed]),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> dispose() => (super.noSuchMethod(
+    Invocation.method(#dispose, []),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
 }

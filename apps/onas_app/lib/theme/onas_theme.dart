@@ -24,6 +24,10 @@ class OnasPalette {
     required this.onAccent,
     required this.destructive,
     required this.accentSoft,
+    required this.success,
+    required this.info,
+    required this.warning,
+    required this.errorText,
   });
 
   final Color background;
@@ -36,6 +40,10 @@ class OnasPalette {
   final Color onAccent;
   final Color destructive;
   final Color accentSoft;
+  final Color success;
+  final Color info;
+  final Color warning;
+  final Color errorText;
 
   /// Ivory-on-Sand warm paper light palette (default): soft parchment canvas
   /// with warm ivory cards (avoids harsh pure white on yellow).
@@ -50,6 +58,10 @@ class OnasPalette {
     onAccent: Color(0xFFFFFFFF),
     destructive: Color(0xFFDC2626),
     accentSoft: Color(0xFFEFE4CE),
+    success: Color(0xFF15803D),
+    info: Color(0xFF1D4ED8),
+    warning: Color(0xFF9A3412),
+    errorText: Color(0xFFB91C1C),
   );
 
   /// Paperwhite Stone tonal light palette: warm alabaster canvas with subtly
@@ -65,6 +77,10 @@ class OnasPalette {
     onAccent: Color(0xFFFFFFFF),
     destructive: Color(0xFFDC2626),
     accentSoft: Color(0xFFE8DEC8),
+    success: Color(0xFF15803D),
+    info: Color(0xFF1D4ED8),
+    warning: Color(0xFF9A3412),
+    errorText: Color(0xFFB91C1C),
   );
 
   static const light = ivoryOnSand;
@@ -88,6 +104,10 @@ class OnasPalette {
     onAccent: Color(0xFF0F172A),
     destructive: Color(0xFFF87171),
     accentSoft: Color(0xFF2B2111),
+    success: Color(0xFF4ADE80),
+    info: Color(0xFF60A5FA),
+    warning: Color(0xFFFB923C),
+    errorText: Color(0xFFFCA5A5),
   );
 }
 
@@ -138,6 +158,9 @@ class OnasTheme {
 
   static ThemeData _build(Brightness brightness, OnasPalette p) {
     final isDark = brightness == Brightness.dark;
+    final controlOutline = isDark
+        ? const Color(0xFF64748B)
+        : const Color(0xFF78716C);
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: p.accent,
@@ -145,20 +168,21 @@ class OnasTheme {
       secondary: p.secondary,
       onSecondary: isDark ? const Color(0xFF0F172A) : Colors.white,
       error: p.destructive,
-      onError: Colors.white,
+      onError: isDark ? const Color(0xFF0F172A) : Colors.white,
       surface: p.surface,
       onSurface: p.foreground,
       surfaceContainerHighest: isDark
           ? const Color(0xFF1E293B)
           : p.accentSoft,
       onSurfaceVariant: p.primary,
-      outline: p.border,
+      outline: controlOutline,
       outlineVariant: p.border,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: p.background,
       cardTheme: CardThemeData(
@@ -225,8 +249,14 @@ class OnasTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
-          side: BorderSide(color: p.border),
+          side: BorderSide(color: controlOutline),
           foregroundColor: p.foreground,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       extensions: [OnasThemeExtension(palette: p)],

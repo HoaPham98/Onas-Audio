@@ -50,10 +50,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
-  int dco_decode_box_autoadd_u_16(dynamic raw);
+  WavCacheInfo dco_decode_box_autoadd_wav_cache_info(dynamic raw);
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw);
+  ChapterSegmentOffset dco_decode_chapter_segment_offset(dynamic raw);
 
   @protected
   EnginePhase dco_decode_engine_phase(dynamic raw);
@@ -71,7 +71,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AssetFileStatus> dco_decode_list_asset_file_status(dynamic raw);
 
   @protected
+  List<ChapterSegmentOffset> dco_decode_list_chapter_segment_offset(
+    dynamic raw,
+  );
+
+  @protected
+  List<MergeSegmentRequest> dco_decode_list_merge_segment_request(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  MergeSegmentRequest dco_decode_merge_segment_request(dynamic raw);
+
+  @protected
+  MergedChapterInfo dco_decode_merged_chapter_info(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -80,16 +94,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
-
-  @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+  WavCacheInfo? dco_decode_opt_box_autoadd_wav_cache_info(dynamic raw);
 
   @protected
   StreamingMetricsEvent dco_decode_streaming_metrics_event(dynamic raw);
-
-  @protected
-  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -102,6 +110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  WavCacheInfo dco_decode_wav_cache_info(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -133,10 +144,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
+  WavCacheInfo sse_decode_box_autoadd_wav_cache_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+  ChapterSegmentOffset sse_decode_chapter_segment_offset(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EnginePhase sse_decode_engine_phase(SseDeserializer deserializer);
@@ -156,7 +171,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ChapterSegmentOffset> sse_decode_list_chapter_segment_offset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<MergeSegmentRequest> sse_decode_list_merge_segment_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  MergeSegmentRequest sse_decode_merge_segment_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MergedChapterInfo sse_decode_merged_chapter_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -165,18 +200,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
-
-  @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+  WavCacheInfo? sse_decode_opt_box_autoadd_wav_cache_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   StreamingMetricsEvent sse_decode_streaming_metrics_event(
     SseDeserializer deserializer,
   );
-
-  @protected
-  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -189,6 +220,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  WavCacheInfo sse_decode_wav_cache_info(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -227,10 +261,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
+  void sse_encode_box_autoadd_wav_cache_info(
+    WavCacheInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+  void sse_encode_chapter_segment_offset(
+    ChapterSegmentOffset self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_engine_phase(EnginePhase self, SseSerializer serializer);
@@ -251,8 +291,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_chapter_segment_offset(
+    List<ChapterSegmentOffset> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_merge_segment_request(
+    List<MergeSegmentRequest> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_merge_segment_request(
+    MergeSegmentRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_merged_chapter_info(
+    MergedChapterInfo self,
     SseSerializer serializer,
   );
 
@@ -263,19 +327,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_wav_cache_info(
+    WavCacheInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_streaming_metrics_event(
     StreamingMetricsEvent self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -288,6 +349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wav_cache_info(WavCacheInfo self, SseSerializer serializer);
 }
 
 // Section: wire_class

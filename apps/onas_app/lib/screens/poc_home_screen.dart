@@ -2,17 +2,43 @@ import 'package:flutter/material.dart';
 
 import '../controllers/tts_controller.dart';
 import '../services/speech_service.dart';
+import '../theme/onas_theme.dart';
 
-class PocHomeScreen extends StatefulWidget {
+/// Standalone PoC/diagnostics screen wrapping [PocHomeBody] in a [Scaffold].
+class PocHomeScreen extends StatelessWidget {
   const PocHomeScreen({super.key, required this.controller});
 
   final TtsController controller;
 
   @override
-  State<PocHomeScreen> createState() => _PocHomeScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: PocHomeBody(controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _PocHomeScreenState extends State<PocHomeScreen> {
+/// Embeddable TTS engine diagnostics & synthesis preview section.
+class PocHomeBody extends StatefulWidget {
+  const PocHomeBody({super.key, required this.controller});
+
+  final TtsController controller;
+
+  @override
+  State<PocHomeBody> createState() => _PocHomeBodyState();
+}
+
+class _PocHomeBodyState extends State<PocHomeBody> {
   late final TextEditingController _assetRootCtrl;
   late final TextEditingController _textCtrl;
 
@@ -52,45 +78,33 @@ class _PocHomeScreenState extends State<PocHomeScreen> {
         final status = ctrl.engineStatus;
         final metrics = ctrl.metrics;
 
-        return Scaffold(
-          body: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 680;
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 920),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _Header(phase: status.phase),
-                          const SizedBox(height: 16),
-                          _AssetsCard(
-                            assetRootCtrl: _assetRootCtrl,
-                            controller: ctrl,
-                            isWide: isWide,
-                          ),
-                          const SizedBox(height: 16),
-                          _SynthesisCard(
-                            textCtrl: _textCtrl,
-                            controller: ctrl,
-                          ),
-                          const SizedBox(height: 16),
-                          _MetricsCard(
-                            metrics: metrics,
-                            phonemesPreview: ctrl.phonemesPreview,
-                            logs: ctrl.logs,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 680;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(phase: status.phase),
+                const SizedBox(height: 16),
+                _AssetsCard(
+                  assetRootCtrl: _assetRootCtrl,
+                  controller: ctrl,
+                  isWide: isWide,
+                ),
+                const SizedBox(height: 16),
+                _SynthesisCard(
+                  textCtrl: _textCtrl,
+                  controller: ctrl,
+                ),
+                const SizedBox(height: 16),
+                _MetricsCard(
+                  metrics: metrics,
+                  phonemesPreview: ctrl.phonemesPreview,
+                  logs: ctrl.logs,
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -104,13 +118,14 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (phase) {
-      EnginePhase.ready => ('READY', Colors.green),
-      EnginePhase.speaking => ('SPEAKING', Colors.blue),
-      EnginePhase.initializing => ('INITIALIZING', Colors.blue),
-      EnginePhase.stopping => ('STOPPING', Colors.orange),
-      EnginePhase.error => ('ERROR', Colors.red),
-      EnginePhase.uninitialized => ('UNINITIALIZED', Colors.grey),
+    final palette = OnasThemeExtension.of(context);
+    final (label, color, icon) = switch (phase) {
+      EnginePhase.ready => ('READY', palette.success, Icons.check_circle_outline),
+      EnginePhase.synthesizing => ('SYNTHESIZING', palette.info, Icons.graphic_eq),
+      EnginePhase.initializing => ('INITIALIZING', palette.info, Icons.hourglass_top),
+      EnginePhase.stopping => ('STOPPING', palette.warning, Icons.pause_circle_outline),
+      EnginePhase.error => ('ERROR', palette.errorText, Icons.error_outline),
+      EnginePhase.uninitialized => ('UNINITIALIZED', palette.primary, Icons.circle_outlined),
     };
 
     return Wrap(
@@ -122,26 +137,37 @@ class _Header extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Onas Audio — VieNeu-TTS v3 Turbo',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+            Semantics(
+              header: true,
+              child: Text(
+                'Onas Audio — VieNeu-TTS v3 Turbo',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             Text(
               'Flutter Native Assets + onas-core (Rust) + audio.cpp Q8_0 · Giọng Ngọc Huyền (PR #234)',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: palette.primary,
               ),
             ),
           ],
         ),
-        Chip(
-          label: Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        Semantics(
+          container: true,
+          liveRegion: true,
+          label: 'Engine status: $label',
+          child: ExcludeSemantics(
+            child: Chip(
+              avatar: Icon(icon, size: 16, color: color),
+              label: Text(
+                label,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+              side: BorderSide(color: color.withValues(alpha: 0.5)),
+            ),
           ),
-          side: BorderSide(color: color.withValues(alpha: 0.5)),
         ),
       ],
     );
@@ -161,6 +187,7 @@ class _AssetsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = OnasThemeExtension.of(context);
     final status = controller.engineStatus;
     final items = controller.assetStatus?.items ?? const <AssetFileStatus>[];
 
@@ -170,9 +197,12 @@ class _AssetsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '1. LOCAL ASSETS & ENGINE',
-              style: Theme.of(context).textTheme.labelLarge,
+            Semantics(
+              header: true,
+              child: Text(
+                '1. LOCAL ASSETS & ENGINE',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -187,8 +217,9 @@ class _AssetsCard extends StatelessWidget {
                     controller: assetRootCtrl,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
-                      isDense: true,
+                      labelText: 'Asset root path',
                       hintText: 'Path to assets/vieneu',
+                      constraints: BoxConstraints(minHeight: 48),
                     ),
                   ),
                 ),
@@ -202,23 +233,35 @@ class _AssetsCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Threads: '),
-                    DropdownButton<int>(
-                      key: const Key('threadsDropdown'),
-                      value: controller.threads,
-                      items: const [1, 2, 4, 6, 8]
-                          .map(
-                            (v) => DropdownMenuItem<int>(
-                              value: v,
-                              child: Text('$v'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: controller.isBusy
-                          ? null
-                          : (val) {
-                              if (val != null) controller.setThreads(val);
-                            },
+                    const ExcludeSemantics(child: Text('Threads: ')),
+                    Semantics(
+                      label: 'Threads',
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          child: DropdownButton<int>(
+                            key: const Key('threadsDropdown'),
+                            value: controller.threads,
+                            items: const [1, 2, 4, 6, 8]
+                                .map(
+                                  (v) => DropdownMenuItem<int>(
+                                    value: v,
+                                    child: Text('$v'),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: controller.isBusy
+                                ? null
+                                : (val) {
+                                    if (val != null) controller.setThreads(val);
+                                  },
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -238,38 +281,47 @@ class _AssetsCard extends StatelessWidget {
                 runSpacing: 8,
                 children: items
                     .map(
-                      (item) => Container(
-                        width: isWide ? 420 : double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Theme.of(context).dividerColor,
+                      (item) => MergeSemantics(
+                        child: Container(
+                          width: isWide ? 420 : double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
                           ),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                item.label,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Theme.of(context).dividerColor,
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
-                            ),
-                            Text(
-                              '${item.ok ? "OK" : "MISSING"} · ${item.detail}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: item.ok ? Colors.green : Colors.red,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  '${item.ok ? "OK" : "MISSING"} · ${item.detail}',
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.ok
+                                        ? palette.success
+                                        : palette.errorText,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     )
@@ -278,9 +330,10 @@ class _AssetsCard extends StatelessWidget {
             ],
             const SizedBox(height: 8),
             Text(
-              status.audioDevice != null
-                  ? 'Audio output: ${status.audioDevice} (${status.audioSampleRate} Hz, ${status.audioChannels} ch) · audio.cpp ${status.buildVersion}'
-                  : 'Audio output: not opened',
+              status.phase == EnginePhase.ready ||
+                      status.phase == EnginePhase.synthesizing
+                  ? 'TTS Engine: audio.cpp ${status.buildVersion} · threads: ${status.threads} · Playback: Flutter ${controller.audioPlayerEngine.label} (file-based)'
+                  : 'TTS Engine: ${status.phase.name} · audio.cpp ${status.buildVersion} · Playback: Flutter ${controller.audioPlayerEngine.label} (file-based)',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -307,9 +360,12 @@ class _SynthesisCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '2. SYNTHESIS & PR #234 PRESETS',
-              style: Theme.of(context).textTheme.labelLarge,
+            Semantics(
+              header: true,
+              child: Text(
+                '2. SYNTHESIS & PR #234 PRESETS',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -319,6 +375,7 @@ class _SynthesisCard extends StatelessWidget {
                   .map(
                     (preset) => ActionChip(
                       label: Text(preset.label),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       onPressed: () {
                         textCtrl.text = preset.text;
                       },
@@ -333,6 +390,7 @@ class _SynthesisCard extends StatelessWidget {
               maxLines: 4,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
+                labelText: 'Text to synthesize',
                 hintText: 'Nhập văn bản tiếng Việt / English...',
               ),
             ),
@@ -381,7 +439,6 @@ class _MetricsCard extends StatelessWidget {
     final dur = '${(metrics?.audioDurationS ?? 0).toStringAsFixed(2)} s';
     final elapsed = '${(metrics?.elapsedS ?? 0).toStringAsFixed(2)} s';
     final rtf = metrics?.rtf != null ? metrics!.rtf!.toStringAsFixed(3) : '—';
-    final underruns = '${metrics?.underruns ?? 0}';
 
     return Card(
       child: Padding(
@@ -389,9 +446,12 @@ class _MetricsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '3. LIVE STREAMING METRICS',
-              style: Theme.of(context).textTheme.labelLarge,
+            Semantics(
+              header: true,
+              child: Text(
+                '3. LIVE SYNTHESIS METRICS',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -403,7 +463,6 @@ class _MetricsCard extends StatelessWidget {
                 _MetricTile(label: 'AUDIO DURATION', value: dur),
                 _MetricTile(label: 'ELAPSED', value: elapsed),
                 _MetricTile(label: 'RTF', value: rtf),
-                _MetricTile(label: 'UNDERRUNS', value: underruns),
               ],
             ),
             const SizedBox(height: 12),
@@ -412,18 +471,21 @@ class _MetricsCard extends StatelessWidget {
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
             ),
             const SizedBox(height: 8),
-            Container(
-              height: 130,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                border: Border.all(color: Theme.of(context).dividerColor),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: ListView.builder(
-                itemCount: logs.length,
-                itemBuilder: (context, idx) => Text(
-                  logs[idx],
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 100, maxHeight: 240),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: logs.length,
+                  itemBuilder: (context, idx) => Text(
+                    logs[idx],
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
                 ),
               ),
             ),
@@ -442,28 +504,32 @@ class _MetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 132,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).dividerColor),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall,
+    return MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 132),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(8),
           ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

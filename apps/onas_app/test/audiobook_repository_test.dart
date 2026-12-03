@@ -4,6 +4,7 @@ import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/epub/epub_isolate_parser.dart';
 import 'package:onas_app/epub/utterance_packer.dart';
+import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 
 void main() {
@@ -152,6 +153,7 @@ void main() {
       await repo.savePackingConfig(
         const UtterancePackingConfig(maxClauseChars: 180),
       );
+      await repo.saveAudioPlayerEngine(AudioPlayerEngine.soloud);
 
       final updatedBooks = await repo.watchBooks().first;
       final updated = updatedBooks.firstWhere((b) => b.id == target.id);
@@ -165,6 +167,7 @@ void main() {
       expect(settings.playbackSpeed, 1.25);
       expect(settings.activeBookId, target.id);
       expect(settings.packingConfig.maxClauseChars, 180);
+      expect(settings.audioPlayerEngine, AudioPlayerEngine.soloud);
     });
   });
 }

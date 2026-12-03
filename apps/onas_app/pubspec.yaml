@@ -45,6 +45,12 @@ dependencies:
   xml: ^6.5.0
   html: ^0.15.5
   file_picker: ^10.1.2
+  just_audio: ^0.10.6
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: ^1.0.9
+  media_kit_libs_linux: ^1.2.1
+  audio_session: ^0.2.4
+  flutter_soloud: ^5.4.3
 
 dev_dependencies:
   flutter_test:

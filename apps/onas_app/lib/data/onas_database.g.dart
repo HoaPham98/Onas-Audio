@@ -2996,6 +2996,1458 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   }
 }
 
+class $UtteranceAudioCacheTable extends UtteranceAudioCache
+    with TableInfo<$UtteranceAudioCacheTable, UtteranceAudioCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UtteranceAudioCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES books (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _chapterIdMeta = const VerificationMeta(
+    'chapterId',
+  );
+  @override
+  late final GeneratedColumn<String> chapterId = GeneratedColumn<String>(
+    'chapter_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES chapters (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _utteranceIdMeta = const VerificationMeta(
+    'utteranceId',
+  );
+  @override
+  late final GeneratedColumn<String> utteranceId = GeneratedColumn<String>(
+    'utterance_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _voiceIdMeta = const VerificationMeta(
+    'voiceId',
+  );
+  @override
+  late final GeneratedColumn<String> voiceId = GeneratedColumn<String>(
+    'voice_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _packingSignatureMeta = const VerificationMeta(
+    'packingSignature',
+  );
+  @override
+  late final GeneratedColumn<String> packingSignature = GeneratedColumn<String>(
+    'packing_signature',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filePathMeta = const VerificationMeta(
+    'filePath',
+  );
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+    'file_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pinnedMeta = const VerificationMeta('pinned');
+  @override
+  late final GeneratedColumn<bool> pinned = GeneratedColumn<bool>(
+    'pinned',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("pinned" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _lastAccessedAtMeta = const VerificationMeta(
+    'lastAccessedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastAccessedAt =
+      GeneratedColumn<DateTime>(
+        'last_accessed_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    bookId,
+    chapterId,
+    utteranceId,
+    voiceId,
+    packingSignature,
+    filePath,
+    durationMs,
+    sizeBytes,
+    pinned,
+    lastAccessedAt,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'utterance_audio_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UtteranceAudioCacheData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('chapter_id')) {
+      context.handle(
+        _chapterIdMeta,
+        chapterId.isAcceptableOrUnknown(data['chapter_id']!, _chapterIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_chapterIdMeta);
+    }
+    if (data.containsKey('utterance_id')) {
+      context.handle(
+        _utteranceIdMeta,
+        utteranceId.isAcceptableOrUnknown(
+          data['utterance_id']!,
+          _utteranceIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_utteranceIdMeta);
+    }
+    if (data.containsKey('voice_id')) {
+      context.handle(
+        _voiceIdMeta,
+        voiceId.isAcceptableOrUnknown(data['voice_id']!, _voiceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_voiceIdMeta);
+    }
+    if (data.containsKey('packing_signature')) {
+      context.handle(
+        _packingSignatureMeta,
+        packingSignature.isAcceptableOrUnknown(
+          data['packing_signature']!,
+          _packingSignatureMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_packingSignatureMeta);
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(
+        _filePathMeta,
+        filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filePathMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_durationMsMeta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('pinned')) {
+      context.handle(
+        _pinnedMeta,
+        pinned.isAcceptableOrUnknown(data['pinned']!, _pinnedMeta),
+      );
+    }
+    if (data.containsKey('last_accessed_at')) {
+      context.handle(
+        _lastAccessedAtMeta,
+        lastAccessedAt.isAcceptableOrUnknown(
+          data['last_accessed_at']!,
+          _lastAccessedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  UtteranceAudioCacheData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UtteranceAudioCacheData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      chapterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapter_id'],
+      )!,
+      utteranceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}utterance_id'],
+      )!,
+      voiceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voice_id'],
+      )!,
+      packingSignature: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}packing_signature'],
+      )!,
+      filePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_path'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      pinned: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}pinned'],
+      )!,
+      lastAccessedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_accessed_at'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UtteranceAudioCacheTable createAlias(String alias) {
+    return $UtteranceAudioCacheTable(attachedDatabase, alias);
+  }
+}
+
+class UtteranceAudioCacheData extends DataClass
+    implements Insertable<UtteranceAudioCacheData> {
+  final String id;
+  final String bookId;
+  final String chapterId;
+  final String utteranceId;
+  final String voiceId;
+  final String packingSignature;
+  final String filePath;
+  final int durationMs;
+  final int sizeBytes;
+  final bool pinned;
+  final DateTime lastAccessedAt;
+  final DateTime createdAt;
+  const UtteranceAudioCacheData({
+    required this.id,
+    required this.bookId,
+    required this.chapterId,
+    required this.utteranceId,
+    required this.voiceId,
+    required this.packingSignature,
+    required this.filePath,
+    required this.durationMs,
+    required this.sizeBytes,
+    required this.pinned,
+    required this.lastAccessedAt,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['chapter_id'] = Variable<String>(chapterId);
+    map['utterance_id'] = Variable<String>(utteranceId);
+    map['voice_id'] = Variable<String>(voiceId);
+    map['packing_signature'] = Variable<String>(packingSignature);
+    map['file_path'] = Variable<String>(filePath);
+    map['duration_ms'] = Variable<int>(durationMs);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['pinned'] = Variable<bool>(pinned);
+    map['last_accessed_at'] = Variable<DateTime>(lastAccessedAt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  UtteranceAudioCacheCompanion toCompanion(bool nullToAbsent) {
+    return UtteranceAudioCacheCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      chapterId: Value(chapterId),
+      utteranceId: Value(utteranceId),
+      voiceId: Value(voiceId),
+      packingSignature: Value(packingSignature),
+      filePath: Value(filePath),
+      durationMs: Value(durationMs),
+      sizeBytes: Value(sizeBytes),
+      pinned: Value(pinned),
+      lastAccessedAt: Value(lastAccessedAt),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory UtteranceAudioCacheData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UtteranceAudioCacheData(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      chapterId: serializer.fromJson<String>(json['chapterId']),
+      utteranceId: serializer.fromJson<String>(json['utteranceId']),
+      voiceId: serializer.fromJson<String>(json['voiceId']),
+      packingSignature: serializer.fromJson<String>(json['packingSignature']),
+      filePath: serializer.fromJson<String>(json['filePath']),
+      durationMs: serializer.fromJson<int>(json['durationMs']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      pinned: serializer.fromJson<bool>(json['pinned']),
+      lastAccessedAt: serializer.fromJson<DateTime>(json['lastAccessedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'chapterId': serializer.toJson<String>(chapterId),
+      'utteranceId': serializer.toJson<String>(utteranceId),
+      'voiceId': serializer.toJson<String>(voiceId),
+      'packingSignature': serializer.toJson<String>(packingSignature),
+      'filePath': serializer.toJson<String>(filePath),
+      'durationMs': serializer.toJson<int>(durationMs),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'pinned': serializer.toJson<bool>(pinned),
+      'lastAccessedAt': serializer.toJson<DateTime>(lastAccessedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  UtteranceAudioCacheData copyWith({
+    String? id,
+    String? bookId,
+    String? chapterId,
+    String? utteranceId,
+    String? voiceId,
+    String? packingSignature,
+    String? filePath,
+    int? durationMs,
+    int? sizeBytes,
+    bool? pinned,
+    DateTime? lastAccessedAt,
+    DateTime? createdAt,
+  }) => UtteranceAudioCacheData(
+    id: id ?? this.id,
+    bookId: bookId ?? this.bookId,
+    chapterId: chapterId ?? this.chapterId,
+    utteranceId: utteranceId ?? this.utteranceId,
+    voiceId: voiceId ?? this.voiceId,
+    packingSignature: packingSignature ?? this.packingSignature,
+    filePath: filePath ?? this.filePath,
+    durationMs: durationMs ?? this.durationMs,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    pinned: pinned ?? this.pinned,
+    lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  UtteranceAudioCacheData copyWithCompanion(UtteranceAudioCacheCompanion data) {
+    return UtteranceAudioCacheData(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
+      utteranceId: data.utteranceId.present
+          ? data.utteranceId.value
+          : this.utteranceId,
+      voiceId: data.voiceId.present ? data.voiceId.value : this.voiceId,
+      packingSignature: data.packingSignature.present
+          ? data.packingSignature.value
+          : this.packingSignature,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      pinned: data.pinned.present ? data.pinned.value : this.pinned,
+      lastAccessedAt: data.lastAccessedAt.present
+          ? data.lastAccessedAt.value
+          : this.lastAccessedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UtteranceAudioCacheData(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('utteranceId: $utteranceId, ')
+          ..write('voiceId: $voiceId, ')
+          ..write('packingSignature: $packingSignature, ')
+          ..write('filePath: $filePath, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('pinned: $pinned, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    bookId,
+    chapterId,
+    utteranceId,
+    voiceId,
+    packingSignature,
+    filePath,
+    durationMs,
+    sizeBytes,
+    pinned,
+    lastAccessedAt,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UtteranceAudioCacheData &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.chapterId == this.chapterId &&
+          other.utteranceId == this.utteranceId &&
+          other.voiceId == this.voiceId &&
+          other.packingSignature == this.packingSignature &&
+          other.filePath == this.filePath &&
+          other.durationMs == this.durationMs &&
+          other.sizeBytes == this.sizeBytes &&
+          other.pinned == this.pinned &&
+          other.lastAccessedAt == this.lastAccessedAt &&
+          other.createdAt == this.createdAt);
+}
+
+class UtteranceAudioCacheCompanion
+    extends UpdateCompanion<UtteranceAudioCacheData> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<String> chapterId;
+  final Value<String> utteranceId;
+  final Value<String> voiceId;
+  final Value<String> packingSignature;
+  final Value<String> filePath;
+  final Value<int> durationMs;
+  final Value<int> sizeBytes;
+  final Value<bool> pinned;
+  final Value<DateTime> lastAccessedAt;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const UtteranceAudioCacheCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.chapterId = const Value.absent(),
+    this.utteranceId = const Value.absent(),
+    this.voiceId = const Value.absent(),
+    this.packingSignature = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.pinned = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UtteranceAudioCacheCompanion.insert({
+    required String id,
+    required String bookId,
+    required String chapterId,
+    required String utteranceId,
+    required String voiceId,
+    required String packingSignature,
+    required String filePath,
+    required int durationMs,
+    required int sizeBytes,
+    this.pinned = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       chapterId = Value(chapterId),
+       utteranceId = Value(utteranceId),
+       voiceId = Value(voiceId),
+       packingSignature = Value(packingSignature),
+       filePath = Value(filePath),
+       durationMs = Value(durationMs),
+       sizeBytes = Value(sizeBytes);
+  static Insertable<UtteranceAudioCacheData> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<String>? chapterId,
+    Expression<String>? utteranceId,
+    Expression<String>? voiceId,
+    Expression<String>? packingSignature,
+    Expression<String>? filePath,
+    Expression<int>? durationMs,
+    Expression<int>? sizeBytes,
+    Expression<bool>? pinned,
+    Expression<DateTime>? lastAccessedAt,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (chapterId != null) 'chapter_id': chapterId,
+      if (utteranceId != null) 'utterance_id': utteranceId,
+      if (voiceId != null) 'voice_id': voiceId,
+      if (packingSignature != null) 'packing_signature': packingSignature,
+      if (filePath != null) 'file_path': filePath,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (pinned != null) 'pinned': pinned,
+      if (lastAccessedAt != null) 'last_accessed_at': lastAccessedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UtteranceAudioCacheCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<String>? chapterId,
+    Value<String>? utteranceId,
+    Value<String>? voiceId,
+    Value<String>? packingSignature,
+    Value<String>? filePath,
+    Value<int>? durationMs,
+    Value<int>? sizeBytes,
+    Value<bool>? pinned,
+    Value<DateTime>? lastAccessedAt,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return UtteranceAudioCacheCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      chapterId: chapterId ?? this.chapterId,
+      utteranceId: utteranceId ?? this.utteranceId,
+      voiceId: voiceId ?? this.voiceId,
+      packingSignature: packingSignature ?? this.packingSignature,
+      filePath: filePath ?? this.filePath,
+      durationMs: durationMs ?? this.durationMs,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      pinned: pinned ?? this.pinned,
+      lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (chapterId.present) {
+      map['chapter_id'] = Variable<String>(chapterId.value);
+    }
+    if (utteranceId.present) {
+      map['utterance_id'] = Variable<String>(utteranceId.value);
+    }
+    if (voiceId.present) {
+      map['voice_id'] = Variable<String>(voiceId.value);
+    }
+    if (packingSignature.present) {
+      map['packing_signature'] = Variable<String>(packingSignature.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (pinned.present) {
+      map['pinned'] = Variable<bool>(pinned.value);
+    }
+    if (lastAccessedAt.present) {
+      map['last_accessed_at'] = Variable<DateTime>(lastAccessedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UtteranceAudioCacheCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('utteranceId: $utteranceId, ')
+          ..write('voiceId: $voiceId, ')
+          ..write('packingSignature: $packingSignature, ')
+          ..write('filePath: $filePath, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('pinned: $pinned, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ChapterAudioArchivesTable extends ChapterAudioArchives
+    with TableInfo<$ChapterAudioArchivesTable, ChapterAudioArchive> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChapterAudioArchivesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+    'book_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES books (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _chapterIdMeta = const VerificationMeta(
+    'chapterId',
+  );
+  @override
+  late final GeneratedColumn<String> chapterId = GeneratedColumn<String>(
+    'chapter_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES chapters (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _voiceIdMeta = const VerificationMeta(
+    'voiceId',
+  );
+  @override
+  late final GeneratedColumn<String> voiceId = GeneratedColumn<String>(
+    'voice_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _packingSignatureMeta = const VerificationMeta(
+    'packingSignature',
+  );
+  @override
+  late final GeneratedColumn<String> packingSignature = GeneratedColumn<String>(
+    'packing_signature',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filePathMeta = const VerificationMeta(
+    'filePath',
+  );
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+    'file_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _segmentOffsetsJsonMeta =
+      const VerificationMeta('segmentOffsetsJson');
+  @override
+  late final GeneratedColumn<String> segmentOffsetsJson =
+      GeneratedColumn<String>(
+        'segment_offsets_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _pinnedMeta = const VerificationMeta('pinned');
+  @override
+  late final GeneratedColumn<bool> pinned = GeneratedColumn<bool>(
+    'pinned',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("pinned" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _lastAccessedAtMeta = const VerificationMeta(
+    'lastAccessedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastAccessedAt =
+      GeneratedColumn<DateTime>(
+        'last_accessed_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    bookId,
+    chapterId,
+    voiceId,
+    packingSignature,
+    filePath,
+    durationMs,
+    sizeBytes,
+    segmentOffsetsJson,
+    pinned,
+    lastAccessedAt,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'chapter_audio_archives';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChapterAudioArchive> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(
+        _bookIdMeta,
+        bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('chapter_id')) {
+      context.handle(
+        _chapterIdMeta,
+        chapterId.isAcceptableOrUnknown(data['chapter_id']!, _chapterIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_chapterIdMeta);
+    }
+    if (data.containsKey('voice_id')) {
+      context.handle(
+        _voiceIdMeta,
+        voiceId.isAcceptableOrUnknown(data['voice_id']!, _voiceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_voiceIdMeta);
+    }
+    if (data.containsKey('packing_signature')) {
+      context.handle(
+        _packingSignatureMeta,
+        packingSignature.isAcceptableOrUnknown(
+          data['packing_signature']!,
+          _packingSignatureMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_packingSignatureMeta);
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(
+        _filePathMeta,
+        filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filePathMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_durationMsMeta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('segment_offsets_json')) {
+      context.handle(
+        _segmentOffsetsJsonMeta,
+        segmentOffsetsJson.isAcceptableOrUnknown(
+          data['segment_offsets_json']!,
+          _segmentOffsetsJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_segmentOffsetsJsonMeta);
+    }
+    if (data.containsKey('pinned')) {
+      context.handle(
+        _pinnedMeta,
+        pinned.isAcceptableOrUnknown(data['pinned']!, _pinnedMeta),
+      );
+    }
+    if (data.containsKey('last_accessed_at')) {
+      context.handle(
+        _lastAccessedAtMeta,
+        lastAccessedAt.isAcceptableOrUnknown(
+          data['last_accessed_at']!,
+          _lastAccessedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ChapterAudioArchive map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChapterAudioArchive(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_id'],
+      )!,
+      chapterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapter_id'],
+      )!,
+      voiceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voice_id'],
+      )!,
+      packingSignature: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}packing_signature'],
+      )!,
+      filePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_path'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      segmentOffsetsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}segment_offsets_json'],
+      )!,
+      pinned: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}pinned'],
+      )!,
+      lastAccessedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_accessed_at'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ChapterAudioArchivesTable createAlias(String alias) {
+    return $ChapterAudioArchivesTable(attachedDatabase, alias);
+  }
+}
+
+class ChapterAudioArchive extends DataClass
+    implements Insertable<ChapterAudioArchive> {
+  final String id;
+  final String bookId;
+  final String chapterId;
+  final String voiceId;
+  final String packingSignature;
+  final String filePath;
+  final int durationMs;
+  final int sizeBytes;
+  final String segmentOffsetsJson;
+  final bool pinned;
+  final DateTime lastAccessedAt;
+  final DateTime createdAt;
+  const ChapterAudioArchive({
+    required this.id,
+    required this.bookId,
+    required this.chapterId,
+    required this.voiceId,
+    required this.packingSignature,
+    required this.filePath,
+    required this.durationMs,
+    required this.sizeBytes,
+    required this.segmentOffsetsJson,
+    required this.pinned,
+    required this.lastAccessedAt,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['chapter_id'] = Variable<String>(chapterId);
+    map['voice_id'] = Variable<String>(voiceId);
+    map['packing_signature'] = Variable<String>(packingSignature);
+    map['file_path'] = Variable<String>(filePath);
+    map['duration_ms'] = Variable<int>(durationMs);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['segment_offsets_json'] = Variable<String>(segmentOffsetsJson);
+    map['pinned'] = Variable<bool>(pinned);
+    map['last_accessed_at'] = Variable<DateTime>(lastAccessedAt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  ChapterAudioArchivesCompanion toCompanion(bool nullToAbsent) {
+    return ChapterAudioArchivesCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      chapterId: Value(chapterId),
+      voiceId: Value(voiceId),
+      packingSignature: Value(packingSignature),
+      filePath: Value(filePath),
+      durationMs: Value(durationMs),
+      sizeBytes: Value(sizeBytes),
+      segmentOffsetsJson: Value(segmentOffsetsJson),
+      pinned: Value(pinned),
+      lastAccessedAt: Value(lastAccessedAt),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory ChapterAudioArchive.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChapterAudioArchive(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      chapterId: serializer.fromJson<String>(json['chapterId']),
+      voiceId: serializer.fromJson<String>(json['voiceId']),
+      packingSignature: serializer.fromJson<String>(json['packingSignature']),
+      filePath: serializer.fromJson<String>(json['filePath']),
+      durationMs: serializer.fromJson<int>(json['durationMs']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      segmentOffsetsJson: serializer.fromJson<String>(
+        json['segmentOffsetsJson'],
+      ),
+      pinned: serializer.fromJson<bool>(json['pinned']),
+      lastAccessedAt: serializer.fromJson<DateTime>(json['lastAccessedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'chapterId': serializer.toJson<String>(chapterId),
+      'voiceId': serializer.toJson<String>(voiceId),
+      'packingSignature': serializer.toJson<String>(packingSignature),
+      'filePath': serializer.toJson<String>(filePath),
+      'durationMs': serializer.toJson<int>(durationMs),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'segmentOffsetsJson': serializer.toJson<String>(segmentOffsetsJson),
+      'pinned': serializer.toJson<bool>(pinned),
+      'lastAccessedAt': serializer.toJson<DateTime>(lastAccessedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  ChapterAudioArchive copyWith({
+    String? id,
+    String? bookId,
+    String? chapterId,
+    String? voiceId,
+    String? packingSignature,
+    String? filePath,
+    int? durationMs,
+    int? sizeBytes,
+    String? segmentOffsetsJson,
+    bool? pinned,
+    DateTime? lastAccessedAt,
+    DateTime? createdAt,
+  }) => ChapterAudioArchive(
+    id: id ?? this.id,
+    bookId: bookId ?? this.bookId,
+    chapterId: chapterId ?? this.chapterId,
+    voiceId: voiceId ?? this.voiceId,
+    packingSignature: packingSignature ?? this.packingSignature,
+    filePath: filePath ?? this.filePath,
+    durationMs: durationMs ?? this.durationMs,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    segmentOffsetsJson: segmentOffsetsJson ?? this.segmentOffsetsJson,
+    pinned: pinned ?? this.pinned,
+    lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  ChapterAudioArchive copyWithCompanion(ChapterAudioArchivesCompanion data) {
+    return ChapterAudioArchive(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
+      voiceId: data.voiceId.present ? data.voiceId.value : this.voiceId,
+      packingSignature: data.packingSignature.present
+          ? data.packingSignature.value
+          : this.packingSignature,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      segmentOffsetsJson: data.segmentOffsetsJson.present
+          ? data.segmentOffsetsJson.value
+          : this.segmentOffsetsJson,
+      pinned: data.pinned.present ? data.pinned.value : this.pinned,
+      lastAccessedAt: data.lastAccessedAt.present
+          ? data.lastAccessedAt.value
+          : this.lastAccessedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChapterAudioArchive(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('voiceId: $voiceId, ')
+          ..write('packingSignature: $packingSignature, ')
+          ..write('filePath: $filePath, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('segmentOffsetsJson: $segmentOffsetsJson, ')
+          ..write('pinned: $pinned, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    bookId,
+    chapterId,
+    voiceId,
+    packingSignature,
+    filePath,
+    durationMs,
+    sizeBytes,
+    segmentOffsetsJson,
+    pinned,
+    lastAccessedAt,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChapterAudioArchive &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.chapterId == this.chapterId &&
+          other.voiceId == this.voiceId &&
+          other.packingSignature == this.packingSignature &&
+          other.filePath == this.filePath &&
+          other.durationMs == this.durationMs &&
+          other.sizeBytes == this.sizeBytes &&
+          other.segmentOffsetsJson == this.segmentOffsetsJson &&
+          other.pinned == this.pinned &&
+          other.lastAccessedAt == this.lastAccessedAt &&
+          other.createdAt == this.createdAt);
+}
+
+class ChapterAudioArchivesCompanion
+    extends UpdateCompanion<ChapterAudioArchive> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<String> chapterId;
+  final Value<String> voiceId;
+  final Value<String> packingSignature;
+  final Value<String> filePath;
+  final Value<int> durationMs;
+  final Value<int> sizeBytes;
+  final Value<String> segmentOffsetsJson;
+  final Value<bool> pinned;
+  final Value<DateTime> lastAccessedAt;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const ChapterAudioArchivesCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.chapterId = const Value.absent(),
+    this.voiceId = const Value.absent(),
+    this.packingSignature = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.segmentOffsetsJson = const Value.absent(),
+    this.pinned = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChapterAudioArchivesCompanion.insert({
+    required String id,
+    required String bookId,
+    required String chapterId,
+    required String voiceId,
+    required String packingSignature,
+    required String filePath,
+    required int durationMs,
+    required int sizeBytes,
+    required String segmentOffsetsJson,
+    this.pinned = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bookId = Value(bookId),
+       chapterId = Value(chapterId),
+       voiceId = Value(voiceId),
+       packingSignature = Value(packingSignature),
+       filePath = Value(filePath),
+       durationMs = Value(durationMs),
+       sizeBytes = Value(sizeBytes),
+       segmentOffsetsJson = Value(segmentOffsetsJson);
+  static Insertable<ChapterAudioArchive> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<String>? chapterId,
+    Expression<String>? voiceId,
+    Expression<String>? packingSignature,
+    Expression<String>? filePath,
+    Expression<int>? durationMs,
+    Expression<int>? sizeBytes,
+    Expression<String>? segmentOffsetsJson,
+    Expression<bool>? pinned,
+    Expression<DateTime>? lastAccessedAt,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (chapterId != null) 'chapter_id': chapterId,
+      if (voiceId != null) 'voice_id': voiceId,
+      if (packingSignature != null) 'packing_signature': packingSignature,
+      if (filePath != null) 'file_path': filePath,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (segmentOffsetsJson != null)
+        'segment_offsets_json': segmentOffsetsJson,
+      if (pinned != null) 'pinned': pinned,
+      if (lastAccessedAt != null) 'last_accessed_at': lastAccessedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChapterAudioArchivesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bookId,
+    Value<String>? chapterId,
+    Value<String>? voiceId,
+    Value<String>? packingSignature,
+    Value<String>? filePath,
+    Value<int>? durationMs,
+    Value<int>? sizeBytes,
+    Value<String>? segmentOffsetsJson,
+    Value<bool>? pinned,
+    Value<DateTime>? lastAccessedAt,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return ChapterAudioArchivesCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      chapterId: chapterId ?? this.chapterId,
+      voiceId: voiceId ?? this.voiceId,
+      packingSignature: packingSignature ?? this.packingSignature,
+      filePath: filePath ?? this.filePath,
+      durationMs: durationMs ?? this.durationMs,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      segmentOffsetsJson: segmentOffsetsJson ?? this.segmentOffsetsJson,
+      pinned: pinned ?? this.pinned,
+      lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (chapterId.present) {
+      map['chapter_id'] = Variable<String>(chapterId.value);
+    }
+    if (voiceId.present) {
+      map['voice_id'] = Variable<String>(voiceId.value);
+    }
+    if (packingSignature.present) {
+      map['packing_signature'] = Variable<String>(packingSignature.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (segmentOffsetsJson.present) {
+      map['segment_offsets_json'] = Variable<String>(segmentOffsetsJson.value);
+    }
+    if (pinned.present) {
+      map['pinned'] = Variable<bool>(pinned.value);
+    }
+    if (lastAccessedAt.present) {
+      map['last_accessed_at'] = Variable<DateTime>(lastAccessedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChapterAudioArchivesCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('chapterId: $chapterId, ')
+          ..write('voiceId: $voiceId, ')
+          ..write('packingSignature: $packingSignature, ')
+          ..write('filePath: $filePath, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('segmentOffsetsJson: $segmentOffsetsJson, ')
+          ..write('pinned: $pinned, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$OnasDatabase extends GeneratedDatabase {
   _$OnasDatabase(QueryExecutor e) : super(e);
   $OnasDatabaseManager get managers => $OnasDatabaseManager(this);
@@ -3006,6 +4458,10 @@ abstract class _$OnasDatabase extends GeneratedDatabase {
   late final $TtsUtterancesTable ttsUtterances = $TtsUtterancesTable(this);
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $UtteranceAudioCacheTable utteranceAudioCache =
+      $UtteranceAudioCacheTable(this);
+  late final $ChapterAudioArchivesTable chapterAudioArchives =
+      $ChapterAudioArchivesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3018,6 +4474,8 @@ abstract class _$OnasDatabase extends GeneratedDatabase {
     ttsUtterances,
     bookmarks,
     appSettings,
+    utteranceAudioCache,
+    chapterAudioArchives,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3069,6 +4527,34 @@ abstract class _$OnasDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('bookmarks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'books',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('utterance_audio_cache', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'chapters',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('utterance_audio_cache', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'books',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('chapter_audio_archives', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'chapters',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('chapter_audio_archives', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -3138,6 +4624,55 @@ final class $$BooksTableReferences
     ).filter((f) => f.bookId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_bookmarksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $UtteranceAudioCacheTable,
+    List<UtteranceAudioCacheData>
+  >
+  _utteranceAudioCacheRefsTable(_$OnasDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.utteranceAudioCache,
+        aliasName: 'books__id__utterance_audio_cache__book_id',
+      );
+
+  $$UtteranceAudioCacheTableProcessedTableManager get utteranceAudioCacheRefs {
+    final manager = $$UtteranceAudioCacheTableTableManager(
+      $_db,
+      $_db.utteranceAudioCache,
+    ).filter((f) => f.bookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _utteranceAudioCacheRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ChapterAudioArchivesTable,
+    List<ChapterAudioArchive>
+  >
+  _chapterAudioArchivesRefsTable(_$OnasDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.chapterAudioArchives,
+        aliasName: 'books__id__chapter_audio_archives__book_id',
+      );
+
+  $$ChapterAudioArchivesTableProcessedTableManager
+  get chapterAudioArchivesRefs {
+    final manager = $$ChapterAudioArchivesTableTableManager(
+      $_db,
+      $_db.chapterAudioArchives,
+    ).filter((f) => f.bookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _chapterAudioArchivesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3248,6 +4783,56 @@ class $$BooksTableFilterComposer extends Composer<_$OnasDatabase, $BooksTable> {
           }) => $$BookmarksTableFilterComposer(
             $db: $db,
             $table: $db.bookmarks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> utteranceAudioCacheRefs(
+    Expression<bool> Function($$UtteranceAudioCacheTableFilterComposer f) f,
+  ) {
+    final $$UtteranceAudioCacheTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.utteranceAudioCache,
+      getReferencedColumn: (t) => t.bookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UtteranceAudioCacheTableFilterComposer(
+            $db: $db,
+            $table: $db.utteranceAudioCache,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> chapterAudioArchivesRefs(
+    Expression<bool> Function($$ChapterAudioArchivesTableFilterComposer f) f,
+  ) {
+    final $$ChapterAudioArchivesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chapterAudioArchives,
+      getReferencedColumn: (t) => t.bookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChapterAudioArchivesTableFilterComposer(
+            $db: $db,
+            $table: $db.chapterAudioArchives,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3424,6 +5009,58 @@ class $$BooksTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> utteranceAudioCacheRefs<T extends Object>(
+    Expression<T> Function($$UtteranceAudioCacheTableAnnotationComposer a) f,
+  ) {
+    final $$UtteranceAudioCacheTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.utteranceAudioCache,
+          getReferencedColumn: (t) => t.bookId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$UtteranceAudioCacheTableAnnotationComposer(
+                $db: $db,
+                $table: $db.utteranceAudioCache,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> chapterAudioArchivesRefs<T extends Object>(
+    Expression<T> Function($$ChapterAudioArchivesTableAnnotationComposer a) f,
+  ) {
+    final $$ChapterAudioArchivesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.chapterAudioArchives,
+          getReferencedColumn: (t) => t.bookId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ChapterAudioArchivesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.chapterAudioArchives,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$BooksTableTableManager
@@ -3439,7 +5076,12 @@ class $$BooksTableTableManager
           $$BooksTableUpdateCompanionBuilder,
           (Book, $$BooksTableReferences),
           Book,
-          PrefetchHooks Function({bool chaptersRefs, bool bookmarksRefs})
+          PrefetchHooks Function({
+            bool chaptersRefs,
+            bool bookmarksRefs,
+            bool utteranceAudioCacheRefs,
+            bool chapterAudioArchivesRefs,
+          })
         > {
   $$BooksTableTableManager(_$OnasDatabase db, $BooksTable table)
     : super(
@@ -3517,12 +5159,19 @@ class $$BooksTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({chaptersRefs = false, bookmarksRefs = false}) {
+              ({
+                chaptersRefs = false,
+                bookmarksRefs = false,
+                utteranceAudioCacheRefs = false,
+                chapterAudioArchivesRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (chaptersRefs) db.chapters,
                     if (bookmarksRefs) db.bookmarks,
+                    if (utteranceAudioCacheRefs) db.utteranceAudioCache,
+                    if (chapterAudioArchivesRefs) db.chapterAudioArchives,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -3567,6 +5216,46 @@ class $$BooksTableTableManager
                           referencedColumn: 'book_id',
                           typedResults: items,
                         ),
+                      if (utteranceAudioCacheRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Book,
+                          $BooksTable,
+                          UtteranceAudioCacheData,
+                          $UtteranceAudioCacheTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BooksTableReferences
+                              ._utteranceAudioCacheRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).utteranceAudioCacheRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'book_id',
+                          typedResults: items,
+                        ),
+                      if (chapterAudioArchivesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Book,
+                          $BooksTable,
+                          ChapterAudioArchive,
+                          $ChapterAudioArchivesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BooksTableReferences
+                              ._chapterAudioArchivesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).chapterAudioArchivesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'book_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -3587,7 +5276,12 @@ typedef $$BooksTableProcessedTableManager =
       $$BooksTableUpdateCompanionBuilder,
       (Book, $$BooksTableReferences),
       Book,
-      PrefetchHooks Function({bool chaptersRefs, bool bookmarksRefs})
+      PrefetchHooks Function({
+        bool chaptersRefs,
+        bool bookmarksRefs,
+        bool utteranceAudioCacheRefs,
+        bool chapterAudioArchivesRefs,
+      })
     >;
 typedef $$ChaptersTableCreateCompanionBuilder = ChaptersCompanion Function({
   required String id,
@@ -3694,6 +5388,55 @@ final class $$ChaptersTableReferences
     ).filter((f) => f.chapterId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_bookmarksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $UtteranceAudioCacheTable,
+    List<UtteranceAudioCacheData>
+  >
+  _utteranceAudioCacheRefsTable(_$OnasDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.utteranceAudioCache,
+        aliasName: 'chapters__id__utterance_audio_cache__chapter_id',
+      );
+
+  $$UtteranceAudioCacheTableProcessedTableManager get utteranceAudioCacheRefs {
+    final manager = $$UtteranceAudioCacheTableTableManager(
+      $_db,
+      $_db.utteranceAudioCache,
+    ).filter((f) => f.chapterId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _utteranceAudioCacheRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ChapterAudioArchivesTable,
+    List<ChapterAudioArchive>
+  >
+  _chapterAudioArchivesRefsTable(_$OnasDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.chapterAudioArchives,
+        aliasName: 'chapters__id__chapter_audio_archives__chapter_id',
+      );
+
+  $$ChapterAudioArchivesTableProcessedTableManager
+  get chapterAudioArchivesRefs {
+    final manager = $$ChapterAudioArchivesTableTableManager(
+      $_db,
+      $_db.chapterAudioArchives,
+    ).filter((f) => f.chapterId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _chapterAudioArchivesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3843,6 +5586,56 @@ class $$ChaptersTableFilterComposer
           }) => $$BookmarksTableFilterComposer(
             $db: $db,
             $table: $db.bookmarks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> utteranceAudioCacheRefs(
+    Expression<bool> Function($$UtteranceAudioCacheTableFilterComposer f) f,
+  ) {
+    final $$UtteranceAudioCacheTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.utteranceAudioCache,
+      getReferencedColumn: (t) => t.chapterId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UtteranceAudioCacheTableFilterComposer(
+            $db: $db,
+            $table: $db.utteranceAudioCache,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> chapterAudioArchivesRefs(
+    Expression<bool> Function($$ChapterAudioArchivesTableFilterComposer f) f,
+  ) {
+    final $$ChapterAudioArchivesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chapterAudioArchives,
+      getReferencedColumn: (t) => t.chapterId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChapterAudioArchivesTableFilterComposer(
+            $db: $db,
+            $table: $db.chapterAudioArchives,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4053,6 +5846,58 @@ class $$ChaptersTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> utteranceAudioCacheRefs<T extends Object>(
+    Expression<T> Function($$UtteranceAudioCacheTableAnnotationComposer a) f,
+  ) {
+    final $$UtteranceAudioCacheTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.utteranceAudioCache,
+          getReferencedColumn: (t) => t.chapterId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$UtteranceAudioCacheTableAnnotationComposer(
+                $db: $db,
+                $table: $db.utteranceAudioCache,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> chapterAudioArchivesRefs<T extends Object>(
+    Expression<T> Function($$ChapterAudioArchivesTableAnnotationComposer a) f,
+  ) {
+    final $$ChapterAudioArchivesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.chapterAudioArchives,
+          getReferencedColumn: (t) => t.chapterId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ChapterAudioArchivesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.chapterAudioArchives,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ChaptersTableTableManager
@@ -4074,6 +5919,8 @@ class $$ChaptersTableTableManager
             bool sentencesRefs,
             bool ttsUtterancesRefs,
             bool bookmarksRefs,
+            bool utteranceAudioCacheRefs,
+            bool chapterAudioArchivesRefs,
           })
         > {
   $$ChaptersTableTableManager(_$OnasDatabase db, $ChaptersTable table)
@@ -4134,6 +5981,8 @@ class $$ChaptersTableTableManager
                 sentencesRefs = false,
                 ttsUtterancesRefs = false,
                 bookmarksRefs = false,
+                utteranceAudioCacheRefs = false,
+                chapterAudioArchivesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -4142,6 +5991,8 @@ class $$ChaptersTableTableManager
                     if (sentencesRefs) db.sentences,
                     if (ttsUtterancesRefs) db.ttsUtterances,
                     if (bookmarksRefs) db.bookmarks,
+                    if (utteranceAudioCacheRefs) db.utteranceAudioCache,
+                    if (chapterAudioArchivesRefs) db.chapterAudioArchives,
                   ],
                   addJoins:
                       <
@@ -4255,6 +6106,46 @@ class $$ChaptersTableTableManager
                           referencedColumn: 'chapter_id',
                           typedResults: items,
                         ),
+                      if (utteranceAudioCacheRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Chapter,
+                          $ChaptersTable,
+                          UtteranceAudioCacheData,
+                          $UtteranceAudioCacheTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ChaptersTableReferences
+                              ._utteranceAudioCacheRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ChaptersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).utteranceAudioCacheRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'chapter_id',
+                          typedResults: items,
+                        ),
+                      if (chapterAudioArchivesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Chapter,
+                          $ChaptersTable,
+                          ChapterAudioArchive,
+                          $ChapterAudioArchivesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ChaptersTableReferences
+                              ._chapterAudioArchivesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ChaptersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).chapterAudioArchivesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'chapter_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4281,6 +6172,8 @@ typedef $$ChaptersTableProcessedTableManager =
         bool sentencesRefs,
         bool ttsUtterancesRefs,
         bool bookmarksRefs,
+        bool utteranceAudioCacheRefs,
+        bool chapterAudioArchivesRefs,
       })
     >;
 typedef $$ParagraphsTableCreateCompanionBuilder = ParagraphsCompanion Function({
@@ -6062,6 +7955,1125 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSetting,
       PrefetchHooks Function()
     >;
+typedef $$UtteranceAudioCacheTableCreateCompanionBuilder =
+    UtteranceAudioCacheCompanion Function({
+      required String id,
+      required String bookId,
+      required String chapterId,
+      required String utteranceId,
+      required String voiceId,
+      required String packingSignature,
+      required String filePath,
+      required int durationMs,
+      required int sizeBytes,
+      Value<bool> pinned,
+      Value<DateTime> lastAccessedAt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$UtteranceAudioCacheTableUpdateCompanionBuilder =
+    UtteranceAudioCacheCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<String> chapterId,
+      Value<String> utteranceId,
+      Value<String> voiceId,
+      Value<String> packingSignature,
+      Value<String> filePath,
+      Value<int> durationMs,
+      Value<int> sizeBytes,
+      Value<bool> pinned,
+      Value<DateTime> lastAccessedAt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$UtteranceAudioCacheTableReferences
+    extends
+        BaseReferences<
+          _$OnasDatabase,
+          $UtteranceAudioCacheTable,
+          UtteranceAudioCacheData
+        > {
+  $$UtteranceAudioCacheTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BooksTable _bookIdTable(_$OnasDatabase db) =>
+      db.books.createAlias('utterance_audio_cache__book_id__books__id');
+
+  $$BooksTableProcessedTableManager get bookId {
+    final $_column = $_itemColumn<String>('book_id')!;
+
+    final manager = $$BooksTableTableManager(
+      $_db,
+      $_db.books,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ChaptersTable _chapterIdTable(_$OnasDatabase db) => db.chapters
+      .createAlias('utterance_audio_cache__chapter_id__chapters__id');
+
+  $$ChaptersTableProcessedTableManager get chapterId {
+    final $_column = $_itemColumn<String>('chapter_id')!;
+
+    final manager = $$ChaptersTableTableManager(
+      $_db,
+      $_db.chapters,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_chapterIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$UtteranceAudioCacheTableFilterComposer
+    extends Composer<_$OnasDatabase, $UtteranceAudioCacheTable> {
+  $$UtteranceAudioCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get utteranceId => $composableBuilder(
+    column: $table.utteranceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voiceId => $composableBuilder(
+    column: $table.voiceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pinned => $composableBuilder(
+    column: $table.pinned,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BooksTableFilterComposer get bookId {
+    final $$BooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableFilterComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableFilterComposer get chapterId {
+    final $$ChaptersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableFilterComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UtteranceAudioCacheTableOrderingComposer
+    extends Composer<_$OnasDatabase, $UtteranceAudioCacheTable> {
+  $$UtteranceAudioCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get utteranceId => $composableBuilder(
+    column: $table.utteranceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voiceId => $composableBuilder(
+    column: $table.voiceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pinned => $composableBuilder(
+    column: $table.pinned,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BooksTableOrderingComposer get bookId {
+    final $$BooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableOrderingComposer get chapterId {
+    final $$ChaptersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableOrderingComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UtteranceAudioCacheTableAnnotationComposer
+    extends Composer<_$OnasDatabase, $UtteranceAudioCacheTable> {
+  $$UtteranceAudioCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get utteranceId => $composableBuilder(
+    column: $table.utteranceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get voiceId =>
+      $composableBuilder(column: $table.voiceId, builder: (column) => column);
+
+  GeneratedColumn<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<bool> get pinned =>
+      $composableBuilder(column: $table.pinned, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BooksTableAnnotationComposer get bookId {
+    final $$BooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableAnnotationComposer get chapterId {
+    final $$ChaptersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UtteranceAudioCacheTableTableManager
+    extends
+        RootTableManager<
+          _$OnasDatabase,
+          $UtteranceAudioCacheTable,
+          UtteranceAudioCacheData,
+          $$UtteranceAudioCacheTableFilterComposer,
+          $$UtteranceAudioCacheTableOrderingComposer,
+          $$UtteranceAudioCacheTableAnnotationComposer,
+          $$UtteranceAudioCacheTableCreateCompanionBuilder,
+          $$UtteranceAudioCacheTableUpdateCompanionBuilder,
+          (UtteranceAudioCacheData, $$UtteranceAudioCacheTableReferences),
+          UtteranceAudioCacheData,
+          PrefetchHooks Function({bool bookId, bool chapterId})
+        > {
+  $$UtteranceAudioCacheTableTableManager(
+    _$OnasDatabase db,
+    $UtteranceAudioCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UtteranceAudioCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UtteranceAudioCacheTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$UtteranceAudioCacheTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> chapterId = const Value.absent(),
+                Value<String> utteranceId = const Value.absent(),
+                Value<String> voiceId = const Value.absent(),
+                Value<String> packingSignature = const Value.absent(),
+                Value<String> filePath = const Value.absent(),
+                Value<int> durationMs = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<bool> pinned = const Value.absent(),
+                Value<DateTime> lastAccessedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UtteranceAudioCacheCompanion(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                utteranceId: utteranceId,
+                voiceId: voiceId,
+                packingSignature: packingSignature,
+                filePath: filePath,
+                durationMs: durationMs,
+                sizeBytes: sizeBytes,
+                pinned: pinned,
+                lastAccessedAt: lastAccessedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                required String chapterId,
+                required String utteranceId,
+                required String voiceId,
+                required String packingSignature,
+                required String filePath,
+                required int durationMs,
+                required int sizeBytes,
+                Value<bool> pinned = const Value.absent(),
+                Value<DateTime> lastAccessedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UtteranceAudioCacheCompanion.insert(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                utteranceId: utteranceId,
+                voiceId: voiceId,
+                packingSignature: packingSignature,
+                filePath: filePath,
+                durationMs: durationMs,
+                sizeBytes: sizeBytes,
+                pinned: pinned,
+                lastAccessedAt: lastAccessedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $UtteranceAudioCacheTable,
+                    UtteranceAudioCacheData
+                  >(table),
+                  $$UtteranceAudioCacheTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({bookId = false, chapterId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (bookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.bookId,
+                        referencedTable: $$UtteranceAudioCacheTableReferences
+                            ._bookIdTable(db),
+                        referencedColumn: $$UtteranceAudioCacheTableReferences
+                            ._bookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (chapterId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.chapterId,
+                        referencedTable: $$UtteranceAudioCacheTableReferences
+                            ._chapterIdTable(db),
+                        referencedColumn: $$UtteranceAudioCacheTableReferences
+                            ._chapterIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$UtteranceAudioCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$OnasDatabase,
+      $UtteranceAudioCacheTable,
+      UtteranceAudioCacheData,
+      $$UtteranceAudioCacheTableFilterComposer,
+      $$UtteranceAudioCacheTableOrderingComposer,
+      $$UtteranceAudioCacheTableAnnotationComposer,
+      $$UtteranceAudioCacheTableCreateCompanionBuilder,
+      $$UtteranceAudioCacheTableUpdateCompanionBuilder,
+      (UtteranceAudioCacheData, $$UtteranceAudioCacheTableReferences),
+      UtteranceAudioCacheData,
+      PrefetchHooks Function({bool bookId, bool chapterId})
+    >;
+typedef $$ChapterAudioArchivesTableCreateCompanionBuilder =
+    ChapterAudioArchivesCompanion Function({
+      required String id,
+      required String bookId,
+      required String chapterId,
+      required String voiceId,
+      required String packingSignature,
+      required String filePath,
+      required int durationMs,
+      required int sizeBytes,
+      required String segmentOffsetsJson,
+      Value<bool> pinned,
+      Value<DateTime> lastAccessedAt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$ChapterAudioArchivesTableUpdateCompanionBuilder =
+    ChapterAudioArchivesCompanion Function({
+      Value<String> id,
+      Value<String> bookId,
+      Value<String> chapterId,
+      Value<String> voiceId,
+      Value<String> packingSignature,
+      Value<String> filePath,
+      Value<int> durationMs,
+      Value<int> sizeBytes,
+      Value<String> segmentOffsetsJson,
+      Value<bool> pinned,
+      Value<DateTime> lastAccessedAt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$ChapterAudioArchivesTableReferences
+    extends
+        BaseReferences<
+          _$OnasDatabase,
+          $ChapterAudioArchivesTable,
+          ChapterAudioArchive
+        > {
+  $$ChapterAudioArchivesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BooksTable _bookIdTable(_$OnasDatabase db) =>
+      db.books.createAlias('chapter_audio_archives__book_id__books__id');
+
+  $$BooksTableProcessedTableManager get bookId {
+    final $_column = $_itemColumn<String>('book_id')!;
+
+    final manager = $$BooksTableTableManager(
+      $_db,
+      $_db.books,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ChaptersTable _chapterIdTable(_$OnasDatabase db) => db.chapters
+      .createAlias('chapter_audio_archives__chapter_id__chapters__id');
+
+  $$ChaptersTableProcessedTableManager get chapterId {
+    final $_column = $_itemColumn<String>('chapter_id')!;
+
+    final manager = $$ChaptersTableTableManager(
+      $_db,
+      $_db.chapters,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_chapterIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ChapterAudioArchivesTableFilterComposer
+    extends Composer<_$OnasDatabase, $ChapterAudioArchivesTable> {
+  $$ChapterAudioArchivesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voiceId => $composableBuilder(
+    column: $table.voiceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get segmentOffsetsJson => $composableBuilder(
+    column: $table.segmentOffsetsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pinned => $composableBuilder(
+    column: $table.pinned,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BooksTableFilterComposer get bookId {
+    final $$BooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableFilterComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableFilterComposer get chapterId {
+    final $$ChaptersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableFilterComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChapterAudioArchivesTableOrderingComposer
+    extends Composer<_$OnasDatabase, $ChapterAudioArchivesTable> {
+  $$ChapterAudioArchivesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voiceId => $composableBuilder(
+    column: $table.voiceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get segmentOffsetsJson => $composableBuilder(
+    column: $table.segmentOffsetsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pinned => $composableBuilder(
+    column: $table.pinned,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BooksTableOrderingComposer get bookId {
+    final $$BooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableOrderingComposer get chapterId {
+    final $$ChaptersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableOrderingComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChapterAudioArchivesTableAnnotationComposer
+    extends Composer<_$OnasDatabase, $ChapterAudioArchivesTable> {
+  $$ChapterAudioArchivesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get voiceId =>
+      $composableBuilder(column: $table.voiceId, builder: (column) => column);
+
+  GeneratedColumn<String> get packingSignature => $composableBuilder(
+    column: $table.packingSignature,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<String> get segmentOffsetsJson => $composableBuilder(
+    column: $table.segmentOffsetsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get pinned =>
+      $composableBuilder(column: $table.pinned, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BooksTableAnnotationComposer get bookId {
+    final $$BooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bookId,
+      referencedTable: $db.books,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.books,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChaptersTableAnnotationComposer get chapterId {
+    final $$ChaptersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.chapterId,
+      referencedTable: $db.chapters,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChaptersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.chapters,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChapterAudioArchivesTableTableManager
+    extends
+        RootTableManager<
+          _$OnasDatabase,
+          $ChapterAudioArchivesTable,
+          ChapterAudioArchive,
+          $$ChapterAudioArchivesTableFilterComposer,
+          $$ChapterAudioArchivesTableOrderingComposer,
+          $$ChapterAudioArchivesTableAnnotationComposer,
+          $$ChapterAudioArchivesTableCreateCompanionBuilder,
+          $$ChapterAudioArchivesTableUpdateCompanionBuilder,
+          (ChapterAudioArchive, $$ChapterAudioArchivesTableReferences),
+          ChapterAudioArchive,
+          PrefetchHooks Function({bool bookId, bool chapterId})
+        > {
+  $$ChapterAudioArchivesTableTableManager(
+    _$OnasDatabase db,
+    $ChapterAudioArchivesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChapterAudioArchivesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChapterAudioArchivesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ChapterAudioArchivesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bookId = const Value.absent(),
+                Value<String> chapterId = const Value.absent(),
+                Value<String> voiceId = const Value.absent(),
+                Value<String> packingSignature = const Value.absent(),
+                Value<String> filePath = const Value.absent(),
+                Value<int> durationMs = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<String> segmentOffsetsJson = const Value.absent(),
+                Value<bool> pinned = const Value.absent(),
+                Value<DateTime> lastAccessedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChapterAudioArchivesCompanion(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                voiceId: voiceId,
+                packingSignature: packingSignature,
+                filePath: filePath,
+                durationMs: durationMs,
+                sizeBytes: sizeBytes,
+                segmentOffsetsJson: segmentOffsetsJson,
+                pinned: pinned,
+                lastAccessedAt: lastAccessedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bookId,
+                required String chapterId,
+                required String voiceId,
+                required String packingSignature,
+                required String filePath,
+                required int durationMs,
+                required int sizeBytes,
+                required String segmentOffsetsJson,
+                Value<bool> pinned = const Value.absent(),
+                Value<DateTime> lastAccessedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChapterAudioArchivesCompanion.insert(
+                id: id,
+                bookId: bookId,
+                chapterId: chapterId,
+                voiceId: voiceId,
+                packingSignature: packingSignature,
+                filePath: filePath,
+                durationMs: durationMs,
+                sizeBytes: sizeBytes,
+                segmentOffsetsJson: segmentOffsetsJson,
+                pinned: pinned,
+                lastAccessedAt: lastAccessedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChapterAudioArchivesTable, ChapterAudioArchive>(
+                    table,
+                  ),
+                  $$ChapterAudioArchivesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({bookId = false, chapterId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (bookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.bookId,
+                        referencedTable: $$ChapterAudioArchivesTableReferences
+                            ._bookIdTable(db),
+                        referencedColumn: $$ChapterAudioArchivesTableReferences
+                            ._bookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (chapterId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.chapterId,
+                        referencedTable: $$ChapterAudioArchivesTableReferences
+                            ._chapterIdTable(db),
+                        referencedColumn: $$ChapterAudioArchivesTableReferences
+                            ._chapterIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ChapterAudioArchivesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$OnasDatabase,
+      $ChapterAudioArchivesTable,
+      ChapterAudioArchive,
+      $$ChapterAudioArchivesTableFilterComposer,
+      $$ChapterAudioArchivesTableOrderingComposer,
+      $$ChapterAudioArchivesTableAnnotationComposer,
+      $$ChapterAudioArchivesTableCreateCompanionBuilder,
+      $$ChapterAudioArchivesTableUpdateCompanionBuilder,
+      (ChapterAudioArchive, $$ChapterAudioArchivesTableReferences),
+      ChapterAudioArchive,
+      PrefetchHooks Function({bool bookId, bool chapterId})
+    >;
 
 class $OnasDatabaseManager {
   final _$OnasDatabase _db;
@@ -6080,4 +9092,8 @@ class $OnasDatabaseManager {
       $$BookmarksTableTableManager(_db, _db.bookmarks);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$UtteranceAudioCacheTableTableManager get utteranceAudioCache =>
+      $$UtteranceAudioCacheTableTableManager(_db, _db.utteranceAudioCache);
+  $$ChapterAudioArchivesTableTableManager get chapterAudioArchives =>
+      $$ChapterAudioArchivesTableTableManager(_db, _db.chapterAudioArchives);
 }

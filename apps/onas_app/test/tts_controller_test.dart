@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
+import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/src/rust/api.dart' as rust_api;
 
-@GenerateMocks([SpeechEngineService])
+@GenerateMocks([SpeechEngineService, AudioPlayerBackend])
 import 'tts_controller_test.mocks.dart';
 
 AssetStatus makeAssetStatus({required bool allReady}) => AssetStatus(
@@ -25,14 +27,18 @@ AssetStatus makeAssetStatus({required bool allReady}) => AssetStatus(
 
 void main() {
   late MockSpeechEngineService mockService;
+  late MockAudioPlayerBackend mockPlayer;
   late StreamController<EngineStatus> statusStream;
   late StreamController<StreamingMetricsEvent> metricsStream;
+  late StreamController<PlaybackPositionSnapshot> posStream;
   late TtsController controller;
 
   setUp(() {
     mockService = MockSpeechEngineService();
+    mockPlayer = MockAudioPlayerBackend();
     statusStream = StreamController<EngineStatus>.broadcast();
     metricsStream = StreamController<StreamingMetricsEvent>.broadcast();
+    posStream = StreamController<PlaybackPositionSnapshot>.broadcast();
 
     when(mockService.subscribeStatus()).thenAnswer((_) => statusStream.stream);
     when(mockService.subscribeMetrics()).thenAnswer((_) => metricsStream.stream);
@@ -47,14 +53,26 @@ void main() {
         buildVersion: 'dev',
       ),
     );
+    when(mockPlayer.positionStream).thenAnswer((_) => posStream.stream);
+    when(mockPlayer.currentSnapshot).thenReturn(PlaybackPositionSnapshot.empty);
+    when(
+      mockPlayer.setQueue(
+        any,
+        initialIndex: anyNamed('initialIndex'),
+        initialPositionMs: anyNamed('initialPositionMs'),
+        autoPlay: anyNamed('autoPlay'),
+      ),
+    ).thenAnswer((_) async {});
+    when(mockPlayer.stop()).thenAnswer((_) async {});
 
-    controller = TtsController(mockService);
+    controller = TtsController(mockService, audioPlayer: mockPlayer);
   });
 
   tearDown(() async {
     controller.dispose();
     await statusStream.close();
     await metricsStream.close();
+    await posStream.close();
   });
 
   test('bootstrap loads default asset root and enables init when ready', () async {
@@ -72,7 +90,7 @@ void main() {
     expect(controller.canSpeak, isFalse);
   });
 
-  test('initEngine, speak, live metrics stream, and stop', () async {
+  test('initEngine, synthesize preview, live metrics stream, and stop', () async {
     await controller.bootstrap();
     when(
       mockService.initEngine(
@@ -83,9 +101,6 @@ void main() {
       (_) async => const EngineStatus(
         phase: EnginePhase.ready,
         threads: 4,
-        audioDevice: 'Test Speakers',
-        audioSampleRate: 48000,
-        audioChannels: 2,
         buildVersion: 'dev',
       ),
     );
@@ -93,10 +108,17 @@ void main() {
     await controller.initializeEngine(controller.assetRoot);
     expect(controller.canSpeak, isTrue);
 
-    when(mockService.speak('Hành lý.')).thenAnswer((_) async {
+    when(
+      mockService.synthesizeToWav(
+        text: 'Hành lý.',
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: 0,
+      ),
+    ).thenAnswer((inv) async {
+      final wavPath = inv.namedArguments[#cacheWavPath] as String;
       statusStream.add(
         const EngineStatus(
-          phase: EnginePhase.speaking,
+          phase: EnginePhase.synthesizing,
           threads: 4,
           buildVersion: 'dev',
         ),
@@ -109,7 +131,6 @@ void main() {
           audioDurationS: 0.88,
           elapsedS: 0.36,
           rtf: 0.409,
-          underruns: BigInt.zero,
           phonemesPreview: 'hˈaː2ɲ lˈi4.',
         ),
       );
@@ -120,6 +141,11 @@ void main() {
           buildVersion: 'dev',
         ),
       );
+      return rust_api.WavCacheInfo(
+        filePath: wavPath,
+        durationMs: BigInt.from(880),
+        sizeBytes: BigInt.from(1024),
+      );
     });
 
     await controller.speak('Hành lý.');
@@ -129,15 +155,18 @@ void main() {
     expect(controller.metrics?.frames, BigInt.from(11));
     expect(controller.phonemesPreview, 'hˈaː2ɲ lˈi4.');
     expect(controller.canSpeak, isTrue);
-
-    when(mockService.stop()).thenAnswer(
-      (_) async => const EngineStatus(
-        phase: EnginePhase.ready,
-        threads: 4,
-        buildVersion: 'dev',
+    verify(
+      mockPlayer.setQueue(
+        any,
+        initialIndex: 0,
+        initialPositionMs: 0,
+        autoPlay: true,
       ),
-    );
+    ).called(1);
+
+    when(mockService.cancelSynthesis()).thenAnswer((_) async {});
     await controller.stop();
-    verify(mockService.stop()).called(1);
+    verify(mockService.cancelSynthesis()).called(1);
+    verify(mockPlayer.stop()).called(1);
   });
 }

@@ -2,8 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/audio_cache_manager.dart';
 import '../data/audiobook_repository.dart';
+import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
+import '../services/audio_player_backend.dart';
+import '../services/speech_service.dart';
+import 'chapter_playback_coordinator.dart';
+
+/// Sentinel value for [PlayerController.sleepTimerMinutes] meaning
+/// "stop playback when the current chapter finishes".
+const int kSleepTimerEndOfChapter = -1;
 
 /// Available offline voice presets surfaced in the player & voice manager.
 const List<String> kOnasVoicePresets = [
@@ -21,36 +30,108 @@ class PlayerController extends ChangeNotifier {
   PlayerController({
     Audiobook? initialBook,
     this._repository,
+    SpeechEngineService? speechService,
+    AudioCacheManager? cacheManager,
+    AudioPlayerBackend? audioPlayer,
+    ChapterPlaybackCoordinator? coordinator,
     double initialSpeed = 1.0,
     String? initialVoice,
-  }) : _speed = initialSpeed.clamp(0.8, 2.0),
+    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
+    Future<void> Function(AudioPlayerEngine)? onAudioEngineChanged,
+  }) : _cacheManager = cacheManager,
+       _audioPlayer = audioPlayer,
+       _audioPlayerEngine = initialAudioEngine,
+       _onAudioEngineChanged = onAudioEngineChanged,
+       _speed = initialSpeed.clamp(0.8, 2.0),
        _selectedVoice =
            (initialVoice != null && kOnasVoicePresets.contains(initialVoice))
            ? initialVoice
            : kOnasVoicePresets.first {
+    if (coordinator != null) {
+      _coordinator = coordinator;
+    } else if (speechService != null &&
+        _repository != null &&
+        cacheManager != null) {
+      _coordinator = ChapterPlaybackCoordinator(
+        speechService: speechService,
+        audioPlayer: audioPlayer ?? JustAudioPlayerBackend(),
+        repository: _repository,
+        cacheManager: cacheManager,
+        voiceIdProvider: () => voiceIdForPreset(_selectedVoice),
+        nextChapterIdProvider: () {
+          final book = _activeBook;
+          if (book == null || _chapterIndex + 1 >= book.chapters.length) {
+            return null;
+          }
+          return book.chapters[_chapterIndex + 1].id;
+        },
+        shouldPrefetchNextChapter: () =>
+            _sleepTimerMinutes != kSleepTimerEndOfChapter,
+        onUtteranceRangeChanged: _handleUtteranceRangeChanged,
+        onPositionSecondsChanged: _handlePositionSecondsChanged,
+        onChapterFinished: _handleChapterFinished,
+        onPlaybackError: _handlePlaybackError,
+        onBufferingChanged: _handleBufferingChanged,
+        onBufferedSecondsChanged: _handleBufferedSecondsChanged,
+      );
+    }
     if (initialBook != null) {
       loadBook(initialBook, autoPlay: false, restoreProgress: true);
     }
   }
 
   final AudiobookRepository? _repository;
+  final AudioCacheManager? _cacheManager;
+  final AudioPlayerBackend? _audioPlayer;
+  final Future<void> Function(AudioPlayerEngine)? _onAudioEngineChanged;
+  ChapterPlaybackCoordinator? _coordinator;
+
   Audiobook? _activeBook;
   int _chapterIndex = 0;
   int _sentenceIndex = 0;
+  int _activeRangeStart = 0;
+  int _activeRangeEnd = 0;
   int _positionInChapterSeconds = 0;
   bool _isPlaying = false;
   double _speed;
   String _selectedVoice;
+  AudioPlayerEngine _audioPlayerEngine;
   int? _sleepTimerMinutes;
+  int? _sleepRemainingSeconds;
+  Timer? _sleepTimer;
+  String? _playbackError;
+  bool _isChapterPinned = false;
+  bool _isInitializingEngine = false;
+  bool _isBuffering = false;
+  int _bufferedSecondsInChapter = 0;
 
   Audiobook? get activeBook => _activeBook;
   int get chapterIndex => _chapterIndex;
   int get sentenceIndex => _sentenceIndex;
+  int get activeRangeStart => _activeRangeStart;
+  int get activeRangeEnd => _activeRangeEnd;
   int get positionInChapterSeconds => _positionInChapterSeconds;
   bool get isPlaying => _isPlaying;
   double get speed => _speed;
   String get selectedVoice => _selectedVoice;
+  AudioPlayerEngine get audioPlayerEngine => _audioPlayerEngine;
   int? get sleepTimerMinutes => _sleepTimerMinutes;
+  int? get sleepRemainingSeconds => _sleepRemainingSeconds;
+  String? get playbackError => _playbackError;
+  bool get isChapterPinned => _isChapterPinned;
+  bool get isInitializingEngine => _isInitializingEngine;
+  bool get isBuffering => _isBuffering;
+  int get bufferedSecondsInChapter => _bufferedSecondsInChapter;
+  bool get hasPreviousChapter => _chapterIndex > 0;
+  bool get hasNextChapter =>
+      _activeBook != null && _chapterIndex + 1 < _activeBook!.chapters.length;
+
+  static String voiceIdForPreset(String preset) {
+    if (preset.startsWith('Ngọc Huyền')) return 'ngoc_huyen';
+    if (preset.startsWith('Minh Tuấn')) return 'minh_tuan';
+    if (preset.startsWith('Bình An')) return 'binh_an';
+    return 'ngoc_huyen';
+  }
 
   Chapter? get activeChapter {
     final book = _activeBook;
@@ -88,16 +169,19 @@ class PlayerController extends ChangeNotifier {
       _sentenceIndex = 0;
     }
     _positionInChapterSeconds = 0;
+    _activeRangeStart = _sentenceIndex;
+    _activeRangeEnd = _sentenceIndex;
+    _playbackError = null;
     _isPlaying = autoPlay;
     notifyListeners();
 
     if (_repository != null) {
       unawaited(_repository.saveActiveBookId(book.id));
     }
-    unawaited(_ensureActiveChapterLoaded());
+    unawaited(_ensureActiveChapterLoaded(startIfPlaying: autoPlay));
   }
 
-  Future<void> _ensureActiveChapterLoaded() async {
+  Future<void> _ensureActiveChapterLoaded({bool startIfPlaying = false}) async {
     final book = _activeBook;
     final repo = _repository;
     if (book == null || repo == null || book.chapters.isEmpty) return;
@@ -106,8 +190,14 @@ class PlayerController extends ChangeNotifier {
     final chapter = book.chapters[chIdx];
     if (chapter.sentences.isNotEmpty) {
       _sentenceIndex = _sentenceIndex.clamp(0, chapter.sentences.length - 1);
+      _activeRangeStart = _sentenceIndex;
+      _activeRangeEnd = _sentenceIndex;
       _positionInChapterSeconds = _offsetForSentence(chapter, _sentenceIndex);
       notifyListeners();
+      unawaited(_refreshChapterPinState());
+      if (startIfPlaying && _isPlaying) {
+        unawaited(_startCoordinatorPlayback());
+      }
       return;
     }
 
@@ -119,21 +209,35 @@ class PlayerController extends ChangeNotifier {
     _activeBook = book.copyWith(chapters: updatedChapters);
     if (loadedSentences.isNotEmpty) {
       _sentenceIndex = _sentenceIndex.clamp(0, loadedSentences.length - 1);
+      _activeRangeStart = _sentenceIndex;
+      _activeRangeEnd = _sentenceIndex;
       _positionInChapterSeconds = _offsetForSentence(
         updatedChapters[chIdx],
         _sentenceIndex,
       );
     } else {
       _sentenceIndex = 0;
+      _activeRangeStart = 0;
+      _activeRangeEnd = 0;
       _positionInChapterSeconds = 0;
     }
     notifyListeners();
+    unawaited(_refreshChapterPinState());
+    if (startIfPlaying && _isPlaying) {
+      unawaited(_startCoordinatorPlayback());
+    }
   }
 
   void togglePlayPause() {
     if (_activeBook == null) return;
     _isPlaying = !_isPlaying;
+    _playbackError = null;
     notifyListeners();
+    if (_isPlaying) {
+      unawaited(_resumeOrStartPlayback());
+    } else {
+      unawaited(_coordinator?.pause());
+    }
   }
 
   void selectChapter(int index) {
@@ -141,10 +245,33 @@ class PlayerController extends ChangeNotifier {
     if (book == null || index < 0 || index >= book.chapters.length) return;
     _chapterIndex = index;
     _sentenceIndex = 0;
+    _activeRangeStart = 0;
+    _activeRangeEnd = 0;
     _positionInChapterSeconds = 0;
+    _bufferedSecondsInChapter = 0;
+    _playbackError = null;
     notifyListeners();
     _persistProgress();
-    unawaited(_ensureActiveChapterLoaded());
+    unawaited(_coordinator?.stop());
+    unawaited(_ensureActiveChapterLoaded(startIfPlaying: _isPlaying));
+  }
+
+  void previousChapter() {
+    if (!hasPreviousChapter) return;
+    selectChapter(_chapterIndex - 1);
+  }
+
+  void nextChapter() {
+    if (!hasNextChapter) return;
+    selectChapter(_chapterIndex + 1);
+  }
+
+  void retryPlayback() {
+    if (_activeBook == null) return;
+    _playbackError = null;
+    _isPlaying = true;
+    notifyListeners();
+    unawaited(_startCoordinatorPlayback());
   }
 
   void selectSentence(int index) {
@@ -153,9 +280,15 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     _sentenceIndex = index;
+    _activeRangeStart = index;
+    _activeRangeEnd = index;
     _positionInChapterSeconds = _offsetForSentence(chapter, index);
+    _playbackError = null;
     notifyListeners();
     _persistProgress();
+    if (_isPlaying) {
+      unawaited(_startCoordinatorPlayback());
+    }
   }
 
   void nextSentence() {
@@ -177,12 +310,28 @@ class PlayerController extends ChangeNotifier {
     final chapter = activeChapter;
     if (chapter == null || chapter.sentences.isEmpty) return;
 
+    final coordinator = _coordinator;
+    if (coordinator != null && coordinator.activeUtterances.isNotEmpty) {
+      unawaited(
+        coordinator.seekRelativeMs(
+          deltaMs: deltaSeconds * 1000,
+          resumePlayback: _isPlaying,
+        ),
+      );
+      return;
+    }
+
     final maxSec = chapter.totalDurationSeconds;
     final target = (_positionInChapterSeconds + deltaSeconds).clamp(0, maxSec);
     _positionInChapterSeconds = target;
     _sentenceIndex = _sentenceIndexForOffset(chapter, target);
+    _activeRangeStart = _sentenceIndex;
+    _activeRangeEnd = _sentenceIndex;
     notifyListeners();
     _persistProgress();
+    if (_isPlaying) {
+      unawaited(_startCoordinatorPlayback());
+    }
   }
 
   void setSpeed(double value) {
@@ -190,6 +339,7 @@ class PlayerController extends ChangeNotifier {
     if (_speed == clamped) return;
     _speed = clamped;
     notifyListeners();
+    unawaited(_coordinator?.setSpeed(clamped));
     if (_repository != null) {
       unawaited(_repository.savePlaybackSpeed(clamped));
     }
@@ -202,12 +352,197 @@ class PlayerController extends ChangeNotifier {
     if (_repository != null) {
       unawaited(_repository.saveSelectedVoice(voice));
     }
+    unawaited(_refreshChapterPinState());
+    if (_isPlaying) {
+      unawaited(_startCoordinatorPlayback());
+    }
+  }
+
+  Future<void> setAudioPlayerEngine(AudioPlayerEngine engine) async {
+    if (_audioPlayerEngine == engine) return;
+    _audioPlayerEngine = engine;
+    _isPlaying = false;
+    notifyListeners();
+    await _coordinator?.stop();
+    final player = _audioPlayer;
+    if (player is SwitchableAudioPlayerBackend) {
+      await player.switchEngine(engine);
+    }
+    await _onAudioEngineChanged?.call(engine);
+    await _repository?.saveAudioPlayerEngine(engine);
   }
 
   void setSleepTimer(int? minutes) {
-    if (_sleepTimerMinutes == minutes) return;
-    _sleepTimerMinutes = minutes;
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+
+    if (minutes == null) {
+      _sleepTimerMinutes = null;
+      _sleepRemainingSeconds = null;
+      notifyListeners();
+      return;
+    }
+
+    if (minutes == kSleepTimerEndOfChapter) {
+      _sleepTimerMinutes = kSleepTimerEndOfChapter;
+      _sleepRemainingSeconds = null;
+      notifyListeners();
+      return;
+    }
+
+    final clampedMinutes = minutes.clamp(1, 240);
+    _sleepTimerMinutes = clampedMinutes;
+    _sleepRemainingSeconds = clampedMinutes * 60;
     notifyListeners();
+
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final rem = _sleepRemainingSeconds;
+      if (rem == null) {
+        timer.cancel();
+        return;
+      }
+      if (rem <= 1) {
+        timer.cancel();
+        _sleepTimer = null;
+        _sleepTimerMinutes = null;
+        _sleepRemainingSeconds = null;
+        _isPlaying = false;
+        notifyListeners();
+        unawaited(_coordinator?.stop());
+      } else {
+        _sleepRemainingSeconds = rem - 1;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> toggleChapterPinned() async {
+    final cache = _cacheManager;
+    final chapter = activeChapter;
+    final repo = _repository;
+    if (cache == null || chapter == null || repo == null) return;
+    final utterances = await repo.loadOrRepackUtterances(chapter.id);
+    if (utterances.isEmpty) return;
+    final nextPinned = !_isChapterPinned;
+    await cache.setChapterPinned(
+      chapterId: chapter.id,
+      voiceId: voiceIdForPreset(_selectedVoice),
+      packingSignature: const UtterancePackingConfig().signature,
+      pinned: nextPinned,
+    );
+    _isChapterPinned = nextPinned;
+    notifyListeners();
+  }
+
+  Future<void> _refreshChapterPinState() async {
+    final cache = _cacheManager;
+    final chapter = activeChapter;
+    final repo = _repository;
+    if (cache == null || chapter == null || repo == null) return;
+    final utterances = await repo.loadOrRepackUtterances(chapter.id);
+    if (utterances.isEmpty) return;
+    final pinned = await cache.isChapterPinned(
+      chapterId: chapter.id,
+      voiceId: voiceIdForPreset(_selectedVoice),
+      packingSignature: const UtterancePackingConfig().signature,
+    );
+    if (_isChapterPinned != pinned) {
+      _isChapterPinned = pinned;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _resumeOrStartPlayback() async {
+    final coordinator = _coordinator;
+    if (coordinator == null) return;
+    final resumed = await coordinator.resume();
+    if (!resumed) {
+      await _startCoordinatorPlayback();
+    }
+  }
+
+  Future<void> _startCoordinatorPlayback() async {
+    final coordinator = _coordinator;
+    final book = _activeBook;
+    final chapter = activeChapter;
+    if (coordinator == null || book == null || chapter == null) return;
+    await coordinator.startChapterPlayback(
+      bookId: book.id,
+      chapterId: chapter.id,
+      startSentenceOrder: _sentenceIndex,
+      speed: _speed,
+    );
+  }
+
+  void _handleUtteranceRangeChanged(int firstOrder, int lastOrder) {
+    final chapter = activeChapter;
+    if (chapter == null) return;
+    final maxIdx = chapter.sentences.isEmpty ? 0 : chapter.sentences.length - 1;
+    _activeRangeStart = firstOrder.clamp(0, maxIdx);
+    _activeRangeEnd = lastOrder.clamp(_activeRangeStart, maxIdx);
+    _sentenceIndex = _activeRangeStart;
+    if (_coordinator == null) {
+      _positionInChapterSeconds = _offsetForSentence(chapter, _sentenceIndex);
+    }
+    notifyListeners();
+    _persistProgress();
+  }
+
+  void _handlePositionSecondsChanged(int seconds) {
+    final safe = seconds < 0 ? 0 : seconds;
+    if (_positionInChapterSeconds == safe) return;
+    _positionInChapterSeconds = safe;
+    notifyListeners();
+  }
+
+  Future<void> _handleChapterFinished() async {
+    final book = _activeBook;
+    if (book == null) return;
+
+    if (_sleepTimerMinutes == kSleepTimerEndOfChapter) {
+      _sleepTimerMinutes = null;
+      _sleepRemainingSeconds = null;
+      _isPlaying = false;
+      notifyListeners();
+      return;
+    }
+
+    if (_chapterIndex + 1 < book.chapters.length) {
+      selectChapter(_chapterIndex + 1);
+    } else {
+      _isPlaying = false;
+      notifyListeners();
+    }
+  }
+
+  void _handlePlaybackError(String message) {
+    _playbackError = message;
+    _isPlaying = false;
+    _isInitializingEngine = false;
+    _isBuffering = false;
+    notifyListeners();
+  }
+
+  void _handleBufferingChanged(bool isInitializing, bool isBuffering) {
+    if (_isInitializingEngine == isInitializing && _isBuffering == isBuffering) {
+      return;
+    }
+    _isInitializingEngine = isInitializing;
+    _isBuffering = isBuffering;
+    notifyListeners();
+  }
+
+  void _handleBufferedSecondsChanged(int bufferedSeconds) {
+    if (_bufferedSecondsInChapter == bufferedSeconds) return;
+    _bufferedSecondsInChapter = bufferedSeconds;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _sleepTimer?.cancel();
+    unawaited(_coordinator?.dispose());
+    super.dispose();
   }
 
   void _persistProgress() {
