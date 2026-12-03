@@ -1,32 +1,33 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Project: Onas (offline, on-device Vietnamese/English audiobook app).
+  Monorepo architecture: Flutter UI + local DB (drift/SQLite) + EPUB Isolate parser (apps/onas_app) + flutter_rust_bridge v2 (Native Assets via hook/build.dart) + stateless Rust TTS/audio engine (crates/onas-core) + prebuilt audio.cpp C ABI >= 0.5.0 (vieneu_v3_turbo).
+  Authoritative Knowledge Base (OKF): Always consult knowledge/index.md and relevant files under knowledge/ (architecture/, engine/, devops/) before proposing changes or writing code.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Testing & Quality Strategy:
+  - Rust (crates/onas-core): Run `cargo test` for pure Rust TTS/audio logic (sea-g2p-rs, audio buffering/resampling) and FFI ABI checks; keep real-model audio.cpp benchmarks behind `#[ignore]`.
+  - Flutter/Dart (apps/onas_app):
+    - Static analysis: use skill `dart-run-static-analysis` (`dart analyze` / `dart fix --apply`).
+    - Unit tests & mocks: use skills `dart-add-unit-test` and `dart-generate-test-mocks` (`mockito` over the FRB Rust bridge so Dart tests run fast without native inference).
+    - Widget & responsive UI tests: use skills `flutter-add-widget-test` (`WidgetTester`), `flutter-apply-architecture-best-practices`, and `flutter-build-responsive-layout` (desktop + mobile).
+    - Integration tests: use skill `flutter-add-integration-test` for end-to-end library/playback flows.
+    - Accessibility: invoke `flutter_a11y_agent` on new/updated screens.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  proposal:
+    - Reference relevant OKF documents in knowledge/ and state whether architecture or C ABI contracts are affected.
+  design:
+    - Align with knowledge/architecture/monorepo-flutter-rust.md and knowledge/devops/cicd-native-assets.md; avoid compiling audio.cpp from source inside hook/build.dart.
+  tasks:
+    - Include explicit verification commands per task group (`cargo test`, `dart analyze`, `flutter test`).
+
+operations:
+  apply:
+    guidance:
+      - Check knowledge/index.md before modifying crates/onas-core or apps/onas_app.
+      - Update knowledge/log.md when new benchmarks, dependencies, or architectural decisions are verified.
+      - Keep test summaries concise.
+  archive:
+    guidance:
+      - Summarize the archive outcome and verify knowledge/log.md reflects the completed change.
