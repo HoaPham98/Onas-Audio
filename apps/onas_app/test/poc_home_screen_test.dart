@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
-import 'package:onas_app/main.dart';
+import 'package:onas_app/screens/poc_home_screen.dart';
 import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/theme/onas_theme.dart';
 
 import 'tts_controller_test.mocks.dart';
 
@@ -78,7 +79,12 @@ void main() {
     final controller = TtsController(mockService);
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(OnasApp(controller: controller));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OnasTheme.dark(),
+        home: PocHomeScreen(controller: controller),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('UNINITIALIZED'), findsOneWidget);

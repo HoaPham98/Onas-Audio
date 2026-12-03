@@ -13,6 +13,9 @@ Curated technical knowledge for **Onas** (*Sách Nói* — offline, on-device Vi
 ### Architecture
 - [Monorepo Architecture: Flutter + FRB v2 + onas-core](architecture/monorepo-flutter-rust.md) — Monorepo layout, Rust core boundaries, EPUB/library ownership, and mobile background audio strategy.
 
+### Design & UX
+- [Onas Responsive UI/UX System](design/ui-responsive-system.md) — Warm Paper / Low-Glare Slate color tokens, adaptive breakpoints, foldable hinge & rotation rules, and core MVP screens.
+
 ### Engine & Speech Synthesis
 - [VieNeu-TTS v3 Turbo & audio.cpp C ABI Integration](engine/vieneu-v3-turbo-capi.md) — `audiocpp_stream_set_event_callback` (ABI `0.5.0`), `sea-g2p-rs`, Q8_0 GGUF model, Ngọc Huyền (PR #234) voice assets, and verified Windows benchmarks.
 

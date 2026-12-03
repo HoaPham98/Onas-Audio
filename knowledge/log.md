@@ -9,6 +9,10 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-03 — Responsive UI/UX System Defined for Onas (`apps/onas_app`)
+- **Decision**: Adopt *Warm Paper* Light (`#FFFBEB` bg, `#0F172A` text, `#D97706` accent) + *Low-Glare Slate* Dark (`#0F1419` bg, `#F1F5F9` text, `#F59E0B` accent) tokens with `Inter` UI + tabular numerals and adaptive `LayoutBuilder` breakpoints (`< 600dp`, `600–839dp`, `>= 840dp`) plus `MediaQuery.displayFeaturesOf` foldable hinge support and short-landscape (`height < 500dp`) reflow.
+- **Reference**: [[ui-responsive-system]]
+
 ## 2026-12-03 — Flutter + FRB v2 (Native Assets) + `crates/onas-core` Windows Verification
 - **Setup**: Removed Tauri PoC shell (`src/`, `src-tauri/`); extracted `crates/onas-core` (`flutter_rust_bridge = 2.13.0`) and created `apps/onas_app` (Flutter `3.47.7`, Dart `3.13.5`) with `hook/build.dart` bundling `onas_core.dll` and prebuilt `audiocpp.dll` (`DynamicLoadingBundled`).
 - **Observed Results (`onas_app.exe`, 4 CPU threads, warm session)**:

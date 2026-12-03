@@ -1,0 +1,192 @@
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
+import 'package:mockito/mockito.dart';
+import 'package:onas_app/controllers/library_controller.dart';
+import 'package:onas_app/controllers/player_controller.dart';
+import 'package:onas_app/controllers/tts_controller.dart';
+import 'package:onas_app/main.dart';
+import 'package:onas_app/models/audiobook_models.dart';
+import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/theme/onas_theme.dart';
+import 'package:onas_app/widgets/player_sheets.dart';
+
+import 'tts_controller_test.mocks.dart';
+
+TtsController _createStubTtsController() {
+  final mock = MockSpeechEngineService();
+  when(
+    mock.subscribeStatus(),
+  ).thenAnswer((_) => const Stream<EngineStatus>.empty());
+  when(
+    mock.subscribeMetrics(),
+  ).thenAnswer((_) => const Stream<StreamingMetricsEvent>.empty());
+  when(mock.defaultAssetRoot()).thenAnswer((_) async => '/tmp/onas-assets');
+  when(mock.checkAssets(any)).thenAnswer(
+    (_) async => const AssetStatus(
+      root: '/tmp/onas-assets',
+      allReady: true,
+      items: [],
+    ),
+  );
+  when(mock.getStatus()).thenAnswer(
+    (_) async => const EngineStatus(
+      phase: EnginePhase.uninitialized,
+      threads: 4,
+      buildVersion: '0.5.0',
+    ),
+  );
+  return TtsController(mock);
+}
+
+Future<void> _pumpAppAtSize(
+  WidgetTester tester, {
+  required Size size,
+  List<DisplayFeature> displayFeatures = const [],
+  ThemeController? themeController,
+  PlayerController? playerController,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.displayFeatures = displayFeatures;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    tester.view.resetDisplayFeatures();
+  });
+
+  await tester.pumpWidget(
+    OnasApp(
+      controller: _createStubTtsController(),
+      libraryController: LibraryController(),
+      playerController:
+          playerController ??
+          PlayerController(initialBook: buildSampleLibrary().first),
+      themeController: themeController ?? ThemeController(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('Onas Responsive Shell & Screens', () {
+    testWidgets('Compact 375x812 uses bottom NavigationBar and filters library', (
+      tester,
+    ) async {
+      await _pumpAppAtSize(tester, size: const Size(375, 812));
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(MiniPlayerBar), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Số Đỏ');
+      await tester.pumpAndSettle();
+      expect(find.text('Vũ Trọng Phụng'), findsOneWidget);
+      expect(find.text('Clean Architecture'), findsNothing);
+    });
+
+    testWidgets('Medium 768x1024 uses NavigationRail', (tester) async {
+      await _pumpAppAtSize(tester, size: const Size(768, 1024));
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('Expanded 1440x900 shows two-pane Reader TOC + sentences', (
+      tester,
+    ) async {
+      await _pumpAppAtSize(tester, size: const Size(1440, 900));
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      await tester.tap(find.text('Đọc & Nghe'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Mục lục'), findsOneWidget);
+      expect(
+        find.textContaining('Tôi sống độc lập từ thuở bé'),
+        findsWidgets,
+      );
+    });
+
+    testWidgets('Short landscape 812x375 FullPlayer reflows without overflow', (
+      tester,
+    ) async {
+      await _pumpAppAtSize(tester, size: const Size(812, 375));
+
+      await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FullPlayerView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Foldable flat vertical hinge splits Reader around hinge gap', (
+      tester,
+    ) async {
+      const verticalHinge = DisplayFeature(
+        bounds: Rect.fromLTWH(410, 0, 20, 900),
+        type: DisplayFeatureType.hinge,
+        state: DisplayFeatureState.postureFlat,
+      );
+      await _pumpAppAtSize(
+        tester,
+        size: const Size(840, 900),
+        displayFeatures: const [verticalHinge],
+      );
+
+      await tester.tap(find.text('Đọc & Nghe'));
+      await tester.pumpAndSettle();
+
+      final tocRect = tester.getRect(find.textContaining('Mục lục').first);
+      expect(tocRect.right, lessThanOrEqualTo(410));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Foldable half-opened horizontal hinge splits FullPlayerView', (
+      tester,
+    ) async {
+      const tabletopHinge = DisplayFeature(
+        bounds: Rect.fromLTWH(0, 440, 840, 20),
+        type: DisplayFeatureType.fold,
+        state: DisplayFeatureState.postureHalfOpened,
+      );
+      await _pumpAppAtSize(
+        tester,
+        size: const Size(840, 900),
+        displayFeatures: const [tabletopHinge],
+      );
+
+      await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FullPlayerView), findsOneWidget);
+      final sliderRect = tester.getRect(find.byType(Slider));
+      expect(sliderRect.top, greaterThanOrEqualTo(460));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('VoicesEngineScreen switches ThemeMode and Light presets', (
+      tester,
+    ) async {
+      final themeCtrl = ThemeController(initialMode: ThemeMode.dark);
+      await _pumpAppAtSize(
+        tester,
+        size: const Size(1280, 860),
+        themeController: themeCtrl,
+      );
+
+      await tester.tap(find.text('Giọng & Engine'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sáng'));
+      await tester.pumpAndSettle();
+      expect(themeCtrl.themeMode, ThemeMode.light);
+      expect(themeCtrl.lightPreset, OnasLightPreset.ivoryOnSand);
+
+      await tester.tap(find.text('Paperwhite Stone'));
+      await tester.pumpAndSettle();
+      expect(themeCtrl.lightPreset, OnasLightPreset.tonalStone);
+    });
+  });
+}
