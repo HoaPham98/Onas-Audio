@@ -703,6 +703,41 @@ unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_dat
     ctx.sinks.emit_metrics(&metrics);
 }
 
+// Vietnamese SEA-G2P IPA strings expand to ~2x UTF-8 bytes over plain text, so
+// raise text_chunk_size (byte-budgeted in audio.cpp) above 200 and use moderated
+// sampling to eliminate mid-clause chunk splits and stochastic hesitation pauses.
+const DEFAULT_TEXT_CHUNK_SIZE: &str = "360";
+const DEFAULT_SAMPLING_TEMPERATURE: &str = "0.35";
+const DEFAULT_SAMPLING_TOP_K: &str = "10";
+
+fn build_tts_request_options<'a>(
+    ref_codes_path: &'a str,
+    speaker_emb_path: &'a str,
+) -> [(&'static str, &'a str); 5] {
+    [
+        ("reference_codes_file", ref_codes_path),
+        ("speaker_embedding_file", speaker_emb_path),
+        ("text_chunk_size", DEFAULT_TEXT_CHUNK_SIZE),
+        ("temperature", DEFAULT_SAMPLING_TEMPERATURE),
+        ("top_k", DEFAULT_SAMPLING_TOP_K),
+    ]
+}
+
+unsafe fn apply_request_options(
+    req: *mut ffi::audiocpp_request,
+    options: &[(&str, &str)],
+) -> Result<(), String> {
+    for &(key, value) in options {
+        let c_key = ffi::c_string(key)?;
+        let c_val = ffi::c_string(value)?;
+        let st = ffi::audiocpp_request_set_option(req, c_key.as_ptr(), c_val.as_ptr());
+        if st != ffi::AUDIOCPP_OK {
+            return Err(ffi::last_error_string(st));
+        }
+    }
+    Ok(())
+}
+
 fn run_speak(
     loaded: &LoadedSession,
     g2p: &G2pFrontend,
@@ -717,10 +752,7 @@ fn run_speak(
     }
 
     let c_phonemes = ffi::c_string(&phonemes)?;
-    let c_ref_key = ffi::c_string("reference_codes_file")?;
-    let c_ref_val = ffi::c_string(&loaded.ref_codes_path)?;
-    let c_emb_key = ffi::c_string("speaker_embedding_file")?;
-    let c_emb_val = ffi::c_string(&loaded.speaker_emb_path)?;
+    let options = build_tts_request_options(&loaded.ref_codes_path, &loaded.speaker_emb_path);
 
     audio.begin_utterance();
 
@@ -747,15 +779,7 @@ fn run_speak(
             if st != ffi::AUDIOCPP_OK {
                 return Err(ffi::last_error_string(st));
             }
-            let st = ffi::audiocpp_request_set_option(req, c_ref_key.as_ptr(), c_ref_val.as_ptr());
-            if st != ffi::AUDIOCPP_OK {
-                return Err(ffi::last_error_string(st));
-            }
-            let st = ffi::audiocpp_request_set_option(req, c_emb_key.as_ptr(), c_emb_val.as_ptr());
-            if st != ffi::AUDIOCPP_OK {
-                return Err(ffi::last_error_string(st));
-            }
-            Ok(())
+            apply_request_options(req, &options)
         })();
 
         if let Err(err) = setup_res {
@@ -858,6 +882,21 @@ mod tests {
             ctx.sample_rate = rate as u32;
             ctx.samples_per_ch += frames as u64;
         }
+    }
+
+    #[test]
+    fn default_tts_request_options_mitigate_chunking_and_pauses() {
+        let opts = build_tts_request_options("ref.txt", "emb.txt");
+        assert_eq!(
+            opts,
+            [
+                ("reference_codes_file", "ref.txt"),
+                ("speaker_embedding_file", "emb.txt"),
+                ("text_chunk_size", "360"),
+                ("temperature", "0.35"),
+                ("top_k", "10"),
+            ]
+        );
     }
 
     #[test]

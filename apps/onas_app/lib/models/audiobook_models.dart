@@ -21,14 +21,26 @@ class Chapter {
     required this.id,
     required this.title,
     required this.sentences,
+    this.cachedDurationSeconds,
   });
 
   final String id;
   final String title;
   final List<Sentence> sentences;
+  final int? cachedDurationSeconds;
 
-  int get totalDurationSeconds =>
-      sentences.fold(0, (sum, s) => sum + s.durationSeconds);
+  int get totalDurationSeconds => sentences.isNotEmpty
+      ? sentences.fold(0, (sum, s) => sum + s.durationSeconds)
+      : (cachedDurationSeconds ?? 0);
+
+  Chapter copyWith({List<Sentence>? sentences}) {
+    return Chapter(
+      id: id,
+      title: title,
+      sentences: sentences ?? this.sentences,
+      cachedDurationSeconds: cachedDurationSeconds,
+    );
+  }
 }
 
 /// Local audiobook/EPUB entry displayed in Library and Reader.
@@ -41,6 +53,9 @@ class Audiobook {
     required this.language,
     required this.coverColor,
     required this.chapters,
+    this.coverImagePath,
+    this.currentChapterIndex = 0,
+    this.currentSentenceIndex = 0,
     this.progress = 0.0,
   });
 
@@ -49,20 +64,31 @@ class Audiobook {
   final String title;
   final String language;
   final Color coverColor;
+  final String? coverImagePath;
   final List<Chapter> chapters;
+  final int currentChapterIndex;
+  final int currentSentenceIndex;
   final double progress;
 
   int get totalDurationSeconds =>
       chapters.fold(0, (sum, c) => sum + c.totalDurationSeconds);
 
-  Audiobook copyWith({double? progress}) {
+  Audiobook copyWith({
+    List<Chapter>? chapters,
+    int? currentChapterIndex,
+    int? currentSentenceIndex,
+    double? progress,
+  }) {
     return Audiobook(
       id: id,
       title: title,
       author: author,
       language: language,
       coverColor: coverColor,
-      chapters: chapters,
+      coverImagePath: coverImagePath,
+      chapters: chapters ?? this.chapters,
+      currentChapterIndex: currentChapterIndex ?? this.currentChapterIndex,
+      currentSentenceIndex: currentSentenceIndex ?? this.currentSentenceIndex,
       progress: progress ?? this.progress,
     );
   }

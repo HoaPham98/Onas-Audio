@@ -239,11 +239,15 @@ class ThemeController extends ChangeNotifier {
   ThemeController({
     ThemeMode initialMode = ThemeMode.system,
     OnasLightPreset initialLightPreset = OnasLightPreset.ivoryOnSand,
+    this._onThemeModeChanged,
+    this._onLightPresetChanged,
   }) : _themeMode = initialMode,
        _lightPreset = initialLightPreset;
 
   ThemeMode _themeMode;
   OnasLightPreset _lightPreset;
+  final Future<void> Function(ThemeMode)? _onThemeModeChanged;
+  final Future<void> Function(OnasLightPreset)? _onLightPresetChanged;
 
   ThemeMode get themeMode => _themeMode;
   OnasLightPreset get lightPreset => _lightPreset;
@@ -252,6 +256,7 @@ class ThemeController extends ChangeNotifier {
     if (_themeMode == mode) return;
     _themeMode = mode;
     notifyListeners();
+    _onThemeModeChanged?.call(mode);
   }
 
   void setLightPreset(OnasLightPreset preset, {bool activateLight = false}) {
@@ -260,7 +265,9 @@ class ThemeController extends ChangeNotifier {
     _lightPreset = preset;
     if (activateLight) {
       _themeMode = ThemeMode.light;
+      _onThemeModeChanged?.call(ThemeMode.light);
     }
     notifyListeners();
+    _onLightPresetChanged?.call(preset);
   }
 }
