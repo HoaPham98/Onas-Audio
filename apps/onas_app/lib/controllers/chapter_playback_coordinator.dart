@@ -8,6 +8,7 @@ import '../data/audiobook_repository.dart';
 import '../epub/utterance_packer.dart';
 import '../services/audio_player_backend.dart';
 import '../services/speech_service.dart';
+import '../services/tts_asset_manager.dart';
 
 /// Coordinates sequential chapter playback using pure 1x [SpeechEngineService],
 /// [AudioPlayerBackend] (100% file-based gapless playlists), [AudiobookRepository],
@@ -19,6 +20,7 @@ class ChapterPlaybackCoordinator {
     required AudiobookRepository repository,
     required AudioCacheManager cacheManager,
     String Function()? voiceIdProvider,
+    Future<String> Function()? assetRootResolver,
     this.nextChapterIdProvider,
     this.shouldPrefetchNextChapter,
     this.onUtteranceRangeChanged,
@@ -31,7 +33,8 @@ class ChapterPlaybackCoordinator {
        _audioPlayer = audioPlayer,
        _repository = repository,
        _cacheManager = cacheManager,
-       _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen') {
+       _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
+       _assetRootResolver = assetRootResolver {
     _positionSub = _audioPlayer.positionStream.listen(_onPlayerPosition);
   }
 
@@ -40,6 +43,7 @@ class ChapterPlaybackCoordinator {
   final AudiobookRepository _repository;
   final AudioCacheManager _cacheManager;
   final String Function() _voiceIdProvider;
+  final Future<String> Function()? _assetRootResolver;
 
   final String? Function()? nextChapterIdProvider;
   final bool Function()? shouldPrefetchNextChapter;
@@ -105,12 +109,15 @@ class ChapterPlaybackCoordinator {
         return true;
       }
       onBufferingChanged?.call(true, true);
-      final root = await _speech.defaultAssetRoot();
+      final root = _assetRootResolver != null
+          ? await _assetRootResolver()
+          : await TtsAssetManager(_speech).resolveAssetRoot();
       final assets = await _speech.checkAssets(root);
       if (!assets.allReady) {
         onBufferingChanged?.call(false, false);
         onPlaybackError?.call(
-          'Thiếu dữ liệu giọng đọc offline (${assets.root}).',
+          'Thiếu dữ liệu giọng đọc offline (~240 MB). '
+          'Vào tab Giọng đọc để tải xuống (${assets.root}).',
         );
         return false;
       }
@@ -1183,21 +1190,47 @@ class ChapterPlaybackCoordinator {
       return;
     }
 
+    final int currentChapterMs;
     if (_isArchiveMode && _activeArchive != null) {
       final archive = _activeArchive!;
       final snapPos = _audioPlayer.currentSnapshot.positionMs;
-      final curPos = snapPos > 0
+      currentChapterMs = snapPos > 0
           ? snapPos
           : archive.offsets[_activeUtteranceIndex.clamp(
                   0,
                   archive.offsets.length - 1,
                 )]
                 .startMs;
-      final targetMs = (curPos + deltaMs).clamp(0, archive.row.durationMs);
-      final targetIdx = _resolveArchiveOffsetIndex(archive.offsets, targetMs);
+    } else {
+      currentChapterMs =
+          _cumulativeStartMs(_activeUtteranceIndex) + _currentIntraUtteranceMs;
+    }
+
+    await seekToChapterMs(
+      targetMs: currentChapterMs + deltaMs,
+      resumePlayback: resumePlayback,
+    );
+  }
+
+  /// Seeks to an absolute millisecond offset within the active chapter across
+  /// either a merged `chapter.wav` archive or the hybrid utterance playlist.
+  Future<void> seekToChapterMs({
+    required int targetMs,
+    required bool resumePlayback,
+  }) async {
+    final bookId = _activeBookId;
+    final chapterId = _activeChapterId;
+    if (bookId == null || chapterId == null || _activeUtterances.isEmpty) {
+      return;
+    }
+
+    if (_isArchiveMode && _activeArchive != null) {
+      final archive = _activeArchive!;
+      final clampedMs = targetMs.clamp(0, archive.row.durationMs);
+      final targetIdx = _resolveArchiveOffsetIndex(archive.offsets, clampedMs);
       final off = archive.offsets[targetIdx];
       _activeUtteranceIndex = targetIdx;
-      _currentIntraUtteranceMs = (targetMs - off.startMs).clamp(
+      _currentIntraUtteranceMs = (clampedMs - off.startMs).clamp(
         0,
         off.endMs - off.startMs,
       );
@@ -1206,27 +1239,25 @@ class ChapterPlaybackCoordinator {
         targetUtt.firstSentenceOrder,
         targetUtt.lastSentenceOrder,
       );
-      _emitPositionSeconds(targetMs ~/ 1000);
-      await _audioPlayer.seek(segmentIndex: 0, positionMs: targetMs);
+      _emitPositionSeconds(clampedMs ~/ 1000);
+      await _audioPlayer.seek(segmentIndex: 0, positionMs: clampedMs);
       if (resumePlayback && _isPaused) {
         await resume();
       }
       return;
     }
 
-    final currentChapterMs =
-        _cumulativeStartMs(_activeUtteranceIndex) + _currentIntraUtteranceMs;
     final totalMs = _totalTimelineMs();
-    final targetMs = (currentChapterMs + deltaMs).clamp(0, totalMs);
+    final clampedMs = targetMs.clamp(0, totalMs);
 
     var targetIdx = 0;
     var inUttOffsetMs = 0;
     var acc = 0;
     for (var i = 0; i < _utteranceDurationsMs.length; i++) {
       final dur = _utteranceDurationsMs[i];
-      if (targetMs <= acc + dur || i == _utteranceDurationsMs.length - 1) {
+      if (clampedMs <= acc + dur || i == _utteranceDurationsMs.length - 1) {
         targetIdx = i;
-        inUttOffsetMs = (targetMs - acc).clamp(0, dur);
+        inUttOffsetMs = (clampedMs - acc).clamp(0, dur);
         break;
       }
       acc += dur;
@@ -1242,7 +1273,7 @@ class ChapterPlaybackCoordinator {
         targetUtt.firstSentenceOrder,
         targetUtt.lastSentenceOrder,
       );
-      _emitPositionSeconds(targetMs ~/ 1000);
+      _emitPositionSeconds(clampedMs ~/ 1000);
       await _audioPlayer.seek(segmentIndex: queuePos, positionMs: inUttOffsetMs);
       if (resumePlayback && _isPaused) {
         await resume();
@@ -1273,7 +1304,7 @@ class ChapterPlaybackCoordinator {
       targetUtt.firstSentenceOrder,
       targetUtt.lastSentenceOrder,
     );
-    _emitPositionSeconds(targetMs ~/ 1000);
+    _emitPositionSeconds(clampedMs ~/ 1000);
 
     if (resumePlayback) {
       await startChapterPlayback(
@@ -1283,6 +1314,12 @@ class ChapterPlaybackCoordinator {
         speed: _speed,
         startOffsetMs: inUttOffsetMs,
       );
+    } else {
+      _isRunning = false;
+      _isPaused = false;
+      try {
+        await _audioPlayer.stop();
+      } catch (_) {}
     }
   }
 

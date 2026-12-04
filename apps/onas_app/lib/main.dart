@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -11,17 +15,25 @@ import 'data/onas_database.dart';
 import 'models/audiobook_models.dart';
 import 'screens/onas_shell_screen.dart';
 import 'services/audio_player_backend.dart';
+import 'services/audio_session_guard.dart';
+import 'services/desktop_media_controls_bridge.dart';
+import 'services/onas_audio_handler.dart';
 import 'services/speech_service.dart';
+import 'services/tts_asset_manager.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/onas_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   JustAudioMediaKit.ensureInitialized();
+
+  AudioSession? audioSession;
   try {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.speech());
-  } catch (_) {}
+    audioSession = await AudioSession.instance;
+    await audioSession.configure(const AudioSessionConfiguration.speech());
+  } catch (e) {
+    debugPrint('[OnasAudioSession] configure skipped: $e');
+  }
 
   await RustLib.init();
 
@@ -39,6 +51,7 @@ Future<void> main() async {
         );
 
   final speechService = FrbSpeechEngineService();
+  final assetManager = TtsAssetManager(speechService);
   final cacheManager = AudioCacheManager(db);
   final playerAudioBackend = SwitchableAudioPlayerBackend(
     initialEngine: settings.audioPlayerEngine,
@@ -50,6 +63,7 @@ Future<void> main() async {
     speechService,
     audioPlayer: ttsAudioBackend,
     initialAudioEngine: settings.audioPlayerEngine,
+    assetManager: assetManager,
   );
   final libraryController = LibraryController(
     initialBooks: books,
@@ -65,6 +79,7 @@ Future<void> main() async {
     initialVoice: settings.selectedVoice,
     initialAudioEngine: settings.audioPlayerEngine,
     onAudioEngineChanged: ttsController.setAudioPlayerEngine,
+    assetRootResolver: assetManager.resolveAssetRoot,
   );
   final themeController = ThemeController(
     initialMode: settings.themeMode,
@@ -73,23 +88,67 @@ Future<void> main() async {
     onLightPresetChanged: repo.saveLightPreset,
   );
 
+  OnasAudioHandler? audioHandler;
+  DesktopMediaControlsBridge? desktopMediaBridge;
+  if (Platform.isWindows) {
+    try {
+      desktopMediaBridge = SmtcWindowsBridge(playerController);
+    } catch (e) {
+      debugPrint('[OnasSMTC] init skipped: $e');
+    }
+  } else {
+    try {
+      audioHandler = await AudioService.init<OnasAudioHandler>(
+        builder: () => OnasAudioHandler(playerController),
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'com.onas.onas_app.channel.audio',
+          androidNotificationChannelName: 'Onas Sách Nói',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: true,
+          fastForwardInterval: Duration(seconds: 15),
+          rewindInterval: Duration(seconds: 15),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[OnasAudioService] init skipped: $e');
+    }
+  }
+
+  AudioSessionGuard? sessionGuard;
+  if (audioSession != null) {
+    sessionGuard = AudioSessionGuard.bind(
+      session: audioSession,
+      controller: playerController,
+    );
+  }
+
   runApp(
     OnasApp(
       controller: ttsController,
       libraryController: libraryController,
       playerController: playerController,
       themeController: themeController,
+      onAppDetached: () async {
+        await sessionGuard?.dispose();
+        await desktopMediaBridge?.dispose();
+        await audioHandler?.stop();
+        await audioHandler?.dispose();
+        playerController.dispose();
+        ttsController.dispose();
+        libraryController.dispose();
+      },
     ),
   );
 }
 
-class OnasApp extends StatelessWidget {
+class OnasApp extends StatefulWidget {
   OnasApp({
     super.key,
     required this.controller,
     LibraryController? libraryController,
     PlayerController? playerController,
     ThemeController? themeController,
+    this.onAppDetached,
   }) : libraryController = libraryController ?? LibraryController(),
        playerController =
            playerController ??
@@ -100,22 +159,53 @@ class OnasApp extends StatelessWidget {
   final LibraryController libraryController;
   final PlayerController playerController;
   final ThemeController themeController;
+  final Future<void> Function()? onAppDetached;
+
+  @override
+  State<OnasApp> createState() => _OnasAppState();
+}
+
+class _OnasAppState extends State<OnasApp> with WidgetsBindingObserver {
+  bool _detachedHandled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached && !_detachedHandled) {
+      _detachedHandled = true;
+      final onDetached = widget.onAppDetached;
+      if (onDetached != null) {
+        unawaited(onDetached());
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: themeController,
+      listenable: widget.themeController,
       builder: (context, _) {
         return MaterialApp(
           title: 'Onas — Sách Nói',
-          theme: OnasTheme.light(preset: themeController.lightPreset),
+          theme: OnasTheme.light(preset: widget.themeController.lightPreset),
           darkTheme: OnasTheme.dark(),
-          themeMode: themeController.themeMode,
+          themeMode: widget.themeController.themeMode,
           home: OnasShellScreen(
-            libraryController: libraryController,
-            playerController: playerController,
-            ttsController: controller,
-            themeController: themeController,
+            libraryController: widget.libraryController,
+            playerController: widget.playerController,
+            ttsController: widget.controller,
+            themeController: widget.themeController,
           ),
         );
       },

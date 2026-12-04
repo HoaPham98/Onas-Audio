@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../services/audio_player_backend.dart';
 import '../services/speech_service.dart';
+import '../services/tts_asset_manager.dart';
 
 class TtsPreset {
   const TtsPreset({required this.label, required this.text});
@@ -31,8 +32,10 @@ class TtsController extends ChangeNotifier {
     this._service, {
     AudioPlayerBackend? audioPlayer,
     AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
+    TtsAssetManager? assetManager,
   }) : _audioPlayer = audioPlayer,
-       _audioPlayerEngine = initialAudioEngine {
+       _audioPlayerEngine = initialAudioEngine,
+       _assetManager = assetManager ?? TtsAssetManager(_service) {
     _previewSub = _audioPlayer?.positionStream.listen((snap) {
       final playing = snap.isPlaying && !snap.isCompleted;
       if (_isPreviewPlaying != playing) {
@@ -44,7 +47,10 @@ class TtsController extends ChangeNotifier {
 
   final SpeechEngineService _service;
   final AudioPlayerBackend? _audioPlayer;
+  final TtsAssetManager _assetManager;
   AudioPlayerEngine _audioPlayerEngine;
+
+  TtsAssetManager get assetManager => _assetManager;
 
   StreamSubscription<EngineStatus>? _statusSub;
   StreamSubscription<StreamingMetricsEvent>? _metricsSub;
@@ -112,13 +118,33 @@ class TtsController extends ChangeNotifier {
     );
 
     try {
-      _assetRoot = await _service.defaultAssetRoot();
+      _assetRoot = await _assetManager.resolveAssetRoot();
       await verifyAssets(_assetRoot);
       _engineStatus = await _service.getStatus();
     } catch (err) {
       _appendLog('Bootstrap failed: $err');
     }
     notifyListeners();
+  }
+
+  Future<bool> downloadAssets({String? baseUrl}) async {
+    final target = _assetRoot.isNotEmpty
+        ? _assetRoot
+        : await _assetManager.resolveAssetRoot();
+    final ok = await _assetManager.downloadMissingAssets(
+      targetRoot: target,
+      baseUrlOverride: baseUrl,
+    );
+    await verifyAssets(target);
+    return ok;
+  }
+
+  Future<void> deleteDownloadedAssets() async {
+    final target = _assetRoot.isNotEmpty
+        ? _assetRoot
+        : await _assetManager.resolveAssetRoot();
+    await _assetManager.deleteDownloadedAssets(targetRoot: target);
+    await verifyAssets(target);
   }
 
   Future<void> verifyAssets(String root) async {

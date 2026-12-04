@@ -25,6 +25,9 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  smtc_bridge_ = std::make_unique<SmtcBridge>(
+      GetHandle(), flutter_controller_->engine()->messenger());
+  smtc_bridge_->Initialize();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +43,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (smtc_bridge_) {
+    smtc_bridge_->Dispose();
+    smtc_bridge_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -51,6 +58,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (smtc_bridge_) {
+    std::optional<LRESULT> smtc_result =
+        smtc_bridge_->HandleWindowMessage(message, wparam, lparam);
+    if (smtc_result) {
+      return *smtc_result;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

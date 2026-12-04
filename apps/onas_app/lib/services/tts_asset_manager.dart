@@ -1,0 +1,523 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'speech_service.dart';
+
+/// Descriptor for a single VieNeu-TTS v3 Turbo asset file.
+class TtsAssetDescriptor {
+  const TtsAssetDescriptor({
+    required this.id,
+    required this.label,
+    required this.relativePath,
+    required this.defaultUrl,
+    required this.expectedBytes,
+    required this.sha256,
+  });
+
+  final String id;
+  final String label;
+  final String relativePath;
+  final String defaultUrl;
+  final int expectedBytes;
+  final String sha256;
+}
+
+/// Curated manifest for VieNeu-TTS v3 Turbo + Ngoc Huyen voice assets,
+/// matching `scripts/fetch_assets.py`.
+class TtsAssetManifest {
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'ONAS_ASSET_BASE_URL',
+    defaultValue: '',
+  );
+
+  static const String modelUrl =
+      'https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/main/gguf/vieneu-v3-turbo-q8_0.gguf';
+  static const String g2pDictUrl =
+      'https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin';
+  static const String pr234VoicesJsonUrl =
+      'https://github.com/pnnbao97/VieNeu-TTS/raw/34b1d4495aace58fd5caed6ca36146396129ec2d/src/vieneu/assets/voices_v3_turbo.json';
+  static const String voicePresetKey = 'Ngọc Huyền';
+
+  static const List<TtsAssetDescriptor> entries = [
+    TtsAssetDescriptor(
+      id: 'model',
+      label: 'VieNeu-TTS v3 Turbo Q8_0 GGUF',
+      relativePath: 'models/vieneu-v3-turbo-q8_0.gguf',
+      defaultUrl: modelUrl,
+      expectedBytes: 187917664,
+      sha256:
+          'a60569e5d7dd6f24cbb7bb2e7c472bb988ad19563a4e78f0cc67cc53fd189bb4',
+    ),
+    TtsAssetDescriptor(
+      id: 'g2p',
+      label: 'SEA-G2P Dictionary (sea_g2p.bin)',
+      relativePath: 'g2p/sea_g2p.bin',
+      defaultUrl: g2pDictUrl,
+      expectedBytes: 62829820,
+      sha256:
+          '4346e690d0711ebc5231e7a42c5c88aaf6e40377e894b4617c018fd81c6f4096',
+    ),
+    TtsAssetDescriptor(
+      id: 'ref_codes',
+      label: 'Ngoc Huyen ref_codes.txt',
+      relativePath: 'voices/ngoc_huyen/ref_codes.txt',
+      defaultUrl: pr234VoicesJsonUrl,
+      expectedBytes: 3956,
+      sha256:
+          '6e9f05f4b5b32efae9e5745a01465b41cf94b184eddbd8b559ae7cb8adb81d34',
+    ),
+    TtsAssetDescriptor(
+      id: 'speaker_emb',
+      label: 'Ngoc Huyen speaker.emb.txt',
+      relativePath: 'voices/ngoc_huyen/speaker.emb.txt',
+      defaultUrl: pr234VoicesJsonUrl,
+      expectedBytes: 2213,
+      sha256:
+          '0f88586e9d0c741721a44fb1d5ae43050d00212e0d0e64e64d5e2a5a85a3ed0c',
+    ),
+  ];
+
+  static int get totalExpectedBytes =>
+      entries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
+
+  static Uri resolveUri(
+    TtsAssetDescriptor entry, {
+    String? baseUrlOverride,
+  }) {
+    final raw = (baseUrlOverride ?? defaultBaseUrl).trim();
+    if (raw.isEmpty) {
+      return Uri.parse(entry.defaultUrl);
+    }
+    final normalized = raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+    return Uri.parse('$normalized/${entry.relativePath}');
+  }
+}
+
+enum TtsAssetDownloadPhase {
+  idle,
+  downloading,
+  verifying,
+  ready,
+  cancelled,
+  error,
+}
+
+/// Manages cross-platform TTS asset root resolution and resumable, SHA-256
+/// verified downloads for VieNeu-TTS v3 Turbo.
+class TtsAssetManager extends ChangeNotifier {
+  TtsAssetManager(
+    this._speech, {
+    Future<Directory> Function()? supportDirProvider,
+    http.Client Function()? clientFactory,
+    List<TtsAssetDescriptor>? entries,
+    String? baseUrl,
+    bool verifySha256 = true,
+  }) : _supportDirProvider =
+           supportDirProvider ?? getApplicationSupportDirectory,
+       _clientFactory = clientFactory ?? http.Client.new,
+       _entries = entries ?? TtsAssetManifest.entries,
+       _baseUrl = (baseUrl != null && baseUrl.trim().isNotEmpty)
+           ? baseUrl.trim()
+           : TtsAssetManifest.defaultBaseUrl,
+       _verifySha256 = verifySha256;
+
+  final SpeechEngineService _speech;
+  final Future<Directory> Function() _supportDirProvider;
+  final http.Client Function() _clientFactory;
+  final List<TtsAssetDescriptor> _entries;
+  final bool _verifySha256;
+
+  String _baseUrl;
+  String? _resolvedRoot;
+  AssetStatus? _assetStatus;
+  TtsAssetDownloadPhase _phase = TtsAssetDownloadPhase.idle;
+  int _downloadedBytes = 0;
+  int _totalBytes = TtsAssetManifest.totalExpectedBytes;
+  String _currentFileLabel = '';
+  String? _errorMessage;
+  bool _cancelRequested = false;
+  http.Client? _activeClient;
+
+  String get baseUrl => _baseUrl;
+  String? get resolvedRoot => _resolvedRoot;
+  AssetStatus? get assetStatus => _assetStatus;
+  TtsAssetDownloadPhase get phase => _phase;
+  int get downloadedBytes => _downloadedBytes;
+  int get totalBytes => _totalBytes;
+  String get currentFileLabel => _currentFileLabel;
+  String? get errorMessage => _errorMessage;
+  bool get isDownloading =>
+      _phase == TtsAssetDownloadPhase.downloading ||
+      _phase == TtsAssetDownloadPhase.verifying;
+  bool get isReady => _assetStatus?.allReady ?? false;
+  double get progress =>
+      _totalBytes <= 0 ? 0.0 : (_downloadedBytes / _totalBytes).clamp(0.0, 1.0);
+
+  void setBaseUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed == _baseUrl) return;
+    _baseUrl = trimmed;
+    notifyListeners();
+  }
+
+  /// Resolves the active TTS asset directory:
+  /// 1. Explicit [customRoot] if non-empty.
+  /// 2. Dev repository `defaultAssetRoot()` when it already contains valid assets.
+  /// 3. Writable `<ApplicationSupportDirectory>/vieneu`.
+  Future<String> resolveAssetRoot({String? customRoot}) async {
+    final trimmed = customRoot?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      _resolvedRoot = trimmed;
+      return trimmed;
+    }
+
+    String devRoot = '';
+    try {
+      devRoot = await _speech.defaultAssetRoot();
+      if (devRoot.isNotEmpty) {
+        final devStatus = await _speech.checkAssets(devRoot);
+        if (devStatus.allReady) {
+          _resolvedRoot = devRoot;
+          _assetStatus = devStatus;
+          _phase = TtsAssetDownloadPhase.ready;
+          notifyListeners();
+          return devRoot;
+        }
+      }
+    } catch (_) {
+      // Fall back to writable app support directory below.
+    }
+
+    try {
+      final supportDir = await _supportDirProvider();
+      final appRoot = p.join(supportDir.path, 'vieneu');
+      _resolvedRoot = appRoot;
+      return appRoot;
+    } catch (_) {
+      _resolvedRoot = devRoot;
+      return devRoot;
+    }
+  }
+
+  Future<AssetStatus> checkResolvedAssets({String? customRoot}) async {
+    final root = await resolveAssetRoot(customRoot: customRoot);
+    final status = await _speech.checkAssets(root);
+    _assetStatus = status;
+    if (!isDownloading) {
+      _phase = status.allReady
+          ? TtsAssetDownloadPhase.ready
+          : TtsAssetDownloadPhase.idle;
+    }
+    notifyListeners();
+    return status;
+  }
+
+  /// Downloads any missing VieNeu-TTS v3 Turbo files into [targetRoot] (or
+  /// [resolveAssetRoot]) with HTTP `Range` resume, `.part` atomic writes, and
+  /// SHA-256 verification.
+  Future<bool> downloadMissingAssets({
+    String? targetRoot,
+    String? baseUrlOverride,
+  }) async {
+    if (isDownloading) return false;
+
+    final root = await resolveAssetRoot(customRoot: targetRoot);
+    final urlBase = (baseUrlOverride ?? _baseUrl).trim();
+    _cancelRequested = false;
+    _errorMessage = null;
+    _phase = TtsAssetDownloadPhase.downloading;
+    _totalBytes = _entries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
+    _downloadedBytes = _computeExistingBytes(root);
+    notifyListeners();
+
+    final client = _clientFactory();
+    _activeClient = client;
+    try {
+      var completedBytesBase = 0;
+      for (final entry in _entries) {
+        if (_cancelRequested) {
+          _phase = TtsAssetDownloadPhase.cancelled;
+          notifyListeners();
+          return false;
+        }
+
+        final targetFile = File(p.joinAll([root, ...entry.relativePath.split('/')]));
+        if (await targetFile.exists() &&
+            await _isValidFile(targetFile, entry)) {
+          completedBytesBase += await targetFile.length();
+          _downloadedBytes = completedBytesBase;
+          notifyListeners();
+          continue;
+        }
+
+        _currentFileLabel = entry.label;
+        notifyListeners();
+
+        final ok = await _downloadSingleEntry(
+          client: client,
+          entry: entry,
+          targetFile: targetFile,
+          baseUrl: urlBase,
+          completedBytesBase: completedBytesBase,
+        );
+        if (!ok) {
+          return false;
+        }
+        completedBytesBase += await targetFile.length();
+        _downloadedBytes = completedBytesBase;
+        notifyListeners();
+      }
+
+      _phase = TtsAssetDownloadPhase.verifying;
+      _currentFileLabel = '';
+      notifyListeners();
+
+      final status = await _speech.checkAssets(root);
+      _assetStatus = status;
+      if (status.allReady) {
+        _phase = TtsAssetDownloadPhase.ready;
+        notifyListeners();
+        return true;
+      }
+
+      _phase = TtsAssetDownloadPhase.error;
+      _errorMessage = 'Downloaded assets failed engine validation.';
+      notifyListeners();
+      return false;
+    } catch (e) {
+      if (_cancelRequested) {
+        _phase = TtsAssetDownloadPhase.cancelled;
+      } else {
+        _phase = TtsAssetDownloadPhase.error;
+        _errorMessage = e.toString();
+      }
+      notifyListeners();
+      return false;
+    } finally {
+      _activeClient = null;
+      client.close();
+    }
+  }
+
+  void cancelDownload() {
+    if (!isDownloading) return;
+    _cancelRequested = true;
+    _activeClient?.close();
+    _phase = TtsAssetDownloadPhase.cancelled;
+    notifyListeners();
+  }
+
+  Future<void> deleteDownloadedAssets({String? targetRoot}) async {
+    if (isDownloading) {
+      cancelDownload();
+    }
+    final root = await resolveAssetRoot(customRoot: targetRoot);
+    for (final subdir in const ['models', 'g2p', 'voices']) {
+      final dir = Directory(p.join(root, subdir));
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    }
+    _downloadedBytes = 0;
+    _errorMessage = null;
+    await checkResolvedAssets(customRoot: root);
+  }
+
+  int _computeExistingBytes(String root) {
+    var total = 0;
+    for (final entry in _entries) {
+      final f = File(p.joinAll([root, ...entry.relativePath.split('/')]));
+      if (f.existsSync()) {
+        total += f.lengthSync();
+      } else {
+        final part = File('${f.path}.part');
+        if (part.existsSync()) {
+          total += part.lengthSync();
+        }
+      }
+    }
+    return total;
+  }
+
+  Future<bool> _isValidFile(File file, TtsAssetDescriptor entry) async {
+    final len = await file.length();
+    if (len <= 0) return false;
+    if (_verifySha256 && entry.sha256.isNotEmpty) {
+      final digest = await sha256.bind(file.openRead()).first;
+      return digest.toString().toLowerCase() == entry.sha256.toLowerCase();
+    }
+    return len == entry.expectedBytes || entry.expectedBytes <= 0;
+  }
+
+  Future<bool> _downloadSingleEntry({
+    required http.Client client,
+    required TtsAssetDescriptor entry,
+    required File targetFile,
+    required String baseUrl,
+    required int completedBytesBase,
+  }) async {
+    await targetFile.parent.create(recursive: true);
+    final partFile = File('${targetFile.path}.part');
+    var existingLen = await partFile.exists() ? await partFile.length() : 0;
+
+    final uri = TtsAssetManifest.resolveUri(entry, baseUrlOverride: baseUrl);
+    if (uri.path.endsWith('voices_v3_turbo.json')) {
+      return _extractVoiceFromJson(
+        client: client,
+        uri: uri,
+        entry: entry,
+        targetFile: targetFile,
+        partFile: partFile,
+        completedBytesBase: completedBytesBase,
+      );
+    }
+
+    final req = http.Request('GET', uri);
+    if (existingLen > 0) {
+      req.headers['Range'] = 'bytes=$existingLen-';
+    }
+
+    final response = await client.send(req);
+    if (response.statusCode == 416 && existingLen > 0) {
+      // Partial file may already be complete; verify below.
+    } else if (response.statusCode != 200 && response.statusCode != 206) {
+      throw HttpException(
+        'HTTP ${response.statusCode} downloading ${entry.relativePath}',
+        uri: uri,
+      );
+    }
+
+    if (response.statusCode != 416) {
+      final append = response.statusCode == 206 && existingLen > 0;
+      if (!append) {
+        existingLen = 0;
+      }
+      final sink = partFile.openWrite(
+        mode: append ? FileMode.append : FileMode.writeOnly,
+      );
+      var written = existingLen;
+      try {
+        await for (final chunk in response.stream) {
+          if (_cancelRequested) {
+            await sink.flush();
+            await sink.close();
+            _phase = TtsAssetDownloadPhase.cancelled;
+            notifyListeners();
+            return false;
+          }
+          sink.add(chunk);
+          written += chunk.length;
+          _downloadedBytes = completedBytesBase + written;
+          notifyListeners();
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+    }
+
+    _phase = TtsAssetDownloadPhase.verifying;
+    notifyListeners();
+
+    if (_verifySha256 && entry.sha256.isNotEmpty) {
+      final digest = await sha256.bind(partFile.openRead()).first;
+      if (digest.toString().toLowerCase() != entry.sha256.toLowerCase()) {
+        await partFile.delete();
+        throw StateError(
+          'SHA-256 mismatch for ${entry.relativePath} '
+          '(expected ${entry.sha256}, got $digest)',
+        );
+      }
+    }
+
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+    await partFile.rename(targetFile.path);
+    _phase = TtsAssetDownloadPhase.downloading;
+    return true;
+  }
+
+  Map<String, dynamic>? _cachedVoicesJson;
+
+  Future<bool> _extractVoiceFromJson({
+    required http.Client client,
+    required Uri uri,
+    required TtsAssetDescriptor entry,
+    required File targetFile,
+    required File partFile,
+    required int completedBytesBase,
+  }) async {
+    if (_cachedVoicesJson == null) {
+      final resp = await client.get(
+        uri,
+        headers: const {'User-Agent': 'onas-audio-asset-fetcher/1.0'},
+      );
+      if (resp.statusCode != 200) {
+        throw HttpException(
+          'HTTP ${resp.statusCode} downloading ${entry.relativePath}',
+          uri: uri,
+        );
+      }
+      _cachedVoicesJson = jsonDecode(utf8.decode(resp.bodyBytes))
+          as Map<String, dynamic>;
+    }
+
+    final presets = _cachedVoicesJson!['presets'] as Map<String, dynamic>?;
+    final preset = presets?[TtsAssetManifest.voicePresetKey]
+        as Map<String, dynamic>?;
+    if (preset == null) {
+      throw StateError(
+        'Voice preset "${TtsAssetManifest.voicePresetKey}" not found in $uri',
+      );
+    }
+
+    final String content;
+    if (entry.id == 'speaker_emb') {
+      final emb = (preset['speaker_emb'] as List<dynamic>)
+          .map((v) => (v as num).toDouble().toStringAsFixed(8))
+          .join(',');
+      content = '$emb\n';
+    } else if (entry.id == 'ref_codes') {
+      final codes = (preset['codes'] as List<dynamic>)
+          .map(
+            (row) => (row as List<dynamic>)
+                .map((c) => (c as num).toInt().toString())
+                .join(' '),
+          )
+          .join('\n');
+      content = '$codes\n';
+    } else {
+      throw StateError('Unsupported JSON-extracted asset id: ${entry.id}');
+    }
+
+    final bytes = utf8.encode(content);
+    await partFile.writeAsBytes(bytes, flush: true);
+    _downloadedBytes = completedBytesBase + bytes.length;
+    notifyListeners();
+
+    if (_verifySha256 && entry.sha256.isNotEmpty) {
+      final digest = sha256.convert(bytes);
+      if (digest.toString().toLowerCase() != entry.sha256.toLowerCase()) {
+        await partFile.delete();
+        throw StateError(
+          'SHA-256 mismatch for ${entry.relativePath} '
+          '(expected ${entry.sha256}, got $digest)',
+        );
+      }
+    }
+
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+    await partFile.rename(targetFile.path);
+    return true;
+  }
+}

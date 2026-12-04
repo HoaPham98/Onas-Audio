@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.onas" "\0"
-            VALUE "FileDescription", "onas_app" "\0"
+            VALUE "FileDescription", "Onas Audio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "onas_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.onas. All rights reserved." "\0"
             VALUE "OriginalFilename", "onas_app.exe" "\0"
-            VALUE "ProductName", "onas_app" "\0"
+            VALUE "ProductName", "Onas Audio" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

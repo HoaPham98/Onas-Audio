@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "smtc_bridge.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -28,6 +29,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Native Win32 SMTC bridge bound to this window's HWND.
+  std::unique_ptr<SmtcBridge> smtc_bridge_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

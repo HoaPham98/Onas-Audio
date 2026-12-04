@@ -38,6 +38,7 @@ class PlayerController extends ChangeNotifier {
     String? initialVoice,
     AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
     Future<void> Function(AudioPlayerEngine)? onAudioEngineChanged,
+    Future<String> Function()? assetRootResolver,
   }) : _cacheManager = cacheManager,
        _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
@@ -58,6 +59,7 @@ class PlayerController extends ChangeNotifier {
         repository: _repository,
         cacheManager: cacheManager,
         voiceIdProvider: () => voiceIdForPreset(_selectedVoice),
+        assetRootResolver: assetRootResolver,
         nextChapterIdProvider: () {
           final book = _activeBook;
           if (book == null || _chapterIndex + 1 >= book.chapters.length) {
@@ -322,7 +324,34 @@ class PlayerController extends ChangeNotifier {
     }
 
     final maxSec = chapter.totalDurationSeconds;
-    final target = (_positionInChapterSeconds + deltaSeconds).clamp(0, maxSec);
+    _seekFallbackToSeconds(
+      chapter,
+      (_positionInChapterSeconds + deltaSeconds).clamp(0, maxSec),
+    );
+  }
+
+  /// Seeks to an absolute millisecond offset in the active chapter (used by
+  /// OS lock screen / notification / SMTC timeline scrubbers).
+  void seekToChapterPositionMs(int positionMs) {
+    final chapter = activeChapter;
+    if (chapter == null || chapter.sentences.isEmpty) return;
+
+    final coordinator = _coordinator;
+    if (coordinator != null && coordinator.activeUtterances.isNotEmpty) {
+      unawaited(
+        coordinator.seekToChapterMs(
+          targetMs: positionMs,
+          resumePlayback: _isPlaying,
+        ),
+      );
+      return;
+    }
+
+    final maxSec = chapter.totalDurationSeconds;
+    _seekFallbackToSeconds(chapter, (positionMs ~/ 1000).clamp(0, maxSec));
+  }
+
+  void _seekFallbackToSeconds(Chapter chapter, int target) {
     _positionInChapterSeconds = target;
     _sentenceIndex = _sentenceIndexForOffset(chapter, target);
     _activeRangeStart = _sentenceIndex;

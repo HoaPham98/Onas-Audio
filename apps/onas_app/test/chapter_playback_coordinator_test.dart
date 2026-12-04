@@ -506,6 +506,10 @@ void main() {
     await coordinator.seekRelativeMs(deltaMs: 8000, resumePlayback: true);
     expect(fakePlayer.seekCalls.last, (2, 1200));
 
+    // Absolute seekToChapterMs back into U0 at 2500ms.
+    await coordinator.seekToChapterMs(targetMs: 2500, resumePlayback: true);
+    expect(fakePlayer.seekCalls.last, (0, 2500));
+
     await coordinator.dispose();
   });
 

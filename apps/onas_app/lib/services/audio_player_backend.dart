@@ -130,7 +130,7 @@ class JustAudioPlayerBackend implements AudioPlayerBackend {
 
   AudioPlayer _ensurePlayer() {
     if (_player != null) return _player!;
-    final player = _injectedPlayer ?? AudioPlayer();
+    final player = _injectedPlayer ?? AudioPlayer(handleInterruptions: false);
     _player = player;
 
     _posSub = player.positionStream.listen((pos) {

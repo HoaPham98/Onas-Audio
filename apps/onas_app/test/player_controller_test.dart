@@ -132,5 +132,19 @@ void main() {
 
       await switchable.dispose();
     });
+
+    test('seekToChapterPositionMs updates chapter offset and active sentence', () {
+      final ctrl = PlayerController(initialBook: buildSampleLibrary().first);
+      expect(ctrl.positionInChapterSeconds, 0);
+      expect(ctrl.sentenceIndex, 0);
+
+      ctrl.seekToChapterPositionMs(10000);
+      expect(ctrl.positionInChapterSeconds, 10);
+      expect(ctrl.sentenceIndex, 1);
+
+      ctrl.seekToChapterPositionMs(-500);
+      expect(ctrl.positionInChapterSeconds, 0);
+      expect(ctrl.sentenceIndex, 0);
+    });
   });
 }
