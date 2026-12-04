@@ -36,7 +36,7 @@ class PlayerController extends ChangeNotifier {
     ChapterPlaybackCoordinator? coordinator,
     double initialSpeed = 1.0,
     String? initialVoice,
-    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
+    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
     Future<void> Function(AudioPlayerEngine)? onAudioEngineChanged,
     Future<String> Function()? assetRootResolver,
   }) : _cacheManager = cacheManager,
@@ -392,13 +392,25 @@ class PlayerController extends ChangeNotifier {
     _audioPlayerEngine = engine;
     _isPlaying = false;
     notifyListeners();
-    await _coordinator?.stop();
+    await _repository?.saveAudioPlayerEngine(engine);
+    try {
+      await _coordinator?.stop();
+    } catch (e) {
+      debugPrint('[OnasAudioEngine] coordinator stop failed: $e');
+    }
     final player = _audioPlayer;
     if (player is SwitchableAudioPlayerBackend) {
-      await player.switchEngine(engine);
+      try {
+        await player.switchEngine(engine);
+      } catch (e) {
+        debugPrint('[OnasAudioEngine] switchEngine failed: $e');
+      }
     }
-    await _onAudioEngineChanged?.call(engine);
-    await _repository?.saveAudioPlayerEngine(engine);
+    try {
+      await _onAudioEngineChanged?.call(engine);
+    } catch (e) {
+      debugPrint('[OnasAudioEngine] listener sync failed: $e');
+    }
   }
 
   void setSleepTimer(int? minutes) {

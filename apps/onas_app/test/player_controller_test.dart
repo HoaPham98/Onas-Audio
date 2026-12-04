@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onas_app/controllers/player_controller.dart';
+import 'package:onas_app/data/audiobook_repository.dart';
+import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
 
@@ -131,6 +133,27 @@ void main() {
       expect(notified, [AudioPlayerEngine.soloud]);
 
       await switchable.dispose();
+    });
+
+    test('setAudioPlayerEngine defaults to soloud and persists even if listener throws', () async {
+      final db = OnasDatabase.inMemory();
+      final repo = AudiobookRepository(db);
+      final ctrl = PlayerController(
+        initialBook: buildSampleLibrary().first,
+        repository: repo,
+        onAudioEngineChanged: (_) async => throw StateError('boom'),
+      );
+
+      expect(ctrl.audioPlayerEngine, AudioPlayerEngine.soloud);
+
+      await ctrl.setAudioPlayerEngine(AudioPlayerEngine.justAudio);
+      expect(ctrl.audioPlayerEngine, AudioPlayerEngine.justAudio);
+
+      final loaded = await repo.loadAppSettings();
+      expect(loaded.audioPlayerEngine, AudioPlayerEngine.justAudio);
+
+      ctrl.dispose();
+      await db.close();
     });
 
     test('seekToChapterPositionMs updates chapter offset and active sentence', () {

@@ -84,8 +84,14 @@ Future<void> main() async {
   final themeController = ThemeController(
     initialMode: settings.themeMode,
     initialLightPreset: settings.lightPreset,
+    initialReaderViewMode: settings.readerViewMode,
+    initialReaderFontFamily: settings.readerFontFamily,
+    initialReaderFontSize: settings.readerFontSize,
     onThemeModeChanged: repo.saveThemeMode,
     onLightPresetChanged: repo.saveLightPreset,
+    onReaderViewModeChanged: repo.saveReaderViewMode,
+    onReaderFontFamilyChanged: repo.saveReaderFontFamily,
+    onReaderFontSizeChanged: repo.saveReaderFontSize,
   );
 
   OnasAudioHandler? audioHandler;

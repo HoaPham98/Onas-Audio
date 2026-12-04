@@ -271,5 +271,98 @@ void main() {
         expect(find.text('Quay lại câu đang phát'), findsNothing);
       },
     );
+
+    testWidgets(
+      'Hybrid Editorial Reader groups paragraphs, switches modes via Aa, and auto-scrolls on chapter switch',
+      (tester) async {
+        final ch1Sentences = List.generate(
+          25,
+          (i) => Sentence(
+            id: 'c1_s$i',
+            text: 'Chương một câu số $i với nội dung khá dài để thử nghiệm cuộn trang.',
+            paragraphId: 'c1_p${i ~/ 3}',
+            paragraphKind: i == 0 ? 'heading' : 'body',
+          ),
+        );
+        final ch2Sentences = List.generate(
+          25,
+          (i) => Sentence(
+            id: 'c2_s$i',
+            text: 'Chương hai câu số $i tiếp nối mạch truyện mượt mà.',
+            paragraphId: 'c2_p${i ~/ 3}',
+            paragraphKind: 'body',
+          ),
+        );
+        final book = Audiobook(
+          id: 'editorial_book',
+          title: 'Sách Editorial',
+          author: 'Tác giả A',
+          language: 'vi',
+          coverColor: const Color(0xFFB45309),
+          chapters: [
+            Chapter(id: 'c1', title: 'Chương 1', sentences: ch1Sentences),
+            Chapter(id: 'c2', title: 'Chương 2', sentences: ch2Sentences),
+          ],
+        );
+
+        final ctrl = PlayerController(initialBook: book);
+        final themeCtrl = ThemeController();
+        await _pumpAppAtSize(
+          tester,
+          size: const Size(430, 720),
+          playerController: ctrl,
+          themeController: themeCtrl,
+        );
+
+        await tester.tap(find.text('Đọc & Nghe'));
+        await tester.pumpAndSettle();
+
+        // Book Page mode renders grouped paragraph prose (3 sentences joined).
+        expect(
+          find.textContaining('Chương một câu số 1', findRichText: true),
+          findsOneWidget,
+        );
+
+        // Open Aa appearance sheet and switch to Focus mode + increase font size.
+        await tester.tap(find.byKey(const Key('readerAppearanceButton')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Tập trung'));
+        await tester.pumpAndSettle();
+        expect(themeCtrl.readerViewMode, ReaderViewMode.focus);
+
+        await tester.tap(find.byKey(const Key('readerFontIncreaseBtn')));
+        await tester.pumpAndSettle();
+        expect(themeCtrl.readerFontSize, 19.0);
+
+        // Dismiss sheet.
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+
+        // Switch back to Book Page and test cross-chapter auto-scroll.
+        themeCtrl.setReaderViewMode(ReaderViewMode.bookPage);
+        await tester.pumpAndSettle();
+
+        // Scroll down in Chapter 1, then switch to Chapter 2 and jump to sentence 18.
+        await tester.drag(
+          find.byKey(const PageStorageKey<String>('reader_sentence_list')),
+          const Offset(0, -300),
+        );
+        await tester.pumpAndSettle();
+
+        ctrl.selectChapter(1);
+        await tester.pumpAndSettle();
+        ctrl.selectSentence(18);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Chương hai câu số 18', findRichText: true),
+          findsOneWidget,
+        );
+
+        ctrl.dispose();
+        themeCtrl.dispose();
+      },
+    );
   });
 }

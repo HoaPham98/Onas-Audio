@@ -6,6 +6,7 @@ import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
 import '../theme/onas_theme.dart';
+import '../utils/vietnamese_nfc.dart';
 import 'onas_database.dart' hide Chapter, Sentence;
 
 /// Persisted user preferences restored on app launch.
@@ -17,7 +18,10 @@ class PersistedAppSettings {
     this.selectedVoice,
     this.activeBookId,
     this.packingConfig = const UtterancePackingConfig(),
-    this.audioPlayerEngine = AudioPlayerEngine.justAudio,
+    this.audioPlayerEngine = AudioPlayerEngine.soloud,
+    this.readerViewMode = ReaderViewMode.bookPage,
+    this.readerFontFamily = ReaderFontFamily.serif,
+    this.readerFontSize = 18.0,
   });
 
   final ThemeMode themeMode;
@@ -27,6 +31,9 @@ class PersistedAppSettings {
   final String? activeBookId;
   final UtterancePackingConfig packingConfig;
   final AudioPlayerEngine audioPlayerEngine;
+  final ReaderViewMode readerViewMode;
+  final ReaderFontFamily readerFontFamily;
+  final double readerFontSize;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -42,6 +49,9 @@ class AudiobookRepository {
   static const _kActiveBookId = 'activeBookId';
   static const _kPackingConfig = 'packingConfigJson';
   static const _kAudioPlayerEngine = 'audioPlayerEngine';
+  static const _kReaderViewMode = 'readerViewMode';
+  static const _kReaderFontFamily = 'readerFontFamily';
+  static const _kReaderFontSize = 'readerFontSize';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -198,6 +208,12 @@ class AudiobookRepository {
 
   /// Loads only the requested chapter's display sentences from SQLite.
   Future<List<Sentence>> loadChapterSentences(String chapterId) async {
+    final paraRows =
+        await (_db.select(_db.paragraphs)
+              ..where((p) => p.chapterId.equals(chapterId)))
+            .get();
+    final kindByParaId = {for (final p in paraRows) p.id: p.kind};
+
     final rows =
         await (_db.select(_db.sentences)
               ..where((s) => s.chapterId.equals(chapterId))
@@ -208,8 +224,10 @@ class AudiobookRepository {
         .map(
           (r) => Sentence(
             id: r.id,
-            text: r.displayText,
+            text: normalizeVietnameseNfc(r.displayText),
             durationSeconds: r.durationSeconds,
+            paragraphId: r.paragraphId,
+            paragraphKind: kindByParaId[r.paragraphId] ?? 'body',
           ),
         )
         .toList(growable: false);
@@ -445,8 +463,18 @@ class AudiobookRepository {
 
     final audioPlayerEngine = AudioPlayerEngine.values.firstWhere(
       (e) => e.name == map[_kAudioPlayerEngine],
-      orElse: () => AudioPlayerEngine.justAudio,
+      orElse: () => AudioPlayerEngine.soloud,
     );
+    final readerViewMode = ReaderViewMode.values.firstWhere(
+      (m) => m.name == map[_kReaderViewMode],
+      orElse: () => ReaderViewMode.bookPage,
+    );
+    final readerFontFamily = ReaderFontFamily.values.firstWhere(
+      (f) => f.name == map[_kReaderFontFamily],
+      orElse: () => ReaderFontFamily.serif,
+    );
+    final readerFontSize =
+        (double.tryParse(map[_kReaderFontSize] ?? '') ?? 18.0).clamp(15.0, 24.0);
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -456,6 +484,9 @@ class AudiobookRepository {
       activeBookId: map[_kActiveBookId],
       packingConfig: packingConfig,
       audioPlayerEngine: audioPlayerEngine,
+      readerViewMode: readerViewMode,
+      readerFontFamily: readerFontFamily,
+      readerFontSize: readerFontSize,
     );
   }
 
@@ -479,6 +510,15 @@ class AudiobookRepository {
 
   Future<void> saveAudioPlayerEngine(AudioPlayerEngine engine) =>
       _putSetting(_kAudioPlayerEngine, engine.name);
+
+  Future<void> saveReaderViewMode(ReaderViewMode mode) =>
+      _putSetting(_kReaderViewMode, mode.name);
+
+  Future<void> saveReaderFontFamily(ReaderFontFamily family) =>
+      _putSetting(_kReaderFontFamily, family.name);
+
+  Future<void> saveReaderFontSize(double size) =>
+      _putSetting(_kReaderFontSize, size.toString());
 
   Future<void> _putSetting(String key, String value) async {
     await _db

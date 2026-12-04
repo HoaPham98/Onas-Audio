@@ -54,7 +54,7 @@ class OnasPalette {
     foreground: Color(0xFF1C1917),
     primary: Color(0xFF6B6257),
     secondary: Color(0xFF7C2D12),
-    accent: Color(0xFFB45309),
+    accent: Color(0xFF9A4407),
     onAccent: Color(0xFFFFFFFF),
     destructive: Color(0xFFDC2626),
     accentSoft: Color(0xFFEFE4CE),
@@ -73,7 +73,7 @@ class OnasPalette {
     foreground: Color(0xFF1F1B16),
     primary: Color(0xFF635B50),
     secondary: Color(0xFF7C2D12),
-    accent: Color(0xFFB45309),
+    accent: Color(0xFF9A4407),
     onAccent: Color(0xFFFFFFFF),
     destructive: Color(0xFFDC2626),
     accentSoft: Color(0xFFE8DEC8),
@@ -264,23 +264,45 @@ class OnasTheme {
   }
 }
 
-/// Manages user-selected [ThemeMode] and [OnasLightPreset].
+enum ReaderViewMode { bookPage, focus }
+
+enum ReaderFontFamily { serif, sans }
+
+/// Manages user-selected [ThemeMode], [OnasLightPreset], and Reader typography.
 class ThemeController extends ChangeNotifier {
   ThemeController({
     ThemeMode initialMode = ThemeMode.system,
     OnasLightPreset initialLightPreset = OnasLightPreset.ivoryOnSand,
+    ReaderViewMode initialReaderViewMode = ReaderViewMode.bookPage,
+    ReaderFontFamily initialReaderFontFamily = ReaderFontFamily.serif,
+    double initialReaderFontSize = 18.0,
     this._onThemeModeChanged,
     this._onLightPresetChanged,
+    this._onReaderViewModeChanged,
+    this._onReaderFontFamilyChanged,
+    this._onReaderFontSizeChanged,
   }) : _themeMode = initialMode,
-       _lightPreset = initialLightPreset;
+       _lightPreset = initialLightPreset,
+       _readerViewMode = initialReaderViewMode,
+       _readerFontFamily = initialReaderFontFamily,
+       _readerFontSize = initialReaderFontSize.clamp(15.0, 24.0);
 
   ThemeMode _themeMode;
   OnasLightPreset _lightPreset;
+  ReaderViewMode _readerViewMode;
+  ReaderFontFamily _readerFontFamily;
+  double _readerFontSize;
   final Future<void> Function(ThemeMode)? _onThemeModeChanged;
   final Future<void> Function(OnasLightPreset)? _onLightPresetChanged;
+  final Future<void> Function(ReaderViewMode)? _onReaderViewModeChanged;
+  final Future<void> Function(ReaderFontFamily)? _onReaderFontFamilyChanged;
+  final Future<void> Function(double)? _onReaderFontSizeChanged;
 
   ThemeMode get themeMode => _themeMode;
   OnasLightPreset get lightPreset => _lightPreset;
+  ReaderViewMode get readerViewMode => _readerViewMode;
+  ReaderFontFamily get readerFontFamily => _readerFontFamily;
+  double get readerFontSize => _readerFontSize;
 
   void setThemeMode(ThemeMode mode) {
     if (_themeMode == mode) return;
@@ -299,5 +321,27 @@ class ThemeController extends ChangeNotifier {
     }
     notifyListeners();
     _onLightPresetChanged?.call(preset);
+  }
+
+  void setReaderViewMode(ReaderViewMode mode) {
+    if (_readerViewMode == mode) return;
+    _readerViewMode = mode;
+    notifyListeners();
+    _onReaderViewModeChanged?.call(mode);
+  }
+
+  void setReaderFontFamily(ReaderFontFamily family) {
+    if (_readerFontFamily == family) return;
+    _readerFontFamily = family;
+    notifyListeners();
+    _onReaderFontFamilyChanged?.call(family);
+  }
+
+  void setReaderFontSize(double size) {
+    final clamped = size.clamp(15.0, 24.0);
+    if ((_readerFontSize - clamped).abs() < 0.01) return;
+    _readerFontSize = clamped;
+    notifyListeners();
+    _onReaderFontSizeChanged?.call(clamped);
   }
 }

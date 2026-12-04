@@ -7,11 +7,15 @@ class Sentence {
     required this.id,
     required this.text,
     this.durationSeconds = 6,
+    this.paragraphId,
+    this.paragraphKind = 'body',
   });
 
   final String id;
   final String text;
   final int durationSeconds;
+  final String? paragraphId;
+  final String paragraphKind;
 }
 
 /// A chapter belonging to an [Audiobook].

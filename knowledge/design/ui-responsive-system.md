@@ -24,7 +24,7 @@ Design specification for **Onas** (*Sách Nói*) in `apps/onas_app` (Flutter), s
 | `Foreground (Text)` | `#1C1917` | `#1F1B16` | `#F1F5F9` | Primary text (`>= 4.5:1` contrast) |
 | `Primary` | `#6B6257` | `#635B50` | `#94A3B8` | Secondary labels, inactive nav icons |
 | `Secondary` | `#7C2D12` | `#7C2D12` | `#FCD34D` | Chapter headers, reading status accents |
-| `Accent (CTA)` | `#B45309` | `#B45309` | `#F59E0B` | Play/Pause CTA, progress bar, active sentence highlight |
+| `Accent (CTA)` | `#9A4407` | `#9A4407` | `#F59E0B` | Play/Pause CTA, progress bar, active sentence highlight |
 | `Accent Soft` | `#EFE4CE` | `#E8DEC8` | `#2B2111` | Highlighted sentence, selected nav indicator |
 | `Destructive` | `#DC2626` | `#DC2626` | `#F87171` | Delete book, engine error states |
 
@@ -68,7 +68,7 @@ All screens wrap outer chrome in `SafeArea` and compute layout from `LayoutBuild
 ## 3. Core MVP Screens
 
 1. **Library**: Responsive book grid (`2` cols Compact, `3–4` cols Medium, `4–6` cols Desktop), EPUB import button (`>= 48dp`), search/filter, and per-book progress indicator.
-2. **Reader + Synced Audio Player**: Chapter TOC + paragraph/sentence view from `drift` (SQLite) with real-time active sentence highlight, plus a persistent **Mini-Player** (above `NavigationBar` on Compact, bottom dock on Medium/Expanded) expanding into Full Player. Controls: Play/Pause (`>= 48x48dp`), `-15s / +15s`, speed (`0.8x`–`2.0x`), voice picker, sleep timer.
+2. **Reader + Synced Audio Player**: Chapter TOC + Hybrid Editorial Reader (`Book Page` continuous paragraph prose via `TextSpan` inline highlighting, plus `Focus` mode for per-sentence follow-along) from `drift` (SQLite), with `Aa` reading appearance sheet (View Mode, Serif/Sans font, `15–24px` size persisted in Drift) and two-phase deterministic auto-scroll across chapter switches. Includes a persistent **Mini-Player** (above `NavigationBar` on Compact, bottom dock on Medium/Expanded) expanding into Full Player. Controls: Play/Pause (`>= 48x48dp`), `-15s / +15s`, speed (`0.8x`–`2.0x`), voice picker, sleep timer.
 3. **Voices & Engine Manager**: Manage offline models (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, Ngọc Huyền PR #234 and future voices), CPU thread count, and optional live streaming metrics (`TTFA`, `RTF`, `underruns`).
 
 ## 4. Accessibility & Responsive Verification Checklist

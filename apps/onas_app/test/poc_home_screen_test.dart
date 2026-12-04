@@ -124,14 +124,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('READY'), findsOneWidget);
-    expect(find.textContaining('just_audio (file-based)'), findsOneWidget);
-
-    await controller.setAudioPlayerEngine(AudioPlayerEngine.soloud);
-    await tester.pump();
     expect(
       find.textContaining('SoLoud (signalsmith-stretch) (file-based)'),
       findsOneWidget,
     );
+
+    await controller.setAudioPlayerEngine(AudioPlayerEngine.justAudio);
+    await tester.pump();
+    expect(find.textContaining('just_audio (file-based)'), findsOneWidget);
 
     await tester.tap(find.text('PR#234: "Xin chào."'));
     await tester.pump();

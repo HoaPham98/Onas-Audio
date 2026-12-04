@@ -169,5 +169,23 @@ void main() {
       expect(settings.packingConfig.maxClauseChars, 180);
       expect(settings.audioPlayerEngine, AudioPlayerEngine.soloud);
     });
+
+    test('persists reader typography settings and loads paragraph metadata', () async {
+      await repo.seedIfEmpty();
+      final books = await repo.watchBooks().first;
+      final sentences = await repo.loadChapterSentences(books.first.chapters.first.id);
+      expect(sentences, isNotEmpty);
+      expect(sentences.first.paragraphId, isNotNull);
+      expect(sentences.first.paragraphKind, isNotEmpty);
+
+      await repo.saveReaderViewMode(ReaderViewMode.focus);
+      await repo.saveReaderFontFamily(ReaderFontFamily.sans);
+      await repo.saveReaderFontSize(21.0);
+
+      final settings = await repo.loadAppSettings();
+      expect(settings.readerViewMode, ReaderViewMode.focus);
+      expect(settings.readerFontFamily, ReaderFontFamily.sans);
+      expect(settings.readerFontSize, 21.0);
+    });
   });
 }

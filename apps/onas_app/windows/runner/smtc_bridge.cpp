@@ -7,6 +7,7 @@
 #include <windows.storage.streams.h>
 #include <winstring.h>
 #include <wrl/event.h>
+#include <wrl/implements.h>
 
 #include <flutter/standard_method_codec.h>
 
@@ -36,7 +37,11 @@ using ABI::Windows::Media::SystemMediaTransportControlsButtonPressedEventArgs;
 using ABI::Windows::Storage::Streams::IRandomAccessStreamReference;
 using ABI::Windows::Storage::Streams::IRandomAccessStreamReferenceStatics;
 using Microsoft::WRL::Callback;
+using Microsoft::WRL::ClassicCom;
 using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::FtmBase;
+using Microsoft::WRL::Implements;
+using Microsoft::WRL::RuntimeClassFlags;
 
 constexpr wchar_t kSmtcClassId[] = L"Windows.Media.SystemMediaTransportControls";
 constexpr wchar_t kUriClassId[] = L"Windows.Foundation.Uri";
@@ -197,9 +202,12 @@ bool SmtcBridge::Initialize() {
   smtc_->put_IsEnabled(TRUE);
   smtc_.As(&smtc2_);
 
-  auto button_handler = Callback<ITypedEventHandler<
-      SystemMediaTransportControls*,
-      SystemMediaTransportControlsButtonPressedEventArgs*>>(
+  auto button_handler = Callback<Implements<
+      RuntimeClassFlags<ClassicCom>,
+      ITypedEventHandler<
+          SystemMediaTransportControls*,
+          SystemMediaTransportControlsButtonPressedEventArgs*>,
+      FtmBase>>(
       [this](ISystemMediaTransportControls*,
              ISystemMediaTransportControlsButtonPressedEventArgs* args)
           -> HRESULT {
@@ -207,6 +215,7 @@ bool SmtcBridge::Initialize() {
         SystemMediaTransportControlsButton button{};
         if (SUCCEEDED(args->get_Button(&button))) {
           if (const char* name = ButtonToString(button)) {
+            OutputDebugStringA("[OnasSMTC] ButtonPressed\n");
             flutter::EncodableMap payload;
             payload[flutter::EncodableValue("button")] =
                 flutter::EncodableValue(std::string(name));
@@ -216,19 +225,26 @@ bool SmtcBridge::Initialize() {
         return S_OK;
       });
 
-  if (SUCCEEDED(smtc_->add_ButtonPressed(button_handler.Get(), &button_token_))) {
+  hr = smtc_->add_ButtonPressed(button_handler.Get(), &button_token_);
+  if (SUCCEEDED(hr)) {
     has_button_token_ = true;
+  } else {
+    OutputDebugStringA("[OnasSMTC] add_ButtonPressed failed\n");
   }
 
   if (smtc2_) {
-    auto seek_handler = Callback<ITypedEventHandler<
-        SystemMediaTransportControls*,
-        PlaybackPositionChangeRequestedEventArgs*>>(
+    auto seek_handler = Callback<Implements<
+        RuntimeClassFlags<ClassicCom>,
+        ITypedEventHandler<
+            SystemMediaTransportControls*,
+            PlaybackPositionChangeRequestedEventArgs*>,
+        FtmBase>>(
         [this](ISystemMediaTransportControls*,
                IPlaybackPositionChangeRequestedEventArgs* args) -> HRESULT {
           if (args == nullptr) return S_OK;
           TimeSpan position{};
           if (SUCCEEDED(args->get_RequestedPlaybackPosition(&position))) {
+            OutputDebugStringA("[OnasSMTC] PlaybackPositionChangeRequested\n");
             // WinRT TimeSpan is in 100-nanosecond ticks.
             const int64_t position_ms = position.Duration / 10000;
             flutter::EncodableMap payload;
@@ -240,9 +256,13 @@ bool SmtcBridge::Initialize() {
           return S_OK;
         });
 
-    if (SUCCEEDED(smtc2_->add_PlaybackPositionChangeRequested(
-            seek_handler.Get(), &seek_token_))) {
+    hr = smtc2_->add_PlaybackPositionChangeRequested(seek_handler.Get(),
+                                                     &seek_token_);
+    if (SUCCEEDED(hr)) {
       has_seek_token_ = true;
+    } else {
+      OutputDebugStringA(
+          "[OnasSMTC] add_PlaybackPositionChangeRequested failed\n");
     }
   }
 
@@ -272,6 +292,7 @@ std::optional<LRESULT> SmtcBridge::HandleWindowMessage(UINT message,
 
   if (!disposed_ && channel_) {
     for (auto& ev : batch) {
+      OutputDebugStringA("[OnasSMTC] Dispatching to Dart\n");
       channel_->InvokeMethod(
           ev.method,
           std::make_unique<flutter::EncodableValue>(std::move(ev.args)));

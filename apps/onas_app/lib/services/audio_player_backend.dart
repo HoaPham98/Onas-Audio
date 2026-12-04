@@ -291,7 +291,7 @@ class JustAudioPlayerBackend implements AudioPlayerBackend {
 /// a single broadcast [positionStream] stable across switches.
 class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
   SwitchableAudioPlayerBackend({
-    AudioPlayerEngine initialEngine = AudioPlayerEngine.justAudio,
+    AudioPlayerEngine initialEngine = AudioPlayerEngine.soloud,
     AudioPlayerBackend Function(AudioPlayerEngine engine)? backendFactory,
   }) : _engine = initialEngine,
        _backendFactory = backendFactory ?? _defaultBackendFactory;

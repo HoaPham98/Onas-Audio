@@ -70,3 +70,16 @@ status: stable
 ## 2026-12-04 — Native Win32 `SmtcBridge` (`GetForWindow`)
 
 - **Windows SMTC Migration (`native-windows-smtc-bridge`)**: Removed `smtc_windows` (`1.1.0`, whose headless `MediaPlayer::new()` was ignored by Windows 11 `GlobalSystemMediaTransportControlsSessionManager` and whose `cargokit` `resolve_symlinks.ps1` broke Debug builds on hidden `AppData`). Implemented `SmtcBridge` (`apps/onas_app/windows/runner/smtc_bridge.{h,cpp}`) using pure WRL/COM (`ISystemMediaTransportControlsInterop::GetForWindow(HWND)` on `FlutterWindow`, `WM_APP` UI-thread dispatch, `IMusicDisplayProperties2::put_AlbumTitle`) over `MethodChannel('com.onas.onas_app/smtc')`. Verified `dart analyze` (0 errors), `flutter test` (67/67), and `flutter build windows --debug`.
+
+
+## 2026-12-04 — Hybrid Editorial Reader & Deterministic Auto-Scroll (`editorial-reader-and-autoscroll`)
+
+- **Editorial Reader UI**: Replaced per-sentence card list with a **Hybrid Editorial Reader** in `ReaderScreen` (`Book Page` continuous paragraph prose with `TextSpan` tap-to-seek and inline `accentSoft` highlight, plus `Focus` mode for active-sentence tracking), backed by `Paragraphs` metadata (`paragraphId`, `paragraphKind`) in `loadChapterSentences` and an `Aa` appearance sheet (`ReaderViewMode`, `ReaderFontFamily`, `15–24px` `readerFontSize`) persisted in Drift `AppSettings`.
+- **Deterministic Auto-Scroll**: Implemented two-phase auto-scroll (`Scrollable.ensureVisible` -> `RenderParagraph.getBoxesForSelection` exact line positioning) with per-chapter/mode `ValueKey` reset so chapter switches and off-screen jumps reliably scroll to the active sentence without fighting manual scroll.
+- **Accessibility & Contrast**: Darkened light-mode `OnasPalette.accent` to `#9A4407` (`>= 5.0:1` contrast on `#F7F2E7` and `#F2ECE1`), added `Semantics(header: true)` on reader headings and `Aa` sheet section headers, and added `semanticFormatterCallback` on the font size slider.
+
+
+## 2026-12-04 — Windows SMTC Agile Delegates & WinRT E2E Verification (`fix-windows-smtc-inbound-and-e2e-test`)
+
+- **Root Cause**: `SmtcBridge::Initialize()` (`apps/onas_app/windows/runner/smtc_bridge.cpp`) registered `ButtonPressed` and `PlaybackPositionChangeRequested` using non-agile `WRL::Callback<ITypedEventHandler<...>>` on an STA thread (`COINIT_APARTMENTTHREADED`), preventing WinRT MTA transport callbacks from marshaling back into the runner.
+- **Fix & E2E Harness**: Added `Microsoft::WRL::FtmBase` (`Implements<RuntimeClassFlags<ClassicCom>, ..., FtmBase>`) to both WinRT delegates plus `OutputDebugStringA` / `debugPrint` diagnostics, and added `scripts/test_windows_smtc.ps1` (`GlobalSystemMediaTransportControlsSessionManager`) to verify `com.onas.onas_app` metadata, `TryPauseAsync()` (`Playing -> Paused`), and `TryPlayAsync()` (`Paused -> Playing`) against the live Windows binary.

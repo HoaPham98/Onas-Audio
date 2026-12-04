@@ -54,11 +54,14 @@ class SmtcWindowsBridge implements DesktopMediaControlsBridge {
 
     switch (call.method) {
       case 'onButtonPressed':
-        _handleButtonName(args['button'] as String? ?? '');
+        final button = args['button'] as String? ?? '';
+        debugPrint('[OnasSMTC] inbound button: $button');
+        _handleButtonName(button);
         break;
       case 'onPlaybackPositionChangeRequested':
         final pos = args['positionMs'];
         if (pos is num) {
+          debugPrint('[OnasSMTC] inbound seek: ${pos.toInt()} ms');
           _controller.seekToChapterPositionMs(pos.toInt());
           _syncFromController(force: true);
         }

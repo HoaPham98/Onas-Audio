@@ -31,7 +31,7 @@ class TtsController extends ChangeNotifier {
   TtsController(
     this._service, {
     AudioPlayerBackend? audioPlayer,
-    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.justAudio,
+    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
     TtsAssetManager? assetManager,
   }) : _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,

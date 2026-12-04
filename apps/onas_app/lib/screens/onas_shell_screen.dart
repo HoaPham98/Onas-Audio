@@ -75,7 +75,11 @@ class _OnasShellScreenState extends State<OnasShellScreen> {
               spec: spec,
               onOpenBook: _openBookInReader,
             ),
-            ReaderScreen(controller: widget.playerController, spec: spec),
+            ReaderScreen(
+              controller: widget.playerController,
+              spec: spec,
+              themeController: widget.themeController,
+            ),
             VoicesEngineScreen(
               ttsController: widget.ttsController,
               themeController: widget.themeController,

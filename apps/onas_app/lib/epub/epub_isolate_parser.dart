@@ -9,6 +9,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../utils/vietnamese_nfc.dart';
 import 'speech_text_conditioner.dart';
 import 'utterance_packer.dart';
 
@@ -380,7 +381,7 @@ class EpubIsolateParser {
 
       for (final rawSentence in split) {
         final cond = SpeechTextConditioner.condition(
-          rawSentence,
+          normalizeVietnameseNfc(rawSentence),
           isHeading: block.kind == 'heading',
         );
         if (cond.displayText.isEmpty) continue;
