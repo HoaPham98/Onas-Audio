@@ -437,11 +437,6 @@ class _PlayerControlsPane extends StatefulWidget {
 class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
   double? _dragSeconds;
 
-  String _shortVoiceLabel(String preset) {
-    final parenIdx = preset.indexOf('(');
-    return (parenIdx > 0 ? preset.substring(0, parenIdx) : preset).trim();
-  }
-
   String _sleepLabel(PlayerController c) {
     final rem = c.sleepRemainingSeconds;
     if (rem != null) return PlayerController.formatDuration(rem);
@@ -510,48 +505,6 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showVoiceSheet(BuildContext context, PlayerController controller) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Chọn giọng đọc offline',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            for (final voice in kOnasVoicePresets)
-              ListTile(
-                minTileHeight: 48,
-                leading: Icon(
-                  controller.selectedVoice == voice
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                ),
-                title: Text(voice),
-                selected: controller.selectedVoice == voice,
-                onTap: () {
-                  controller.setVoice(voice);
-                  Navigator.of(ctx).pop();
-                },
-              ),
-          ],
         ),
       ),
     );
@@ -660,6 +613,9 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
                       constraints: const BoxConstraints(minHeight: 48),
                       child: TextButton.icon(
                         onPressed: controller.retryPlayback,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onErrorContainer,
+                        ),
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text('Thử lại'),
                       ),
@@ -714,75 +670,102 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            SizedBox(
+              width: 48,
+              height: 48,
               child: IconButton.outlined(
                 onPressed: controller.hasPreviousChapter
                     ? controller.previousChapter
                     : null,
                 tooltip: 'Chương trước',
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
             ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            SizedBox(
+              width: 48,
+              height: 48,
               child: IconButton.outlined(
                 onPressed: () => controller.seekBySeconds(-15),
                 tooltip: 'Tua lùi 15 giây',
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
                 icon: const _SkipBadgeIcon(seconds: 15, forward: false),
               ),
             ),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                if (isBusy)
-                  ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: SizedBox(
-                        width: 72,
-                        height: 72,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3,
-                          value: reduceMotion ? 0.65 : null,
-                          color: palette.accent,
+            SizedBox(
+              width: 72,
+              height: 72,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (isBusy)
+                    ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: SizedBox(
+                          width: 72,
+                          height: 72,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            value: reduceMotion ? 0.65 : null,
+                            color: palette.accent,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: FilledButton(
-                    onPressed: controller.togglePlayPause,
-                    style: FilledButton.styleFrom(shape: const CircleBorder()),
-                    child: Icon(
-                      controller.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 32,
-                      semanticLabel: controller.isPlaying
-                          ? 'Tạm dừng'
-                          : 'Phát sách nói',
+                  SizedBox(
+                    width: 64,
+                    height: 64,
+                    child: FilledButton(
+                      onPressed: controller.togglePlayPause,
+                      style: FilledButton.styleFrom(
+                        shape: const CircleBorder(),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Icon(
+                        controller.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 32,
+                        semanticLabel: controller.isPlaying
+                            ? 'Tạm dừng'
+                            : 'Phát sách nói',
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            SizedBox(
+              width: 48,
+              height: 48,
               child: IconButton.outlined(
                 onPressed: () => controller.seekBySeconds(15),
                 tooltip: 'Tua tới 15 giây',
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
                 icon: const _SkipBadgeIcon(seconds: 15, forward: true),
               ),
             ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            SizedBox(
+              width: 48,
+              height: 48,
               child: IconButton.outlined(
                 onPressed: controller.hasNextChapter
                     ? controller.nextChapter
                     : null,
                 tooltip: 'Chương sau',
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
                 icon: const Icon(Icons.skip_next_rounded),
               ),
             ),
@@ -800,13 +783,6 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
               semanticLabel: 'Tốc độ phát ${controller.speed}x',
               palette: palette,
               onTap: () => _showSpeedSheet(context, controller),
-            ),
-            _ActionDockButton(
-              icon: Icons.record_voice_over_rounded,
-              label: _shortVoiceLabel(controller.selectedVoice),
-              semanticLabel: 'Giọng đọc ${controller.selectedVoice}',
-              palette: palette,
-              onTap: () => _showVoiceSheet(context, controller),
             ),
             _ActionDockButton(
               icon: Icons.bedtime_outlined,
@@ -869,7 +845,9 @@ class _ActionDockButton extends StatelessWidget {
               color: selected ? palette.accentSoft : palette.surface,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: selected ? palette.accent : palette.border,
+                color: selected
+                    ? palette.accent
+                    : Theme.of(context).colorScheme.outline,
               ),
             ),
             child: Column(
@@ -883,7 +861,8 @@ class _ActionDockButton extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: OnasTheme.tabular(
                     Theme.of(context).textTheme.labelSmall ??
@@ -919,21 +898,18 @@ class _SkipBadgeIcon extends StatelessWidget {
           children: [
             Icon(
               forward ? Icons.refresh_rounded : Icons.replay_rounded,
-              size: 26,
+              size: 28,
             ),
-            Positioned(
-              bottom: 1,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                color: Theme.of(context).colorScheme.surface,
-                child: MediaQuery.withNoTextScaling(
-                  child: Text(
-                    '$seconds',
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      height: 1.0,
-                    ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.25,
+                child: Text(
+                  '$seconds',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    height: 1.0,
                   ),
                 ),
               ),

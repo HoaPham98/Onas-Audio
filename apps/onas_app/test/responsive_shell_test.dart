@@ -216,6 +216,29 @@ void main() {
         expect(find.byTooltip('Chương trước'), findsOneWidget);
         expect(find.byTooltip('Chương sau'), findsOneWidget);
         expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.record_voice_over_rounded), findsNothing);
+
+        // Verify 5 circular transport buttons share the same vertical centerline.
+        final prevCenterY = tester.getCenter(find.byTooltip('Chương trước')).dy;
+        final rewindCenterY = tester
+            .getCenter(find.byTooltip('Tua lùi 15 giây'))
+            .dy;
+        final playCenterY = tester
+            .getCenter(
+              find.descendant(
+                of: find.byType(FullPlayerView),
+                matching: find.byIcon(Icons.play_arrow_rounded),
+              ),
+            )
+            .dy;
+        final forwardCenterY = tester
+            .getCenter(find.byTooltip('Tua tới 15 giây'))
+            .dy;
+        final nextCenterY = tester.getCenter(find.byTooltip('Chương sau')).dy;
+        expect((prevCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
+        expect((rewindCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
+        expect((forwardCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
+        expect((nextCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
 
         await tester.tap(find.text('Hẹn giờ'));
         await tester.pumpAndSettle();

@@ -83,3 +83,10 @@ status: stable
 
 - **Root Cause**: `SmtcBridge::Initialize()` (`apps/onas_app/windows/runner/smtc_bridge.cpp`) registered `ButtonPressed` and `PlaybackPositionChangeRequested` using non-agile `WRL::Callback<ITypedEventHandler<...>>` on an STA thread (`COINIT_APARTMENTTHREADED`), preventing WinRT MTA transport callbacks from marshaling back into the runner.
 - **Fix & E2E Harness**: Added `Microsoft::WRL::FtmBase` (`Implements<RuntimeClassFlags<ClassicCom>, ..., FtmBase>`) to both WinRT delegates plus `OutputDebugStringA` / `debugPrint` diagnostics, and added `scripts/test_windows_smtc.ps1` (`GlobalSystemMediaTransportControlsSessionManager`) to verify `com.onas.onas_app` metadata, `TryPauseAsync()` (`Playing -> Paused`), and `TryPlayAsync()` (`Paused -> Playing`) against the live Windows binary.
+
+
+## 2026-12-04 — Mobile Polish, Voice Removal, OriginOS Media Notification & Auto-Init (`mobile-polish-voice-removal-and-auto-init`)
+
+- **Placeholder Voice Removal & `FullPlayerView` Alignment**: Removed the placeholder Voice Action Dock tile / `_showVoiceSheet` from `FullPlayerView` (`player_sheets.dart`) and `GIỌNG ĐỌC MẶC ĐỊNH` from `VoicesEngineScreen`, fixed the 5-button circular transport row alignment (`72x72` Play/Pause `Stack` + `48x48` `IconButton.outlined` in `Wrap`), centered `_SkipBadgeIcon` numerals, and applied `flutter_a11y_agent` contrast/semantics fixes (`onErrorContainer` on `"Thử lại"`, `palette.errorText` on `tonalStone`, `liveRegion: true` on asset download status, `minHeight: 48` on URL input).
+- **Android 13–16 (OriginOS) Media Notification**: Added runtime `POST_NOTIFICATIONS` request (`API >= 33`) in `MainActivity.kt`, added monochrome vector `res/drawable/ic_stat_onas.xml`, and set `androidNotificationIcon: 'drawable/ic_stat_onas'` in `AudioServiceConfig`.
+- **Startup TTS Auto-Init**: Added `TtsController.autoInitializeIfReady()` invoked from `OnasShellScreen.initState` to initialize the offline TTS engine in the background when all 4 VieNeu-TTS v3 Turbo assets are already ready on disk.

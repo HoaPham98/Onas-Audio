@@ -127,6 +127,17 @@ class TtsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Automatically initializes the offline TTS engine in the background when
+  /// all required model assets are already present on disk. Never triggers an
+  /// automatic network download when assets are missing.
+  Future<void> autoInitializeIfReady() async {
+    await bootstrap();
+    if ((_assetStatus?.allReady ?? false) &&
+        _engineStatus.phase == EnginePhase.uninitialized) {
+      await initializeEngine(_assetRoot);
+    }
+  }
+
   Future<bool> downloadAssets({String? baseUrl}) async {
     final target = _assetRoot.isNotEmpty
         ? _assetRoot

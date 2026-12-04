@@ -17,7 +17,7 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 - **THEN** `MiniPlayerBar` displays that image thumbnail, falling back to `book.coverColor` with the book icon when absent or unreadable
 
 ### Requirement: Debounced Buffered Scrubber and Audiobook Transport Row
-`FullPlayerView` SHALL defer seek commits until drag completion (`onChangeEnd`) while displaying live drag preview timestamps and cached/prefetched `secondaryTrackValue`, paired with a 5-button transport row (`Prev Chapter`, `-15s`, `Play/Pause`, `+15s`, `Next Chapter`).
+`FullPlayerView` SHALL defer seek commits until drag completion (`onChangeEnd`) while displaying live drag preview timestamps and cached/prefetched `secondaryTrackValue`, paired with a horizontally centered 5-button transport row (`Prev Chapter`, `-15s`, `Play/Pause`, `+15s`, `Next Chapter`) whose circular buttons and `-15`/`+15` badge labels remain concentrically aligned whether idle or buffering.
 
 #### Scenario: Smooth scrubbing without mid-drag audio restarts
 - **WHEN** the user drags the progress `Slider` inside `FullPlayerView`
@@ -27,8 +27,12 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 - **WHEN** the user is on chapter `0` or the final chapter
 - **THEN** `Prev Chapter` or `Next Chapter` respectively exposes a disabled state while the remaining `4` transport buttons stay active
 
+#### Scenario: Circular transport buttons stay centered during loading and idle states
+- **WHEN** `FullPlayerView` renders the 5-button transport row while `isBusy` toggles between `false` and `true`
+- **THEN** the center `Play/Pause` button reserves fixed `72x72dp` bounds for its loading ring without shifting adjacent buttons, and the `-15`/`+15` badge numerals remain centered inside their circular icons without clipping the button border
+
 ### Requirement: Action Dock with Bottom Sheets and Live Sleep Countdown
-`FullPlayerView` SHALL replace inline dropdown menus with a 4-button Action Dock (`Speed`, `Voice`, `Sleep Timer`, `Offline Pin`) that opens dedicated bottom sheets and surfaces current speed, live `MM:SS` sleep countdown, and chapter pin/cache status on the dock tiles.
+`FullPlayerView` SHALL provide a 3-button Action Dock (`Speed`, `Sleep Timer`, `Offline Pin`) that opens dedicated bottom sheets and surfaces current speed, live `MM:SS` sleep countdown, and chapter pin/cache status on the dock tiles without exposing a placeholder voice-picker tile.
 
 #### Scenario: Opening speed and sleep-timer bottom sheets from Action Dock
 - **WHEN** the user taps the Speed or Sleep Timer tile in the Action Dock

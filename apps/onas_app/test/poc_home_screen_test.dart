@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
@@ -7,6 +8,7 @@ import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/screens/poc_home_screen.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/services/tts_asset_manager.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
 import 'package:onas_app/theme/onas_theme.dart';
 
@@ -169,5 +171,90 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     semanticsHandle.dispose();
+  });
+
+  test('TtsController.autoInitializeIfReady initializes only when assets are ready', () async {
+    final mockReady = MockSpeechEngineService();
+    when(mockReady.subscribeStatus()).thenAnswer((_) => const Stream.empty());
+    when(mockReady.subscribeMetrics()).thenAnswer((_) => const Stream.empty());
+    when(mockReady.checkAssets(any)).thenAnswer(
+      (_) async => const AssetStatus(
+        root: 'assets/vieneu',
+        allReady: true,
+        items: [],
+      ),
+    );
+    when(mockReady.getStatus()).thenAnswer(
+      (_) async => const EngineStatus(
+        phase: EnginePhase.uninitialized,
+        threads: 4,
+        buildVersion: '0.1.0',
+      ),
+    );
+    when(
+      mockReady.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+      ),
+    ).thenAnswer(
+      (_) async => const EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: 'assets/vieneu',
+        threads: 4,
+        buildVersion: '0.1.0',
+      ),
+    );
+
+    final readyController = TtsController(
+      mockReady,
+      assetManager: TtsAssetManager(
+        mockReady,
+        supportDirProvider: () async => Directory.systemTemp,
+      ),
+    );
+    await readyController.autoInitializeIfReady();
+    verify(
+      mockReady.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: 4,
+      ),
+    ).called(1);
+    expect(readyController.engineStatus.phase, EnginePhase.ready);
+    readyController.dispose();
+
+    final mockMissing = MockSpeechEngineService();
+    when(mockMissing.subscribeStatus()).thenAnswer((_) => const Stream.empty());
+    when(mockMissing.subscribeMetrics()).thenAnswer((_) => const Stream.empty());
+    when(mockMissing.checkAssets(any)).thenAnswer(
+      (_) async => const AssetStatus(
+        root: 'assets/vieneu',
+        allReady: false,
+        items: [],
+      ),
+    );
+    when(mockMissing.getStatus()).thenAnswer(
+      (_) async => const EngineStatus(
+        phase: EnginePhase.uninitialized,
+        threads: 4,
+        buildVersion: '0.1.0',
+      ),
+    );
+
+    final missingController = TtsController(
+      mockMissing,
+      assetManager: TtsAssetManager(
+        mockMissing,
+        supportDirProvider: () async => Directory.systemTemp,
+      ),
+    );
+    await missingController.autoInitializeIfReady();
+    verifyNever(
+      mockMissing.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+      ),
+    );
+    expect(missingController.engineStatus.phase, EnginePhase.uninitialized);
+    missingController.dispose();
   });
 }

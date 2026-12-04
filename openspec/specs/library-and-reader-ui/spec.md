@@ -33,11 +33,11 @@ The Reader workspace SHALL render chapter text in a calm, cardless editorial lay
 - **THEN** the Reader automatically scrolls to bring the active sentence cleanly into view (mounting off-screen items via two-phase scroll when necessary) without inheriting the previous chapter's scroll offset, while still pausing auto-scroll on manual user drag and offering the resume-follow button
 
 ### Requirement: Persistent Mini-Player and Full Player controls
-The shell SHALL display a persistent Mini-Player when a book is loaded, allowing expansion to a Full Player with Play/Pause, `-15s`/`+15s` seek, playback speed (`0.8x`–`2.0x`), voice selector, and sleep timer controls.
+The shell SHALL display a persistent Mini-Player when a book is loaded, allowing expansion to a Full Player with Play/Pause, `-15s`/`+15s` seek, playback speed (`0.8x`–`2.0x`), offline chapter pin, and sleep timer controls without exposing a placeholder voice selector.
 
 #### Scenario: Expanding Mini-Player to Full Player
 - **WHEN** the user activates the persistent Mini-Player
-- **THEN** the Full Player opens showing book cover, current chapter/sentence context, scrub bar, speed/voice/sleep timer controls, and tabular time readout
+- **THEN** the Full Player opens showing book cover, current chapter/sentence context, scrub bar, speed/sleep-timer/offline-pin controls, and tabular time readout
 
 ### Requirement: Voices and Engine Manager workspace
 The Voices & Engine Manager workspace SHALL allow the user to configure local model assets, CPU thread count, theme mode, and test live on-device TTS synthesis with real-time latency telemetry (`TTFA`, `RTF`, `underruns`).

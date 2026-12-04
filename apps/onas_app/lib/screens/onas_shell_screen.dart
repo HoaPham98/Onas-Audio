@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/library_controller.dart';
@@ -33,6 +35,12 @@ class OnasShellScreen extends StatefulWidget {
 
 class _OnasShellScreenState extends State<OnasShellScreen> {
   int _selectedTab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.ttsController.autoInitializeIfReady());
+  }
 
   void _openBookInReader(Audiobook book) {
     widget.playerController.loadBook(book, autoPlay: true);

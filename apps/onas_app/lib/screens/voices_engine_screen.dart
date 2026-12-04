@@ -133,45 +133,6 @@ class VoicesEngineScreen extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    'GIỌNG ĐỌC MẶC ĐỊNH',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: palette.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ListenableBuilder(
-                  listenable: playerController,
-                  builder: (context, _) {
-                    return Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: 'Chọn giọng đọc mặc định',
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: kOnasVoicePresets
-                            .map(
-                              (voice) => ChoiceChip(
-                                label: Text(voice),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                selected:
-                                    playerController.selectedVoice == voice,
-                                onSelected: (_) =>
-                                    playerController.setVoice(voice),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                Semantics(
-                  header: true,
-                  child: Text(
                     'BACKEND PHÁT ÂM THANH',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: palette.primary,
@@ -308,13 +269,17 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  statusText,
-                  key: const Key('assetDownloadStatusText'),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: phase == TtsAssetDownloadPhase.error
-                        ? Theme.of(context).colorScheme.error
-                        : null,
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    statusText,
+                    key: const Key('assetDownloadStatusText'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: phase == TtsAssetDownloadPhase.error
+                          ? palette.errorText
+                          : null,
+                    ),
                   ),
                 ),
                 if (isBusy ||
@@ -322,6 +287,7 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
                   const SizedBox(height: 10),
                   LinearProgressIndicator(
                     key: const Key('assetDownloadProgressBar'),
+                    semanticsLabel: 'Tiến độ tải gói giọng đọc',
                     value: phase == TtsAssetDownloadPhase.verifying
                         ? null
                         : manager.progress,
@@ -336,6 +302,7 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
                     labelText: 'Mirror URL tùy chỉnh (để trống = nguồn chuẩn)',
                     hintText: 'http://192.168.x.x:8080',
                     isDense: true,
+                    constraints: BoxConstraints(minHeight: 48),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: manager.setBaseUrl,

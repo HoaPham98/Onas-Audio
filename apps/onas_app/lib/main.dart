@@ -109,6 +109,7 @@ Future<void> main() async {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.onas.onas_app.channel.audio',
           androidNotificationChannelName: 'Onas Sách Nói',
+          androidNotificationIcon: 'drawable/ic_stat_onas',
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
           fastForwardInterval: Duration(seconds: 15),
