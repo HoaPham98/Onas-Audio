@@ -44,6 +44,9 @@ jobs:
       hit_windows: ${{ steps.probe.outputs.hit_windows }}
       hit_android: ${{ steps.probe.outputs.hit_android }}
       hit_ios: ${{ steps.probe.outputs.hit_ios }}
+      app_version: ${{ steps.ver.outputs.app_version }}
+      tag_label: ${{ steps.ver.outputs.tag_label }}
+      build_name_arg: ${{ steps.ver.outputs.build_name_arg }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -52,6 +55,20 @@ jobs:
           submodules: false
       - id: hash
         run: python3 scripts/native_hash.py --github-output "$GITHUB_OUTPUT"
+      - id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VER="${GITHUB_REF_NAME#v}"
+            TAG_LBL="${GITHUB_REF_NAME}"
+            BUILD_ARG="--build-name=${APP_VER}"
+          else
+            APP_VER=$(grep -E '^version:' apps/onas_app/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+            TAG_LBL="v${APP_VER}"
+            BUILD_ARG=""
+          fi
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag_label=${TAG_LBL}" >> "$GITHUB_OUTPUT"
+          echo "build_name_arg=${BUILD_ARG}" >> "$GITHUB_OUTPUT"
       - id: probe
         run: |
           probe_target() {
@@ -98,6 +115,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       NATIVE_HASH: ${{ needs.check-native-cache.outputs.native_hash }}
+      APP_VERSION: ${{ needs.check-native-cache.outputs.app_version }}
+      TAG_LABEL: ${{ needs.check-native-cache.outputs.tag_label }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,12 +140,30 @@ jobs:
         working-directory: apps/onas_app
         env:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}\prebuilt-native
-        run: flutter build windows --release
+        run: flutter build windows --release ${{ needs.check-native-cache.outputs.build_name_arg }}
+      - name: Package Windows Inno Setup installer & portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) {
+              $iscc = $cmd.Source
+            } else {
+              choco install innosetup -y
+              $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          }
+          $outDir = (Resolve-Path "dist-windows").Path
+          & $iscc "/DAppVersion=$env:APP_VERSION" "/DOutputDir=$outDir" "/DOutputBaseFilename=Onas-Audio-$env:TAG_LABEL-windows-x64-setup" "scripts\installer\onas_audio.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "apps\onas_app\build\windows\x64\runner\Release\*" -DestinationPath "dist-windows\Onas-Audio-$env:TAG_LABEL-windows-x64-portable.zip" -Force
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: onas-windows-x64
-          path: apps/onas_app/build/windows/x64/runner/Release/
+          path: dist-windows/
 
   build-android:
     needs: [check-native-cache, ensure-native-android]
@@ -135,6 +172,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       NATIVE_HASH: ${{ needs.check-native-cache.outputs.native_hash }}
+      TAG_LABEL: ${{ needs.check-native-cache.outputs.tag_label }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,15 +202,18 @@ jobs:
         env:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
         run: |
-          flutter build apk --release --target-platform android-arm64
-          flutter build appbundle --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 ${{ needs.check-native-cache.outputs.build_name_arg }}
+          flutter build appbundle --release --target-platform android-arm64 ${{ needs.check-native-cache.outputs.build_name_arg }}
+      - name: Package versioned Android APK & AAB
+        run: |
+          mkdir -p dist-android
+          cp apps/onas_app/build/app/outputs/flutter-apk/app-release.apk "dist-android/Onas-Audio-${TAG_LABEL}-android-arm64.apk"
+          cp apps/onas_app/build/app/outputs/bundle/release/app-release.aab "dist-android/Onas-Audio-${TAG_LABEL}-android-arm64.aab"
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: onas-android-arm64
-          path: |
-            apps/onas_app/build/app/outputs/flutter-apk/app-release.apk
-            apps/onas_app/build/app/outputs/bundle/release/app-release.aab
+          path: dist-android/
 
   build-ios:
     needs: [check-native-cache, ensure-native-ios]
@@ -181,6 +222,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       NATIVE_HASH: ${{ needs.check-native-cache.outputs.native_hash }}
+      TAG_LABEL: ${{ needs.check-native-cache.outputs.tag_label }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -204,9 +246,46 @@ jobs:
         working-directory: apps/onas_app
         env:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
-        run: flutter build ios --release --no-codesign
+        run: flutter build ios --release --no-codesign ${{ needs.check-native-cache.outputs.build_name_arg }}
+      - name: Package unsigned iOS IPA
+        run: |
+          mkdir -p dist-ios build/ios-ipa/Payload
+          cp -R apps/onas_app/build/ios/iphoneos/Runner.app build/ios-ipa/Payload/
+          (cd build/ios-ipa && zip -qry "../../dist-ios/Onas-Audio-${TAG_LABEL}-ios-arm64-unsigned.ipa" Payload)
       - name: Upload iOS unsigned artifact
         uses: actions/upload-artifact@v4
         with:
           name: onas-ios-arm64-unsigned
-          path: apps/onas_app/build/ios/iphoneos/Runner.app
+          path: dist-ios/
+
+  publish-release:
+    needs: [check-native-cache, build-windows, build-android, build-ios]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts
+      - name: Collect release assets & compute SHA256SUMS
+        run: |
+          mkdir -p release-assets
+          cp downloaded-artifacts/onas-windows-x64/*.exe release-assets/
+          cp downloaded-artifacts/onas-windows-x64/*.zip release-assets/
+          cp downloaded-artifacts/onas-android-arm64/*.apk release-assets/
+          cp downloaded-artifacts/onas-ios-arm64-unsigned/*.ipa release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets/
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Onas Audio ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ### Downloads
+            - **Windows (x64)**: `*-windows-x64-setup.exe` (Inno Setup installer) or `*-windows-x64-portable.zip`
+            - **Android (arm64)**: `*-android-arm64.apk`
+            - **iOS (arm64, unsigned)**: `*-ios-arm64-unsigned.ipa` — requires sideloading (AltStore / SideStore / Sideloadly / TrollStore)
+
+            Verify integrity with `SHA256SUMS.txt`.
+          files: release-assets/*
