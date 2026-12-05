@@ -2,6 +2,12 @@ name: Tier 1 - Native Bundle (audio.cpp + onas-core)
 
 on:
   workflow_call:
+    inputs:
+      target:
+        description: Optional single target (windows-x64, android-arm64, ios-arm64); empty builds all
+        required: false
+        type: string
+        default: ''
     outputs:
       audiocpp_sha:
         description: Submodule commit SHA (12-char)
@@ -29,28 +35,35 @@ jobs:
     outputs:
       audiocpp_sha: ${{ steps.hash.outputs.AUDIOCPP_SHA }}
       native_hash: ${{ steps.hash.outputs.NATIVE_HASH }}
+      matrix: ${{ steps.matrix.outputs.json }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: false
       - id: hash
         run: python3 scripts/native_hash.py --github-output "$GITHUB_OUTPUT"
+      - id: matrix
+        env:
+          TARGET_FILTER: ${{ inputs.target }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          all_targets = [
+              {"target": "windows-x64", "os": "windows-latest", "rust_target": "x86_64-pc-windows-msvc"},
+              {"target": "android-arm64", "os": "ubuntu-latest", "rust_target": "aarch64-linux-android"},
+              {"target": "ios-arm64", "os": "macos-latest", "rust_target": "aarch64-apple-ios"},
+          ]
+          flt = os.environ.get("TARGET_FILTER", "").strip()
+          selected = [t for t in all_targets if not flt or t["target"] == flt]
+          print(f"json={json.dumps(selected)}")
+          PY
 
   build-native:
     needs: compute-hashes
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: windows-x64
-            os: windows-latest
-            rust_target: x86_64-pc-windows-msvc
-          - target: android-arm64
-            os: ubuntu-latest
-            rust_target: aarch64-linux-android
-          - target: ios-arm64
-            os: macos-latest
-            rust_target: aarch64-apple-ios
+        include: ${{ fromJson(needs.compute-hashes.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ github.token }}
