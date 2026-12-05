@@ -170,6 +170,8 @@ jobs:
             -DAUDIOCPP_BUILD_C_API_STATIC=OFF \
             -DAUDIOCPP_MODEL_SET=custom \
             -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DENGINE_ENABLE_NATIVE_CPU=OFF \
+            -DGGML_NATIVE=OFF \
             -DGGML_VULKAN=ON \
             -DGGML_OPENMP=ON \
             -DVulkan_GLSLC_EXECUTABLE="$GLSLC"
@@ -183,8 +185,16 @@ jobs:
         if: matrix.target == 'ios-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: bash
         run: |
+          cat <<'EOF' > ios_compat.cmake
+          if(NOT COMMAND set_xcode_property)
+            macro(set_xcode_property TARGET XCODE_PROPERTY XCODE_VALUE)
+            endmacro()
+          endif()
+          EOF
           cmake -G Xcode -S third_party/audio.cpp -B build-cpp \
+            -DCMAKE_PROJECT_INCLUDE="${{ github.workspace }}/ios_compat.cmake" \
             -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_SYSTEM_PROCESSOR=arm64 \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_BUILD_TYPE=Release \
@@ -193,6 +203,8 @@ jobs:
             -DAUDIOCPP_BUILD_C_API_STATIC=ON \
             -DAUDIOCPP_MODEL_SET=custom \
             -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DENGINE_ENABLE_NATIVE_CPU=OFF \
+            -DGGML_NATIVE=OFF \
             -DGGML_METAL=ON \
             -DGGML_METAL_EMBED_LIBRARY=ON \
             -DENGINE_ENABLE_OPENMP=OFF \
