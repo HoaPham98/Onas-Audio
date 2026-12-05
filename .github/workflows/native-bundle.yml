@@ -102,13 +102,21 @@ jobs:
         shell: bash
         run: git submodule update --init third_party/audio.cpp
 
-      - name: Setup Vulkan SDK & Ninja (Windows x64)
+      - name: Cache Vulkan SDK (Windows x64)
+        id: vulkan-cache
         if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
-        uses: humbletim/setup-vulkan-sdk@v1.2.0
+        uses: actions/cache@v4
         with:
-          vulkan-query-version: 1.4.304.0
-          vulkan-components: Vulkan-Headers,Vulkan-Loader,glslc
-          cache-vulkan-sdk: true
+          path: C:\VulkanSDK\1.4.309.0
+          key: vulkan-sdk-win-1.4.309.0
+
+      - name: Install Vulkan SDK (Windows x64)
+        if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true' && steps.vulkan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/1.4.309.0/windows/VulkanSDK-1.4.309.0-Installer.exe" -OutFile vulkan-sdk.exe
+          Start-Process -Wait -FilePath .\vulkan-sdk.exe -ArgumentList "install","--root","C:\VulkanSDK\1.4.309.0","--accept-licenses","--default-answer","--confirm-command"
+          Remove-Item vulkan-sdk.exe -Force
 
       - name: Build audiocpp (Windows x64 Vulkan)
         if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
@@ -121,17 +129,24 @@ jobs:
             -DAUDIOCPP_BUILD_C_API_STATIC=OFF `
             -DAUDIOCPP_MODEL_SET=custom `
             -DAUDIOCPP_MODELS=vieneu_v3_turbo `
-            -DGGML_VULKAN=ON
+            -DGGML_VULKAN=ON `
+            -DVulkan_INCLUDE_DIR="C:/VulkanSDK/1.4.309.0/Include" `
+            -DVulkan_LIBRARY="C:/VulkanSDK/1.4.309.0/Lib/vulkan-1.lib" `
+            -DVulkan_GLSLC_EXECUTABLE="C:/VulkanSDK/1.4.309.0/Bin/glslc.exe"
           cmake --build build-cpp --config Release --target audiocpp -j 4
           Copy-Item build-cpp/bin/Release/audiocpp.dll audiocpp-bin/ -Force
           Copy-Item build-cpp/bin/Release/audiocpp.lib audiocpp-bin/ -Force
 
-      - name: Setup Android NDK (Android arm64)
+      - name: Resolve Android NDK (Android arm64)
         if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true'
-        uses: nttld/setup-ndk@v1
         id: setup-ndk
-        with:
-          ndk-version: r27c
+        shell: bash
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
+            NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)
+          fi
+          echo "ndk-path=${NDK}" >> "$GITHUB_OUTPUT"
 
       - name: Build audiocpp (Android arm64 Vulkan)
         if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
