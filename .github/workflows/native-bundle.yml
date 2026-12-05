@@ -159,6 +159,8 @@ jobs:
             sudo apt-get install -y glslc
             GLSLC=$(command -v glslc)
           fi
+          git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-headers || \
+            git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-headers
           cmake -G Ninja -S third_party/audio.cpp -B build-cpp \
             -DCMAKE_TOOLCHAIN_FILE="${NDK}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
@@ -174,6 +176,7 @@ jobs:
             -DGGML_NATIVE=OFF \
             -DGGML_VULKAN=ON \
             -DGGML_OPENMP=ON \
+            -DVulkan_INCLUDE_DIR="${{ github.workspace }}/vulkan-headers/include" \
             -DVulkan_GLSLC_EXECUTABLE="$GLSLC"
           cmake --build build-cpp --target audiocpp -j 4
           cp build-cpp/bin/libaudiocpp.so audiocpp-bin/
@@ -196,7 +199,7 @@ jobs:
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_SYSTEM_PROCESSOR=arm64 \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.4 \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
             -DAUDIOCPP_BUILD_C_API=ON \
@@ -263,7 +266,7 @@ jobs:
         shell: bash
         run: |
           export AUDIOCPP_BIN_DIR="${{ github.workspace }}/audiocpp-bin"
-          export IPHONEOS_DEPLOYMENT_TARGET=15.0
+          export IPHONEOS_DEPLOYMENT_TARGET=16.4
           cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
           mkdir -p native-out
           cp "target/${{ matrix.rust_target }}/release/libonas_core.dylib" native-out/
