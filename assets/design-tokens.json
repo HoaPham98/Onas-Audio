@@ -1,0 +1,133 @@
+{
+  "brand": "ClaudeKit Marketing - Primary",
+  "primitive": {
+    "color": {
+      "primary": {
+        "50": {
+          "$value": "#EFE4CE",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#EFE4CE",
+          "$type": "color"
+        },
+        "200": {
+          "$value": "#FFDDA0",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#FFAA6D",
+          "$type": "color"
+        },
+        "400": {
+          "$value": "#CD773A",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#9A4407",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#7C2D12",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#4E0000",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#270000",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#010000",
+          "$type": "color"
+        }
+      },
+      "secondary": {
+        "50": {
+          "$value": "#F7F2E7",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#F7F2E7",
+          "$type": "color"
+        },
+        "200": {
+          "$value": "#FFC6AB",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#E29378",
+          "$type": "color"
+        },
+        "400": {
+          "$value": "#AF6045",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#7C2D12",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#0F1419",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#300000",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#090000",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#000000",
+          "$type": "color"
+        }
+      },
+      "accent": {
+        "50": {
+          "$value": "#FCD34D",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#FCD34D",
+          "$type": "color"
+        },
+        "200": {
+          "$value": "#FFFFA4",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#FFFF71",
+          "$type": "color"
+        },
+        "400": {
+          "$value": "#FFD13E",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#F59E0B",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#9A3412",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#A95200",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#822B00",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#5C0500",
+          "$type": "color"
+        }
+      }
+    }
+  }
+}

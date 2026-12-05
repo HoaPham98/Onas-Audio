@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 360" fill="none">
+  <!-- Onas Audio - Stacked Logo (Light Background) -->
+  <rect x="64" y="24" width="192" height="192" rx="44" fill="#171F27"/>
+  <g transform="translate(64, 24) scale(0.375)">
+    <path d="M256 382C218 353 166 346 118 350V212C166 208 218 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 382C294 353 346 346 394 350V212C346 208 294 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 263V382" stroke="#FDFBF7" stroke-width="22" stroke-linecap="round"/>
+    <line x1="184" y1="152" x2="184" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="220" y1="132" x2="220" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="256" y1="110" x2="256" y2="204" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="292" y1="132" x2="292" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="328" y1="152" x2="328" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  </g>
+  <text x="160" y="286" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="60" font-weight="700" letter-spacing="-1" fill="#1C1917">Onas</text>
+  <text x="160" y="320" text-anchor="middle" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="18" font-weight="600" letter-spacing="6" fill="#9A4407">AUDIO</text>
+</svg>

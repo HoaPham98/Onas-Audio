@@ -1,0 +1,56 @@
+/* Onas Audio Design Tokens — synced with apps/onas_app/lib/theme/onas_theme.dart */
+
+:root {
+  /* Brand Core */
+  --onas-brand-copper: #9A4407;
+  --onas-brand-terracotta: #7C2D12;
+  --onas-brand-gold: #F59E0B;
+  --onas-brand-gold-soft: #FCD34D;
+
+  /* Light Mode: Warm Paper (Ivory-on-Sand) */
+  --onas-bg: #F7F2E7;
+  --onas-surface: #FDFBF7;
+  --onas-border: #E6DEC8;
+  --onas-fg: #1C1917;
+  --onas-primary: #6B6257;
+  --onas-secondary: #7C2D12;
+  --onas-accent: #9A4407;
+  --onas-on-accent: #FFFFFF;
+  --onas-accent-soft: #EFE4CE;
+
+  /* Semantic Status */
+  --onas-success: #15803D;
+  --onas-info: #1D4ED8;
+  --onas-warning: #9A3412;
+  --onas-destructive: #DC2626;
+  --onas-error-text: #B91C1C;
+
+  /* Typography */
+  --onas-font-display: Georgia, "Times New Roman", serif;
+  --onas-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Radii & Spacing */
+  --onas-radius-sm: 8px;
+  --onas-radius-md: 12px;
+  --onas-radius-lg: 20px;
+  --onas-radius-icon: 22.5%;
+}
+
+[data-theme="dark"] {
+  /* Dark Mode: Low-Glare Slate */
+  --onas-bg: #0F1419;
+  --onas-surface: #171F27;
+  --onas-border: #26323E;
+  --onas-fg: #F1F5F9;
+  --onas-primary: #94A3B8;
+  --onas-secondary: #FCD34D;
+  --onas-accent: #F59E0B;
+  --onas-on-accent: #0F172A;
+  --onas-accent-soft: #2B2111;
+
+  --onas-success: #4ADE80;
+  --onas-info: #60A5FA;
+  --onas-warning: #FB923C;
+  --onas-destructive: #F87171;
+  --onas-error-text: #FCA5A5;
+}

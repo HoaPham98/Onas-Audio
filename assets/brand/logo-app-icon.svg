@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Onas Audio - App Icon (Squircle / Rounded Editorial Slate) -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="#171F27"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="106.5" stroke="#26323E" stroke-width="3"/>
+  <!-- Open Book (Warm Ivory #FDFBF7) -->
+  <path d="M256 382C218 353 166 346 118 350V212C166 208 218 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 382C294 353 346 346 394 350V212C346 208 294 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 263V382" stroke="#FDFBF7" stroke-width="22" stroke-linecap="round"/>
+  <!-- Soundwave Crest (Amber Gold #F59E0B) -->
+  <line x1="184" y1="152" x2="184" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  <line x1="220" y1="132" x2="220" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  <line x1="256" y1="110" x2="256" y2="204" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  <line x1="292" y1="132" x2="292" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  <line x1="328" y1="152" x2="328" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" fill="none">
+  <!-- Onas Audio - Full Horizontal Logo (Light Background) -->
+  <!-- Icon Badge -->
+  <rect x="16" y="16" width="128" height="128" rx="30" fill="#171F27"/>
+  <g transform="translate(16, 16) scale(0.25)">
+    <path d="M256 382C218 353 166 346 118 350V212C166 208 218 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 382C294 353 346 346 394 350V212C346 208 294 220 256 263" stroke="#FDFBF7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 263V382" stroke="#FDFBF7" stroke-width="22" stroke-linecap="round"/>
+    <line x1="184" y1="152" x2="184" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="220" y1="132" x2="220" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="256" y1="110" x2="256" y2="204" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="292" y1="132" x2="292" y2="186" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+    <line x1="328" y1="152" x2="328" y2="174" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  </g>
+  <!-- Wordmark -->
+  <text x="172" y="90" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="700" letter-spacing="-1.5" fill="#1C1917">Onas</text>
+  <text x="175" y="124" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="20" font-weight="600" letter-spacing="6.5" fill="#9A4407">AUDIO</text>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Onas Audio - Monochrome Dark Mark -->
+  <path d="M256 394C214 362 156 354 104 358V206C156 202 214 214 256 262" stroke="#1C1917" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 394C298 362 356 354 408 358V206C356 202 298 214 256 262" stroke="#1C1917" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 262V394" stroke="#1C1917" stroke-width="24" stroke-linecap="round"/>
+  <line x1="176" y1="144" x2="176" y2="166" stroke="#1C1917" stroke-width="26" stroke-linecap="round"/>
+  <line x1="216" y1="122" x2="216" y2="180" stroke="#1C1917" stroke-width="26" stroke-linecap="round"/>
+  <line x1="256" y1="98" x2="256" y2="200" stroke="#1C1917" stroke-width="26" stroke-linecap="round"/>
+  <line x1="296" y1="122" x2="296" y2="180" stroke="#1C1917" stroke-width="26" stroke-linecap="round"/>
+  <line x1="336" y1="144" x2="336" y2="166" stroke="#1C1917" stroke-width="26" stroke-linecap="round"/>
+</svg>
