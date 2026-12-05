@@ -260,7 +260,13 @@ jobs:
 
   publish-release:
     needs: [check-native-cache, build-windows, build-android, build-ios]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.check-native-cache.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-android.result == 'success' &&
+      needs.build-ios.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Download platform artifacts
