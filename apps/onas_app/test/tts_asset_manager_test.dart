@@ -356,6 +356,11 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('assetDownloadStatusText')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       expect(find.byKey(const Key('assetDownloadStatusText')), findsOneWidget);
       expect(find.byKey(const Key('assetBaseUrlField')), findsOneWidget);

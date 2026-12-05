@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../data/audio_cache_manager.dart';
 import '../data/audiobook_repository.dart';
+import '../data/onas_database.dart' show UtteranceAudioCacheData;
 import '../epub/utterance_packer.dart';
 import '../services/audio_player_backend.dart';
+import '../services/engine_telemetry_tracker.dart';
 import '../services/speech_service.dart';
-import '../services/tts_asset_manager.dart';
+import '../services/synthesis_scheduler.dart';
 
 /// Coordinates sequential chapter playback using pure 1x [SpeechEngineService],
 /// [AudioPlayerBackend] (100% file-based gapless playlists), [AudiobookRepository],
@@ -21,6 +23,8 @@ class ChapterPlaybackCoordinator {
     required AudioCacheManager cacheManager,
     String Function()? voiceIdProvider,
     Future<String> Function()? assetRootResolver,
+    EngineTelemetryTracker? telemetryTracker,
+    SynthesisScheduler? synthesisScheduler,
     this.nextChapterIdProvider,
     this.shouldPrefetchNextChapter,
     this.onUtteranceRangeChanged,
@@ -29,13 +33,26 @@ class ChapterPlaybackCoordinator {
     this.onPlaybackError,
     this.onBufferingChanged,
     this.onBufferedSecondsChanged,
+    this.onPrerenderProgress,
   }) : _speech = speechService,
        _audioPlayer = audioPlayer,
        _repository = repository,
        _cacheManager = cacheManager,
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
-       _assetRootResolver = assetRootResolver {
+       _assetRootResolver = assetRootResolver,
+       _telemetryTracker = telemetryTracker {
+    _scheduler =
+        synthesisScheduler ??
+        SynthesisScheduler(
+          speechService: _speech,
+          cacheManager: _cacheManager,
+          telemetryTracker: _telemetryTracker,
+          assetRootResolver: _assetRootResolver,
+        );
     _positionSub = _audioPlayer.positionStream.listen(_onPlayerPosition);
+    _cacheEventSub = _cacheManager.onUtteranceCached.listen(
+      _onUtteranceCachedEvent,
+    );
   }
 
   final SpeechEngineService _speech;
@@ -44,6 +61,8 @@ class ChapterPlaybackCoordinator {
   final AudioCacheManager _cacheManager;
   final String Function() _voiceIdProvider;
   final Future<String> Function()? _assetRootResolver;
+  final EngineTelemetryTracker? _telemetryTracker;
+  late final SynthesisScheduler _scheduler;
 
   final String? Function()? nextChapterIdProvider;
   final bool Function()? shouldPrefetchNextChapter;
@@ -55,20 +74,28 @@ class ChapterPlaybackCoordinator {
   final void Function(bool isInitializingEngine, bool isBuffering)?
   onBufferingChanged;
   final void Function(int bufferedSeconds)? onBufferedSecondsChanged;
+  final void Function(int doneCount, int totalCount)? onPrerenderProgress;
 
   static const int lookaheadCount = 2;
 
+  int get effectiveLookaheadCount =>
+      _telemetryTracker?.effectiveLookaheadCount ?? lookaheadCount;
+
   StreamSubscription<PlaybackPositionSnapshot>? _positionSub;
+  StreamSubscription<UtteranceCachedEvent>? _cacheEventSub;
   int _generation = 0;
   int _prefetchGeneration = 0;
   bool _isRunning = false;
   bool _isPaused = false;
   bool _isArchiveMode = false;
+  bool _isPrerenderingArchive = false;
   bool _chapterCompletionHandled = false;
   double _speed = 1.0;
 
   String? _activeBookId;
   String? _activeChapterId;
+  String? _protectedChapterId;
+  UtterancePackingConfig _activePackingConfig = const UtterancePackingConfig();
   List<PackedUtterance> _activeUtterances = const [];
   List<int> _utteranceDurationsMs = <int>[];
   ChapterArchiveRecord? _activeArchive;
@@ -92,7 +119,42 @@ class ChapterPlaybackCoordinator {
   List<PackedUtterance> get activeUtterances => _activeUtterances;
   int get activeUtteranceIndex => _activeUtteranceIndex;
 
-  String get _packingSignature => const UtterancePackingConfig().signature;
+  String get _packingSignature => _activePackingConfig.signature;
+
+  void _onUtteranceCachedEvent(UtteranceCachedEvent event) {
+    if (!_isRunning ||
+        _isPaused ||
+        _isArchiveMode ||
+        _isPrerenderingArchive ||
+        event.chapterId != _activeChapterId ||
+        event.voiceId != _voiceIdProvider() ||
+        event.packingSignature != _packingSignature) {
+      return;
+    }
+    final bookId = _activeBookId;
+    final chapterId = _activeChapterId;
+    if (bookId == null || chapterId == null) return;
+    unawaited(
+      _syncQueueWithCache(
+        bookId: bookId,
+        chapterId: chapterId,
+        voiceId: event.voiceId,
+        myGen: _generation,
+        prefetchGen: _prefetchGeneration,
+      ),
+    );
+  }
+
+  Future<void> _releaseProtectedChapter() async {
+    final chapterId = _protectedChapterId;
+    if (chapterId == null) return;
+    _protectedChapterId = null;
+    await _cacheManager.releaseChapterUtterances(
+      chapterId: chapterId,
+      voiceId: _voiceIdProvider(),
+      packingSignature: _packingSignature,
+    );
+  }
 
   Future<void> _waitPrefetchIdle() async {
     final loop = _activePrefetchLoop;
@@ -103,30 +165,16 @@ class ChapterPlaybackCoordinator {
 
   Future<bool> ensureEngineReady() async {
     try {
-      final status = await _speech.getStatus();
-      if (status.phase == EnginePhase.ready ||
-          status.phase == EnginePhase.synthesizing) {
-        return true;
-      }
-      onBufferingChanged?.call(true, true);
-      final root = _assetRootResolver != null
-          ? await _assetRootResolver()
-          : await TtsAssetManager(_speech).resolveAssetRoot();
-      final assets = await _speech.checkAssets(root);
-      if (!assets.allReady) {
-        onBufferingChanged?.call(false, false);
+      final ready = await _scheduler.ensureEngineReady(
+        onBufferingChanged: onBufferingChanged,
+      );
+      if (!ready) {
         onPlaybackError?.call(
           'Thiếu dữ liệu giọng đọc offline (~240 MB). '
-          'Vào tab Giọng đọc để tải xuống (${assets.root}).',
+          'Vào tab Engine & Cài đặt để tải xuống.',
         );
-        return false;
       }
-      final initialized = await _speech.initEngine(
-        assetRoot: root,
-        threads: 4,
-      );
-      onBufferingChanged?.call(false, false);
-      return initialized.phase == EnginePhase.ready;
+      return ready;
     } catch (e) {
       onBufferingChanged?.call(false, false);
       onPlaybackError?.call('Không thể khởi tạo engine đọc: $e');
@@ -146,6 +194,7 @@ class ChapterPlaybackCoordinator {
     _isRunning = true;
     _isPaused = false;
     _isArchiveMode = false;
+    _isPrerenderingArchive = false;
     _activeArchive = null;
     _chapterCompletionHandled = false;
     _waitingForTailAppend = false;
@@ -159,17 +208,21 @@ class ChapterPlaybackCoordinator {
     _currentIntraUtteranceMs = 0;
     _lastReportedPositionSec = -1;
 
-    try {
-      await _speech.cancelSynthesis();
-    } catch (_) {}
+    _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
+    await _releaseProtectedChapter();
     try {
       await _audioPlayer.stop();
     } catch (_) {}
 
     if (_generation != myGen) return;
 
-    final utterances = await _repository.loadOrRepackUtterances(chapterId);
+    final settings = await _repository.loadAppSettings();
+    _activePackingConfig = settings.packingConfig;
+    final utterances = await _repository.loadOrRepackUtterances(
+      chapterId,
+      config: _activePackingConfig,
+    );
     if (_generation != myGen) return;
 
     _activeUtterances = utterances;
@@ -246,7 +299,7 @@ class ChapterPlaybackCoordinator {
       );
 
       if (_generation == myGen &&
-          _remainingSpeakableCountAfter(startIdx) < lookaheadCount) {
+          _remainingSpeakableCountAfter(startIdx) < effectiveLookaheadCount) {
         _triggerPrefetchPump(
           bookId: bookId,
           chapterId: chapterId,
@@ -258,7 +311,74 @@ class ChapterPlaybackCoordinator {
       return;
     }
 
+    // Path A-PreRender: When adaptive policy (avgRTF >= 1.30 or alwaysPrerender)
+    // requires full-chapter pre-render before playback, synthesize and assemble
+    // the chapter archive first while reporting per-sentence progress.
+    if (_telemetryTracker?.shouldPrerenderChapter ?? false) {
+      final assembled = await _prerenderFullChapterArchive(
+        bookId: bookId,
+        chapterId: chapterId,
+        voiceId: voiceId,
+        packingSignature: sig,
+        utterances: utterances,
+        myGen: myGen,
+      );
+      onPrerenderProgress?.call(0, 0);
+      if (_generation != myGen) return;
+      if (assembled != null && assembled.offsets.length == utterances.length) {
+        _isArchiveMode = true;
+        _activeArchive = assembled;
+        _utteranceDurationsMs = [
+          for (final off in assembled.offsets)
+            (off.endMs - off.startMs).clamp(0, 1 << 30),
+        ];
+        onBufferedSecondsChanged?.call(
+          (assembled.row.durationMs / 1000).round(),
+        );
+        final off = assembled.offsets[startIdx];
+        final targetMs = (off.startMs + safeStartOffset).clamp(
+          0,
+          assembled.row.durationMs > 0 ? assembled.row.durationMs - 1 : 0,
+        );
+        _currentIntraUtteranceMs = (targetMs - off.startMs).clamp(
+          0,
+          off.endMs - off.startMs,
+        );
+        final startUtt = utterances[startIdx];
+        onUtteranceRangeChanged?.call(
+          startUtt.firstSentenceOrder,
+          startUtt.lastSentenceOrder,
+        );
+        _emitPositionSeconds(targetMs ~/ 1000);
+        onBufferingChanged?.call(false, false);
+
+        await _audioPlayer.setSpeed(_speed);
+        await _audioPlayer.setQueue(
+          [
+            AudioQueueItem(
+              filePath: assembled.row.filePath,
+              tag: PlaybackSegmentTag(
+                segmentId: '${chapterId}_archive',
+                bookId: bookId,
+                chapterId: chapterId,
+                utteranceIndex: startIdx,
+                firstSentenceOrder: startUtt.firstSentenceOrder,
+                lastSentenceOrder: startUtt.lastSentenceOrder,
+                isArchive: true,
+              ),
+            ),
+          ],
+          initialIndex: 0,
+          initialPositionMs: targetMs,
+          autoPlay: true,
+        );
+        return;
+      }
+    }
+
     // Path B: File-based utterance playlist with baked silences and bounded lookahead append.
+    _protectedChapterId = chapterId;
+    _cacheManager.protectChapterUtterances(chapterId);
     await _initHybridTimelineAndBufferedSeconds(
       chapterId: chapterId,
       voiceId: voiceId,
@@ -374,13 +494,11 @@ class ChapterPlaybackCoordinator {
 
     onBufferingChanged?.call(false, true);
     _prefetchGeneration++;
-    try {
-      await _speech.cancelSynthesis();
-    } catch (_) {}
+    _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
     if (_generation != myGen) return null;
 
-    // Re-check cache in case background prefetch completed before cancelling.
+    // Re-check cache in case background pre-render completed before cancelling.
     final cachedAfterWait = await _cacheManager.lookupUtteranceCache(
       utteranceId: uttId,
       voiceId: voiceId,
@@ -406,33 +524,27 @@ class ChapterPlaybackCoordinator {
     final ready = await ensureEngineReady();
     if (!ready || _generation != myGen) return null;
 
-    final wavPath = await _cacheManager.buildUtteranceWavPath(
-      bookId: bookId,
-      chapterId: chapterId,
-      utteranceId: uttId,
-      voiceId: voiceId,
-      packingSignature: sig,
-    );
-    final info = await _speech.synthesizeToWav(
-      text: utt.speechText,
-      cacheWavPath: wavPath,
-      trailingPauseMs: utt.pauseMs,
-    );
+    UtteranceAudioCacheData? synthesized;
+    try {
+      synthesized = await _scheduler.getOrSynthesizeUtterance(
+        ownerId: 'playback',
+        priority: SynthesisPriority.high,
+        bookId: bookId,
+        chapterId: chapterId,
+        utteranceId: uttId,
+        voiceId: voiceId,
+        packingSignature: sig,
+        speechText: utt.speechText,
+        trailingPauseMs: utt.pauseMs,
+      );
+    } on SynthesisCancelledException {
+      onBufferingChanged?.call(false, false);
+      return null;
+    }
     onBufferingChanged?.call(false, false);
-    if (_generation != myGen || info == null) return null;
+    if (_generation != myGen || synthesized == null) return null;
 
-    final durMs = info.durationMs.toInt();
-    _utteranceDurationsMs[utteranceIndex] = durMs;
-    await _cacheManager.recordUtteranceCache(
-      bookId: bookId,
-      chapterId: chapterId,
-      utteranceId: uttId,
-      voiceId: voiceId,
-      packingSignature: sig,
-      filePath: info.filePath,
-      durationMs: durMs,
-      sizeBytes: info.sizeBytes.toInt(),
-    );
+    _utteranceDurationsMs[utteranceIndex] = synthesized.durationMs;
     await _refreshBufferedSeconds(
       chapterId: chapterId,
       voiceId: voiceId,
@@ -440,7 +552,7 @@ class ChapterPlaybackCoordinator {
     );
 
     return AudioQueueItem(
-      filePath: info.filePath,
+      filePath: synthesized.filePath,
       tag: PlaybackSegmentTag(
         segmentId: uttId,
         bookId: bookId,
@@ -671,7 +783,7 @@ class ChapterPlaybackCoordinator {
 
       if (!_nextChapterWarmupCompleted &&
           _remainingSpeakableCountAfter(_activeUtteranceIndex) <
-              lookaheadCount &&
+              effectiveLookaheadCount &&
           (shouldPrefetchNextChapter?.call() ?? true)) {
         await _warmupNextChapterFirstUtterance(
           bookId: bookId,
@@ -689,12 +801,13 @@ class ChapterPlaybackCoordinator {
   }
 
   int _remainingSpeakableCountAfter(int index) {
+    final target = effectiveLookaheadCount;
     var count = 0;
     for (var i = index + 1; i < _activeUtterances.length; i++) {
       if (_skippedUtteranceIndices.contains(i)) continue;
       if (_activeUtterances[i].isSpeakable) {
         count++;
-        if (count >= lookaheadCount) return count;
+        if (count >= target) return count;
       }
     }
     return count;
@@ -710,10 +823,11 @@ class ChapterPlaybackCoordinator {
     if (utterances.isEmpty) return null;
 
     final sig = _packingSignature;
+    final target = effectiveLookaheadCount;
     var speakableSeen = 0;
     for (
       var idx = _activeUtteranceIndex + 1;
-      idx < utterances.length && speakableSeen < lookaheadCount;
+      idx < utterances.length && speakableSeen < target;
       idx++
     ) {
       if (_generation != myGen || prefetchGen != _prefetchGeneration) {
@@ -815,23 +929,20 @@ class ChapterPlaybackCoordinator {
           return;
         }
 
-        final wavPath = await _cacheManager.buildUtteranceWavPath(
+        final cached = await _scheduler.getOrSynthesizeUtterance(
+          ownerId: 'playback',
+          priority: SynthesisPriority.high,
           bookId: targetBookId,
           chapterId: targetChapterId,
           utteranceId: uttId,
           voiceId: voiceId,
           packingSignature: sig,
-        );
-        if (prefetchGen != _prefetchGeneration || _generation != myGen) return;
-
-        final info = await _speech.synthesizeToWav(
-          text: targetUtt.speechText,
-          cacheWavPath: wavPath,
+          speechText: targetUtt.speechText,
           trailingPauseMs: targetUtt.pauseMs,
         );
         if (prefetchGen != _prefetchGeneration || _generation != myGen) return;
 
-        if (info == null) {
+        if (cached == null) {
           lastError = StateError('synthesizeToWav returned null');
           debugPrint(
             '[OnasPrefetch] null output for $uttId (attempt ${attempt + 1}/2)',
@@ -843,21 +954,10 @@ class ChapterPlaybackCoordinator {
           break;
         }
 
-        final durMs = info.durationMs.toInt();
-        await _cacheManager.recordUtteranceCache(
-          bookId: targetBookId,
-          chapterId: targetChapterId,
-          utteranceId: uttId,
-          voiceId: voiceId,
-          packingSignature: sig,
-          filePath: info.filePath,
-          durationMs: durMs,
-          sizeBytes: info.sizeBytes.toInt(),
-        );
         if (refreshActiveChapterMetrics &&
             targetChapterId == _activeChapterId) {
           if (targetUttIndex < _utteranceDurationsMs.length) {
-            _utteranceDurationsMs[targetUttIndex] = durMs;
+            _utteranceDurationsMs[targetUttIndex] = cached.durationMs;
           }
           await _refreshBufferedSeconds(
             chapterId: targetChapterId,
@@ -865,6 +965,8 @@ class ChapterPlaybackCoordinator {
             utterances: _activeUtterances,
           );
         }
+        return;
+      } on SynthesisCancelledException {
         return;
       } catch (e) {
         lastError = e;
@@ -1293,9 +1395,7 @@ class ChapterPlaybackCoordinator {
     _prefetchGeneration++;
     _waitingForTailAppend = false;
     _nextChapterWarmupCompleted = false;
-    try {
-      await _speech.cancelSynthesis();
-    } catch (_) {}
+    _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
 
     _activeUtteranceIndex = targetIdx;
@@ -1329,6 +1429,7 @@ class ChapterPlaybackCoordinator {
     _isRunning = false;
     _isPaused = false;
     _isArchiveMode = false;
+    _isPrerenderingArchive = false;
     _activeArchive = null;
     _waitingForTailAppend = false;
     _nextChapterWarmupCompleted = false;
@@ -1337,16 +1438,87 @@ class ChapterPlaybackCoordinator {
     _nextAppendUtteranceIndex = 0;
     _currentIntraUtteranceMs = 0;
     onBufferingChanged?.call(false, false);
-    try {
-      await _speech.cancelSynthesis();
-    } catch (_) {}
+    onPrerenderProgress?.call(0, 0);
+    _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
+    await _releaseProtectedChapter();
     try {
       await _audioPlayer.stop();
     } catch (_) {}
   }
 
+  Future<ChapterArchiveRecord?> _prerenderFullChapterArchive({
+    required String bookId,
+    required String chapterId,
+    required String voiceId,
+    required String packingSignature,
+    required List<PackedUtterance> utterances,
+    required int myGen,
+  }) async {
+    final speakables = [
+      for (var i = 0; i < utterances.length; i++)
+        if (utterances[i].isSpeakable) (i, utterances[i]),
+    ];
+    final total = speakables.length;
+    if (total == 0) return null;
+
+    _isPrerenderingArchive = true;
+    try {
+      final cachedMap = await _cacheManager.lookupChapterUtteranceCaches(
+        chapterId: chapterId,
+        voiceId: voiceId,
+        packingSignature: packingSignature,
+      );
+      if (_generation != myGen) return null;
+
+      var done = speakables
+          .where((e) => cachedMap.containsKey('${chapterId}_u_${e.$2.orderIndex}'))
+          .length;
+      onPrerenderProgress?.call(done, total);
+      final engineReady = await ensureEngineReady();
+      if (!engineReady || _generation != myGen) return null;
+
+      for (final (_, utt) in speakables) {
+        if (_generation != myGen) return null;
+        final uttId = '${chapterId}_u_${utt.orderIndex}';
+        if (cachedMap.containsKey(uttId)) {
+          continue;
+        }
+        try {
+          final cached = await _scheduler.getOrSynthesizeUtterance(
+            ownerId: 'playback',
+            priority: SynthesisPriority.high,
+            bookId: bookId,
+            chapterId: chapterId,
+            utteranceId: uttId,
+            voiceId: voiceId,
+            packingSignature: packingSignature,
+            speechText: utt.speechText,
+            trailingPauseMs: utt.pauseMs,
+          );
+          if (_generation != myGen || cached == null) return null;
+        } on SynthesisCancelledException {
+          return null;
+        }
+        done++;
+        onPrerenderProgress?.call(done, total);
+      }
+
+      if (_generation != myGen) return null;
+      return await _cacheManager.assembleChapterArchive(
+        bookId: bookId,
+        chapterId: chapterId,
+        voiceId: voiceId,
+        packingSignature: packingSignature,
+        utterances: utterances,
+      );
+    } finally {
+      _isPrerenderingArchive = false;
+    }
+  }
+
   Future<void> dispose() async {
+    await _cacheEventSub?.cancel();
     await _positionSub?.cancel();
     await stop();
   }

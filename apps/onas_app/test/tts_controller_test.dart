@@ -164,9 +164,9 @@ void main() {
       ),
     ).called(1);
 
-    when(mockService.cancelSynthesis()).thenAnswer((_) async {});
     await controller.stop();
-    verify(mockService.cancelSynthesis()).called(1);
+    expect(controller.isPreviewPlaying, isFalse);
+    verifyNever(mockService.cancelSynthesis());
     verify(mockPlayer.stop()).called(1);
   });
 }

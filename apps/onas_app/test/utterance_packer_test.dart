@@ -113,5 +113,32 @@ void main() {
       expect(packed.length, 2);
       expect(packed[0].speechText, 'Tôi đi.');
     });
+
+    test('default config raises minSyllables=10 and minChars=40', () {
+      const defaults = UtterancePackingConfig();
+      expect(defaults.minSyllables, 10);
+      expect(defaults.minChars, 40);
+
+      const inputs = [
+        PackableSentenceInput(
+          orderIndex: 0,
+          paragraphId: 'p1',
+          paragraphKind: 'body',
+          displayText: '“Chuyện gì thế anh?”',
+        ),
+        PackableSentenceInput(
+          orderIndex: 1,
+          paragraphId: 'p1',
+          paragraphKind: 'body',
+          displayText: 'Cô gái khẽ hỏi lại khi thấy mọi người đều im lặng.',
+        ),
+      ];
+      final packed = UtterancePacker.pack(inputs);
+      expect(packed.length, 1);
+      expect(
+        packed.first.speechText,
+        'Chuyện gì thế anh? Cô gái khẽ hỏi lại khi thấy mọi người đều im lặng.',
+      );
+    });
   });
 }

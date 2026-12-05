@@ -68,8 +68,8 @@ All screens wrap outer chrome in `SafeArea` and compute layout from `LayoutBuild
 ## 3. Core MVP Screens
 
 1. **Library**: Responsive book grid (`2` cols Compact, `3–4` cols Medium, `4–6` cols Desktop), EPUB import button (`>= 48dp`), search/filter, and per-book progress indicator.
-2. **Reader + Synced Audio Player**: Chapter TOC + Hybrid Editorial Reader (`Book Page` continuous paragraph prose via `TextSpan` inline highlighting, plus `Focus` mode for per-sentence follow-along) from `drift` (SQLite), with `Aa` reading appearance sheet (View Mode, Serif/Sans font, `15–24px` size persisted in Drift) and two-phase deterministic auto-scroll across chapter switches. Includes a persistent **Mini-Player** (above `NavigationBar` on Compact, bottom dock on Medium/Expanded) expanding into Full Player. Controls: Play/Pause (`>= 48x48dp`), `-15s / +15s`, speed (`0.8x`–`2.0x`), voice picker, sleep timer.
-3. **Voices & Engine Manager**: Manage offline models (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, Ngọc Huyền PR #234 and future voices), CPU thread count, and optional live streaming metrics (`TTFA`, `RTF`, `underruns`).
+2. **Reader + Synced Audio Player**: Chapter TOC + Hybrid Editorial Reader (`Book Page` continuous paragraph prose via `TextSpan` inline highlighting, plus `Focus` mode for per-sentence follow-along) from `drift` (SQLite), with `Aa` reading appearance sheet (View Mode, Serif/Sans font, `15–24px` size persisted in Drift) and two-phase deterministic auto-scroll across chapter switches. Includes a persistent **Mini-Player** (above `NavigationBar` on Compact, bottom dock on Medium/Expanded) expanding into Full Player. Controls: Play/Pause (`>= 48x48dp`), `-15s / +15s`, speed (`0.8x`–`2.0x`), sleep timer, offline pin.
+3. **Engine & Settings (`Engine & Cài đặt`)**: Manage offline models (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, Ngọc Huyền PR #234), CPU thread count, audio playback backend (`SoLoud` / `just_audio`), theme/light preset, live compute backend & `avgRTF` telemetry, synthesis policy, and pre-render queue status.
 
 ## 4. Accessibility & Responsive Verification Checklist
 
@@ -81,3 +81,18 @@ All screens wrap outer chrome in `SafeArea` and compute layout from `LayoutBuild
   - Tablet Portrait (`768x1024`) & Landscape (`1024x768`)
   - Foldable Dual-Pane (`840x900` with simulated center hinge `DisplayFeature`)
   - Desktop (`1440x900`)
+
+## 5. Adaptive Telemetry & Offline Pre-Render UX
+
+- **Engine Telemetry Card (`_EngineTelemetryCard` in `VoicesEngineScreen`)**:
+  - Header `HIỆU NĂNG XỬ LÝ (AI TTS)` with `Đặt lại số đo` (`>= 48dp` height).
+  - Compute backend badge combining vector icon + text (`Vulkan (GPU)` / `Metal (GPU)` with `Icons.bolt_rounded` and `palette.accentSoft`, or `CPU (Fallback)` with `Icons.developer_board_rounded` and `outline` border).
+  - Three responsive `OnasTheme.tabular` metric tiles (`RTF TRUNG BÌNH`, `PHẢN HỒI (TTFA)`, `ĐÃ ĐO`) that reflow cleanly via `Wrap` / `LayoutBuilder` on `375dp` and `2.0x` text scale. `avgRTF` classification: `< 0.85x` (`Mượt (Stream)`), `0.85x–1.29x` (`Đệm sâu (4 câu)`), `>= 1.30x` (`Chậm (Nên tạo trước)` using `palette.errorText`).
+  - `CHẾ ĐỘ PHÁT SÁCH NÓI` 3-segment control (`Tự động`, `Stream`, `Tạo trước`) persisted in Drift `AppSettings`.
+- **Pre-Render Playback Feedback (`FullPlayerView` & `ReaderScreen`)**:
+  - While pre-rendering the active chapter before playback starts, `FullPlayerView` surfaces sentence-level progress (`"Đang tạo âm thanh: X/Y câu (Z%)..."`) and a `3dp` `LinearProgressIndicator` (`palette.accent`), while keeping Play/Pause interactive to cancel/pause.
+  - When `avgRTF >= 1.30` triggers Auto Pre-render, show a non-blocking banner with a `"Đổi sang phát thử"` override action.
+- **Multi-Chapter Pre-Render Queue (`ReaderScreen` TOC + `VoicesEngineScreen`)**:
+  - Top of Chapter TOC provides `"Chuẩn bị nghe offline"` (`>= 48dp`) opening a quick-scope sheet (`3 chương tiếp theo`, `10 chương tiếp theo`, `Tất cả chương còn lại`).
+  - Completed chapters display `Icons.offline_pin_rounded` (`palette.accent`) in the TOC.
+  - Active/paused queue renders `_PreRenderQueueCard` with `Semantics(liveRegion: true)` progress, `Tạm dừng` / `Tiếp tục`, and `Hủy` (`>= 48dp` height, `>= 8dp` spacing), saving & pinning each finished chapter immediately.

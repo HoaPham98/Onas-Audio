@@ -5,6 +5,7 @@ import '../epub/epub_isolate_parser.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
+import '../services/engine_telemetry_tracker.dart';
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
 import 'onas_database.dart' hide Chapter, Sentence;
@@ -22,6 +23,11 @@ class PersistedAppSettings {
     this.readerViewMode = ReaderViewMode.bookPage,
     this.readerFontFamily = ReaderFontFamily.serif,
     this.readerFontSize = 18.0,
+    this.synthesisPolicy = PlaybackSynthesisPolicy.auto,
+    this.telemetryTotalSynthMs = 0,
+    this.telemetryTotalAudioMs = 0,
+    this.telemetrySampleCount = 0,
+    this.telemetryLastTtfaMs,
   });
 
   final ThemeMode themeMode;
@@ -34,6 +40,11 @@ class PersistedAppSettings {
   final ReaderViewMode readerViewMode;
   final ReaderFontFamily readerFontFamily;
   final double readerFontSize;
+  final PlaybackSynthesisPolicy synthesisPolicy;
+  final int telemetryTotalSynthMs;
+  final int telemetryTotalAudioMs;
+  final int telemetrySampleCount;
+  final double? telemetryLastTtfaMs;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -52,6 +63,11 @@ class AudiobookRepository {
   static const _kReaderViewMode = 'readerViewMode';
   static const _kReaderFontFamily = 'readerFontFamily';
   static const _kReaderFontSize = 'readerFontSize';
+  static const _kSynthesisPolicy = 'synthesisPolicy';
+  static const _kTelemetrySynthMs = 'telemetryTotalSynthMs';
+  static const _kTelemetryAudioMs = 'telemetryTotalAudioMs';
+  static const _kTelemetrySamples = 'telemetrySampleCount';
+  static const _kTelemetryLastTtfa = 'telemetryLastTtfaMs';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -475,6 +491,17 @@ class AudiobookRepository {
     );
     final readerFontSize =
         (double.tryParse(map[_kReaderFontSize] ?? '') ?? 18.0).clamp(15.0, 24.0);
+    final synthesisPolicy = PlaybackSynthesisPolicy.values.firstWhere(
+      (p) => p.name == map[_kSynthesisPolicy],
+      orElse: () => PlaybackSynthesisPolicy.auto,
+    );
+    final telemetryTotalSynthMs =
+        int.tryParse(map[_kTelemetrySynthMs] ?? '') ?? 0;
+    final telemetryTotalAudioMs =
+        int.tryParse(map[_kTelemetryAudioMs] ?? '') ?? 0;
+    final telemetrySampleCount =
+        int.tryParse(map[_kTelemetrySamples] ?? '') ?? 0;
+    final telemetryLastTtfaMs = double.tryParse(map[_kTelemetryLastTtfa] ?? '');
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -487,6 +514,11 @@ class AudiobookRepository {
       readerViewMode: readerViewMode,
       readerFontFamily: readerFontFamily,
       readerFontSize: readerFontSize,
+      synthesisPolicy: synthesisPolicy,
+      telemetryTotalSynthMs: telemetryTotalSynthMs,
+      telemetryTotalAudioMs: telemetryTotalAudioMs,
+      telemetrySampleCount: telemetrySampleCount,
+      telemetryLastTtfaMs: telemetryLastTtfaMs,
     );
   }
 
@@ -519,6 +551,24 @@ class AudiobookRepository {
 
   Future<void> saveReaderFontSize(double size) =>
       _putSetting(_kReaderFontSize, size.toString());
+
+  Future<void> saveSynthesisPolicy(PlaybackSynthesisPolicy policy) =>
+      _putSetting(_kSynthesisPolicy, policy.name);
+
+  Future<void> saveTelemetryTotals(
+    int synthMs,
+    int audioMs,
+    int samples,
+    double? ttfaMs,
+  ) async {
+    await _putSetting(_kTelemetrySynthMs, synthMs.toString());
+    await _putSetting(_kTelemetryAudioMs, audioMs.toString());
+    await _putSetting(_kTelemetrySamples, samples.toString());
+    await _putSetting(
+      _kTelemetryLastTtfa,
+      ttfaMs != null ? ttfaMs.toString() : '',
+    );
+  }
 
   Future<void> _putSetting(String key, String value) async {
     await _db

@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../controllers/player_controller.dart';
+import '../controllers/prerender_queue_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
 import '../models/audiobook_models.dart';
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
+import '../widgets/prerender_queue_card.dart';
 
 /// Reader workspace with chapter Table of Contents, Hybrid Editorial Book/Focus
 /// presentation, typography controls (`Aa`), and deterministic two-phase
@@ -18,11 +22,13 @@ class ReaderScreen extends StatefulWidget {
     required this.controller,
     required this.spec,
     this.themeController,
+    this.preRenderQueueController,
   });
 
   final PlayerController controller;
   final OnasAdaptiveSpec spec;
   final ThemeController? themeController;
+  final PreRenderQueueController? preRenderQueueController;
 
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
@@ -48,6 +54,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         child: _ChapterTocList(
           book: book,
           activeIndex: widget.controller.chapterIndex,
+          preRenderQueueController: widget.preRenderQueueController,
           onSelect: (index) {
             widget.controller.selectChapter(index);
             Navigator.of(ctx).pop();
@@ -83,6 +90,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         final tocPane = _ChapterTocList(
           book: book,
           activeIndex: widget.controller.chapterIndex,
+          preRenderQueueController: widget.preRenderQueueController,
           onSelect: widget.controller.selectChapter,
         );
 
@@ -117,72 +125,198 @@ class _ChapterTocList extends StatelessWidget {
     required this.book,
     required this.activeIndex,
     required this.onSelect,
+    this.preRenderQueueController,
   });
 
   final Audiobook book;
   final int activeIndex;
   final ValueChanged<int> onSelect;
+  final PreRenderQueueController? preRenderQueueController;
+
+  void _openPrepareOfflineSheet(BuildContext context) {
+    final queue = preRenderQueueController;
+    if (queue == null) return;
+    final remaining = book.chapters.sublist(
+      activeIndex.clamp(0, book.chapters.length),
+    );
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Chuẩn bị nghe offline',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.playlist_add_check_rounded),
+              title: const Text('3 chương tiếp theo'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(
+                  queue.enqueueChapters(
+                    book: book,
+                    chapters: remaining.take(3).toList(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.library_music_outlined),
+              title: const Text('10 chương tiếp theo'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(
+                  queue.enqueueChapters(
+                    book: book,
+                    chapters: remaining.take(10).toList(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.download_for_offline_outlined),
+              title: Text(
+                'Tất cả chương còn lại (${remaining.length} chương)',
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(
+                  queue.enqueueChapters(book: book, chapters: remaining),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
+    final queue = preRenderQueueController;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Mục lục • ${book.title}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Mục lục • ${book.title}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (queue != null)
+                OutlinedButton.icon(
+                  key: const Key('tocPrepareOfflineBtn'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () => _openPrepareOfflineSheet(context),
+                  icon: const Icon(Icons.download_for_offline_outlined),
+                  label: const Text('Chuẩn bị nghe offline'),
+                ),
+            ],
           ),
         ),
+        if (queue != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: PreRenderQueueCard(queue: queue, palette: palette),
+          ),
         const Divider(height: 1),
         Expanded(
-          child: ListView.builder(
-            key: const PageStorageKey<String>('reader_toc_list'),
-            itemCount: book.chapters.length,
-            itemBuilder: (context, index) {
-              final ch = book.chapters[index];
-              final selected = index == activeIndex;
-              return ListTile(
-                minTileHeight: 48,
-                selected: selected,
-                selectedTileColor: palette.accentSoft,
-                leading: Icon(
-                  selected
-                      ? Icons.play_circle_filled_rounded
-                      : Icons.article_outlined,
-                  color: selected ? palette.accent : palette.primary,
-                ),
-                title: Text(
-                  ch.title,
-                  style: TextStyle(
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: palette.foreground,
-                  ),
-                ),
-                trailing: Text(
-                  PlayerController.formatDuration(ch.totalDurationSeconds),
-                  style: OnasTheme.tabular(
-                    Theme.of(context).textTheme.labelSmall ??
-                        const TextStyle(fontSize: 11),
-                  ).copyWith(
-                    color: selected ? palette.foreground : palette.primary,
-                  ),
-                ),
-                onTap: () => onSelect(index),
-              );
-            },
-          ),
+          child: queue != null
+              ? ListenableBuilder(
+                  listenable: queue,
+                  builder: (context, _) => _buildChapterListView(palette, queue),
+                )
+              : _buildChapterListView(palette, null),
         ),
       ],
+    );
+  }
+
+  Widget _buildChapterListView(
+    OnasPalette palette,
+    PreRenderQueueController? queue,
+  ) {
+    return ListView.builder(
+      key: const PageStorageKey<String>('reader_toc_list'),
+      itemCount: book.chapters.length,
+      itemBuilder: (context, index) {
+        final ch = book.chapters[index];
+        final selected = index == activeIndex;
+        final isCached = queue?.isChapterCached(ch.id) ?? false;
+        return ListTile(
+          minTileHeight: 48,
+          selected: selected,
+          selectedTileColor: palette.accentSoft,
+          leading: Icon(
+            selected
+                ? Icons.play_circle_filled_rounded
+                : Icons.article_outlined,
+            color: selected ? palette.accent : palette.primary,
+          ),
+          title: Text(
+            ch.title,
+            style: TextStyle(
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: palette.foreground,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isCached) ...[
+                Icon(
+                  Icons.offline_pin_rounded,
+                  size: 16,
+                  color: palette.accent,
+                  semanticLabel: 'Đã tạo offline',
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                PlayerController.formatDuration(ch.totalDurationSeconds),
+                style: OnasTheme.tabular(
+                  Theme.of(context).textTheme.labelSmall ??
+                      const TextStyle(fontSize: 11),
+                ).copyWith(
+                  color: selected ? palette.foreground : palette.primary,
+                ),
+              ),
+            ],
+          ),
+          onTap: () => onSelect(index),
+        );
+      },
     );
   }
 }

@@ -43,6 +43,7 @@ pub struct EngineStatus {
     pub asset_root: Option<String>,
     pub threads: i32,
     pub build_version: String,
+    pub active_backend: Option<String>,
     pub last_error: Option<String>,
 }
 
@@ -265,6 +266,7 @@ impl EngineManager {
             asset_root: None,
             threads: 4,
             build_version,
+            active_backend: None,
             last_error: None,
         }));
 
@@ -431,10 +433,11 @@ fn run_synth_worker(
                 let res = init_session_on_worker(&asset_root, threads, &mut loaded, &mut g2p);
 
                 let final_status = match res {
-                    Ok(()) => update_status(&status, &sinks, |s| {
+                    Ok(backend) => update_status(&status, &sinks, |s| {
                         s.phase = EnginePhase::Ready;
                         s.asset_root = Some(asset_root.display().to_string());
                         s.threads = threads;
+                        s.active_backend = Some(backend);
                         s.last_error = None;
                     }),
                     Err(err) => {
@@ -442,6 +445,7 @@ fn run_synth_worker(
                         g2p = None;
                         update_status(&status, &sinks, |s| {
                             s.phase = EnginePhase::Error;
+                            s.active_backend = None;
                             s.last_error = Some(err.clone());
                         });
                         synth_busy.store(false, Ordering::Release);
@@ -519,7 +523,7 @@ fn init_session_on_worker(
     threads: i32,
     loaded: &mut Option<LoadedSession>,
     g2p: &mut Option<G2pFrontend>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let assets = check_assets(asset_root);
     if !assets.all_ready {
         let missing: Vec<String> = assets
@@ -554,7 +558,6 @@ fn init_session_on_worker(
     let c_family = ffi::c_string("vieneu_v3_turbo")?;
     let c_task = ffi::c_string("tts")?;
     let c_mode = ffi::c_string("streaming")?;
-    let c_backend = ffi::c_string("cpu")?;
 
     unsafe {
         let mut registry: *mut ffi::audiocpp_registry = ptr::null_mut();
@@ -582,25 +585,34 @@ fn init_session_on_worker(
             return Err(ffi::last_error_string(st));
         }
 
-        let backend_cfg = ffi::audiocpp_backend_config {
-            backend: c_backend.as_ptr(),
-            device: 0,
-            threads,
+        let (chosen_backend, session) = match create_session_with_fallback(|backend_name| {
+            let c_backend = ffi::c_string(backend_name)?;
+            let backend_cfg = ffi::audiocpp_backend_config {
+                backend: c_backend.as_ptr(),
+                device: 0,
+                threads,
+            };
+            let mut candidate: *mut ffi::audiocpp_session = ptr::null_mut();
+            let st = ffi::audiocpp_session_create(
+                model,
+                c_task.as_ptr(),
+                c_mode.as_ptr(),
+                &backend_cfg,
+                ptr::null(),
+                &mut candidate,
+            );
+            if st != ffi::AUDIOCPP_OK {
+                return Err(ffi::last_error_string(st));
+            }
+            Ok(candidate)
+        }) {
+            Ok((chosen, s)) => (chosen.to_string(), s),
+            Err(err) => {
+                ffi::audiocpp_model_free(model);
+                ffi::audiocpp_registry_free(registry);
+                return Err(err);
+            }
         };
-        let mut session: *mut ffi::audiocpp_session = ptr::null_mut();
-        let st = ffi::audiocpp_session_create(
-            model,
-            c_task.as_ptr(),
-            c_mode.as_ptr(),
-            &backend_cfg,
-            ptr::null(),
-            &mut session,
-        );
-        if st != ffi::AUDIOCPP_OK {
-            ffi::audiocpp_model_free(model);
-            ffi::audiocpp_registry_free(registry);
-            return Err(ffi::last_error_string(st));
-        }
 
         *loaded = Some(LoadedSession {
             registry,
@@ -609,10 +621,10 @@ fn init_session_on_worker(
             ref_codes_path: ref_codes_path.display().to_string(),
             speaker_emb_path: speaker_emb_path.display().to_string(),
         });
-    }
 
-    *g2p = Some(g2p_frontend);
-    Ok(())
+        *g2p = Some(g2p_frontend);
+        return Ok(chosen_backend);
+    }
 }
 
 struct StreamCallbackCtx<'a> {
@@ -861,9 +873,59 @@ fn run_synthesize_to_wav(
     ))
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const PREFERRED_GPU_BACKEND: &str = "metal";
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+const PREFERRED_GPU_BACKEND: &str = "vulkan";
+
+/// Attempts session creation with the platform GPU backend (`"vulkan"` or
+/// `"metal"`) first and automatically falls back to `"cpu"` if GPU init fails.
+fn create_session_with_fallback<T, F>(
+    mut try_backend: F,
+) -> Result<(&'static str, T), String>
+where
+    F: FnMut(&str) -> Result<T, String>,
+{
+    match try_backend(PREFERRED_GPU_BACKEND) {
+        Ok(session) => Ok((PREFERRED_GPU_BACKEND, session)),
+        Err(gpu_err) => try_backend("cpu").map(|s| ("cpu", s)).map_err(|cpu_err| {
+            format!(
+                "GPU ('{PREFERRED_GPU_BACKEND}') failed: {gpu_err}; CPU fallback failed: {cpu_err}"
+            )
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn create_session_with_fallback_prefers_best_and_falls_back_to_cpu() {
+        let mut calls = Vec::new();
+        let (chosen, val) = create_session_with_fallback(|b| {
+            calls.push(b.to_string());
+            Ok::<_, String>(42)
+        })
+        .unwrap();
+        assert_eq!(chosen, PREFERRED_GPU_BACKEND);
+        assert_eq!(val, 42);
+        assert_eq!(calls, vec![PREFERRED_GPU_BACKEND]);
+
+        let mut fallback_calls = Vec::new();
+        let (chosen, val) = create_session_with_fallback(|b| {
+            fallback_calls.push(b.to_string());
+            if b == PREFERRED_GPU_BACKEND {
+                Err("no gpu device".to_string())
+            } else {
+                Ok(7)
+            }
+        })
+        .unwrap();
+        assert_eq!(chosen, "cpu");
+        assert_eq!(val, 7);
+        assert_eq!(fallback_calls, vec![PREFERRED_GPU_BACKEND, "cpu"]);
+    }
 
     #[test]
     fn default_tts_request_options_mitigate_chunking_and_pauses() {

@@ -518,12 +518,14 @@ impl SseDecode for crate::engine::EngineStatus {
         let mut var_assetRoot = <Option<String>>::sse_decode(deserializer);
         let mut var_threads = <i32>::sse_decode(deserializer);
         let mut var_buildVersion = <String>::sse_decode(deserializer);
+        let mut var_activeBackend = <Option<String>>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
         return crate::engine::EngineStatus {
             phase: var_phase,
             asset_root: var_assetRoot,
             threads: var_threads,
             build_version: var_buildVersion,
+            active_backend: var_activeBackend,
             last_error: var_lastError,
         };
     }
@@ -845,6 +847,7 @@ impl flutter_rust_bridge::IntoDart for crate::engine::EngineStatus {
             self.asset_root.into_into_dart().into_dart(),
             self.threads.into_into_dart().into_dart(),
             self.build_version.into_into_dart().into_dart(),
+            self.active_backend.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1042,6 +1045,7 @@ impl SseEncode for crate::engine::EngineStatus {
         <Option<String>>::sse_encode(self.asset_root, serializer);
         <i32>::sse_encode(self.threads, serializer);
         <String>::sse_encode(self.build_version, serializer);
+        <Option<String>>::sse_encode(self.active_backend, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);
     }
 }

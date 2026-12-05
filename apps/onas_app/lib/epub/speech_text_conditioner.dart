@@ -83,6 +83,7 @@ class SpeechTextConditioner {
     speech = speech.replaceAllMapped(_elongatedLetters, (m) => m.group(1)!);
 
     speech = speech.replaceAll(_multiSpace, ' ').trim();
+    speech = _unwrapOuterQuotes(speech);
 
     if (isHeading || _looksLikeAllCapsVietnameseHeading(speech)) {
       speech = _toSentenceCasePreservingAcronyms(speech);
@@ -103,6 +104,31 @@ class SpeechTextConditioner {
       isSpeakable: true,
       estimatedSyllables: countSyllables(speech),
     );
+  }
+
+  static String _unwrapOuterQuotes(String text) {
+    const pairs = [
+      ('"', '"'),
+      ("'", "'"),
+      ('“', '”'),
+      ('‘', '’'),
+      ('«', '»'),
+    ];
+    var current = text.trim();
+    var stripped = true;
+    while (stripped && current.length >= 2) {
+      stripped = false;
+      for (final (open, close) in pairs) {
+        if (current.startsWith(open) && current.endsWith(close)) {
+          current = current
+              .substring(open.length, current.length - close.length)
+              .trim();
+          stripped = true;
+          break;
+        }
+      }
+    }
+    return current;
   }
 
   /// Estimates spoken syllable count by counting tokens with speakable letters/digits.

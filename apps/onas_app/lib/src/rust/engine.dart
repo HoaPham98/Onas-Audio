@@ -80,6 +80,7 @@ class EngineStatus {
   final String? assetRoot;
   final int threads;
   final String buildVersion;
+  final String? activeBackend;
   final String? lastError;
 
   const EngineStatus({
@@ -87,6 +88,7 @@ class EngineStatus {
     this.assetRoot,
     required this.threads,
     required this.buildVersion,
+    this.activeBackend,
     this.lastError,
   });
 
@@ -96,6 +98,7 @@ class EngineStatus {
       assetRoot.hashCode ^
       threads.hashCode ^
       buildVersion.hashCode ^
+      activeBackend.hashCode ^
       lastError.hashCode;
 
   @override
@@ -107,6 +110,7 @@ class EngineStatus {
           assetRoot == other.assetRoot &&
           threads == other.threads &&
           buildVersion == other.buildVersion &&
+          activeBackend == other.activeBackend &&
           lastError == other.lastError;
 }
 

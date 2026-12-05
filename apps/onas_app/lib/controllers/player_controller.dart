@@ -7,7 +7,9 @@ import '../data/audiobook_repository.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
+import '../services/engine_telemetry_tracker.dart';
 import '../services/speech_service.dart';
+import '../services/synthesis_scheduler.dart';
 import 'chapter_playback_coordinator.dart';
 
 /// Sentinel value for [PlayerController.sleepTimerMinutes] meaning
@@ -39,10 +41,13 @@ class PlayerController extends ChangeNotifier {
     AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
     Future<void> Function(AudioPlayerEngine)? onAudioEngineChanged,
     Future<String> Function()? assetRootResolver,
+    EngineTelemetryTracker? telemetryTracker,
+    SynthesisScheduler? synthesisScheduler,
   }) : _cacheManager = cacheManager,
        _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
        _onAudioEngineChanged = onAudioEngineChanged,
+       _telemetryTracker = telemetryTracker,
        _speed = initialSpeed.clamp(0.8, 2.0),
        _selectedVoice =
            (initialVoice != null && kOnasVoicePresets.contains(initialVoice))
@@ -60,6 +65,8 @@ class PlayerController extends ChangeNotifier {
         cacheManager: cacheManager,
         voiceIdProvider: () => voiceIdForPreset(_selectedVoice),
         assetRootResolver: assetRootResolver,
+        telemetryTracker: _telemetryTracker,
+        synthesisScheduler: synthesisScheduler,
         nextChapterIdProvider: () {
           final book = _activeBook;
           if (book == null || _chapterIndex + 1 >= book.chapters.length) {
@@ -75,6 +82,7 @@ class PlayerController extends ChangeNotifier {
         onPlaybackError: _handlePlaybackError,
         onBufferingChanged: _handleBufferingChanged,
         onBufferedSecondsChanged: _handleBufferedSecondsChanged,
+        onPrerenderProgress: _handlePrerenderProgress,
       );
     }
     if (initialBook != null) {
@@ -86,6 +94,7 @@ class PlayerController extends ChangeNotifier {
   final AudioCacheManager? _cacheManager;
   final AudioPlayerBackend? _audioPlayer;
   final Future<void> Function(AudioPlayerEngine)? _onAudioEngineChanged;
+  final EngineTelemetryTracker? _telemetryTracker;
   ChapterPlaybackCoordinator? _coordinator;
 
   Audiobook? _activeBook;
@@ -106,6 +115,8 @@ class PlayerController extends ChangeNotifier {
   bool _isInitializingEngine = false;
   bool _isBuffering = false;
   int _bufferedSecondsInChapter = 0;
+  int _prerenderDoneCount = 0;
+  int _prerenderTotalCount = 0;
 
   Audiobook? get activeBook => _activeBook;
   int get chapterIndex => _chapterIndex;
@@ -124,6 +135,13 @@ class PlayerController extends ChangeNotifier {
   bool get isInitializingEngine => _isInitializingEngine;
   bool get isBuffering => _isBuffering;
   int get bufferedSecondsInChapter => _bufferedSecondsInChapter;
+  int get prerenderDoneCount => _prerenderDoneCount;
+  int get prerenderTotalCount => _prerenderTotalCount;
+  bool get isPrerenderingChapter => _prerenderTotalCount > 0;
+  EngineTelemetryTracker? get telemetryTracker => _telemetryTracker;
+  bool get shouldShowSlowDeviceBanner =>
+      (_telemetryTracker?.shouldPrerenderChapter ?? false) &&
+      _telemetryTracker?.policy == PlaybackSynthesisPolicy.auto;
   bool get hasPreviousChapter => _chapterIndex > 0;
   bool get hasNextChapter =>
       _activeBook != null && _chapterIndex + 1 < _activeBook!.chapters.length;
@@ -576,6 +594,13 @@ class PlayerController extends ChangeNotifier {
   void _handleBufferedSecondsChanged(int bufferedSeconds) {
     if (_bufferedSecondsInChapter == bufferedSeconds) return;
     _bufferedSecondsInChapter = bufferedSeconds;
+    notifyListeners();
+  }
+
+  void _handlePrerenderProgress(int done, int total) {
+    if (_prerenderDoneCount == done && _prerenderTotalCount == total) return;
+    _prerenderDoneCount = done;
+    _prerenderTotalCount = total;
     notifyListeners();
   }
 

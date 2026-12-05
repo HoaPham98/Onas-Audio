@@ -32,5 +32,26 @@ void main() {
       expect(heading.isSpeakable, isTrue);
       expect(heading.speechText, 'Chương IV: bắt đầu');
     });
+
+    test('unwraps outer matching quotes from speechText while keeping displayText', () {
+      for (final pair in [
+        ('"Chuyện gì thế?"', 'Chuyện gì thế?'),
+        ("'Đi thôi nào.'", 'Đi thôi nào.'),
+        ('“Có đến, cô gái đó ở phòng 302.”', 'Có đến, cô gái đó ở phòng 302.'),
+        ('‘Thật sự ở đây à?’', 'Thật sự ở đây à?'),
+        ('«Không thể nào!»', 'Không thể nào!'),
+      ]) {
+        final cond = SpeechTextConditioner.condition(pair.$1);
+        expect(cond.isSpeakable, isTrue);
+        expect(cond.displayText, pair.$1);
+        expect(cond.speechText, pair.$2);
+      }
+
+      // Unmatched or internal quotes stay untouched.
+      final partial = SpeechTextConditioner.condition(
+        'Anh nói: "Đi thôi" rồi quay đi.',
+      );
+      expect(partial.speechText, 'Anh nói: "Đi thôi" rồi quay đi.');
+    });
   });
 }

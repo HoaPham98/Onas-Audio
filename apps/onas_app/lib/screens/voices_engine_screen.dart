@@ -1,25 +1,31 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/player_controller.dart';
+import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
 import '../services/audio_player_backend.dart';
+import '../services/engine_telemetry_tracker.dart';
+import '../services/speech_service.dart';
 import '../services/tts_asset_manager.dart';
 import '../theme/onas_theme.dart';
+import '../widgets/prerender_queue_card.dart';
 import 'poc_home_screen.dart';
 
-/// Voices, Theme, and Offline Engine Manager workspace integrating [TtsController]
-/// diagnostics alongside theme and voice preset preferences.
+/// Engine & Settings workspace integrating [TtsController] compute telemetry,
+/// adaptive synthesis policy, pre-render queue status, and theme preferences.
 class VoicesEngineScreen extends StatelessWidget {
   const VoicesEngineScreen({
     super.key,
     required this.ttsController,
     required this.themeController,
     required this.playerController,
+    this.preRenderQueueController,
   });
 
   final TtsController ttsController;
   final ThemeController themeController;
   final PlayerController playerController;
+  final PreRenderQueueController? preRenderQueueController;
 
   @override
   Widget build(BuildContext context) {
@@ -32,13 +38,25 @@ class VoicesEngineScreen extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            'Giọng đọc & Engine Offline',
+            'Engine & Cài đặt',
             style: Theme.of(
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         const SizedBox(height: 12),
+        _EngineTelemetryCard(
+          ttsController: ttsController,
+          palette: palette,
+        ),
+        if (preRenderQueueController != null) ...[
+          const SizedBox(height: 8),
+          PreRenderQueueCard(
+            queue: preRenderQueueController!,
+            palette: palette,
+          ),
+        ],
+        const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -347,6 +365,309 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _EngineTelemetryCard extends StatelessWidget {
+  const _EngineTelemetryCard({
+    required this.ttsController,
+    required this.palette,
+  });
+
+  final TtsController ttsController;
+  final OnasPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final tracker = ttsController.telemetryTracker;
+    return ListenableBuilder(
+      listenable: Listenable.merge([ttsController, tracker]),
+      builder: (context, _) {
+        final status = ttsController.engineStatus;
+        final backend = (tracker.activeBackend ?? status.activeBackend ?? '')
+            .toLowerCase();
+        final isGpu = backend == 'vulkan' || backend == 'metal';
+        final backendLabel = switch (backend) {
+          'vulkan' => 'Vulkan (GPU)',
+          'metal' => 'Metal (GPU)',
+          'cpu' => 'CPU (Fallback)',
+          _ =>
+            status.phase == EnginePhase.ready
+                ? 'Đang hoạt động'
+                : 'Chưa khởi tạo',
+        };
+        final backendIcon = isGpu
+            ? Icons.bolt_rounded
+            : Icons.developer_board_rounded;
+
+        final rtf = tracker.avgRtf;
+        final rtfValue = rtf != null ? '${rtf.toStringAsFixed(2)}x' : '—';
+        final String rtfSubtitle;
+        final Color rtfColor;
+        if (rtf == null) {
+          rtfSubtitle = 'Chưa có mẫu đo';
+          rtfColor = palette.primary;
+        } else if (rtf < EngineTelemetryTracker.deepBufferThresholdRtf) {
+          rtfSubtitle = 'Mượt (Stream)';
+          rtfColor = palette.secondary;
+        } else if (rtf < EngineTelemetryTracker.prerenderThresholdRtf) {
+          rtfSubtitle = 'Đệm sâu (4 câu)';
+          rtfColor = palette.secondary;
+        } else {
+          rtfSubtitle = 'Chậm (Nên tạo trước)';
+          rtfColor = palette.errorText;
+        }
+
+        final ttfa = tracker.lastTtfaMs;
+        final ttfaValue = ttfa != null ? '${ttfa.round()} ms' : '—';
+
+        return Card(
+          key: const Key('engineTelemetryCard'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'HIỆU NĂNG XỬ LÝ (AI TTS)',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: palette.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('resetTelemetryBtn'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: tracker.sampleCount > 0 ? tracker.reset : null,
+                      child: const Text('Đặt lại số đo'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      key: const Key('computeBackendBadge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isGpu ? palette.accentSoft : palette.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: isGpu
+                              ? palette.accent
+                              : Theme.of(context).colorScheme.outline,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            backendIcon,
+                            size: 16,
+                            color: isGpu ? palette.accent : palette.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            backendLabel,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: isGpu
+                                      ? palette.secondary
+                                      : palette.foreground,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      'audio.cpp ${status.buildVersion} · ${status.threads} luồng',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                    ),
+                  ],
+                ),
+                if (backend == 'cpu') ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'GPU chưa khả dụng trên bản build/thiết bị này, đang chạy CPU.',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final tileWidth = constraints.maxWidth >= 420
+                        ? (constraints.maxWidth - 16) / 3
+                        : (constraints.maxWidth >= 280
+                              ? (constraints.maxWidth - 8) / 2
+                              : constraints.maxWidth);
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(
+                          width: tileWidth,
+                          child: _TelemetryStatTile(
+                            key: const Key('avgRtfMetricTile'),
+                            label: 'RTF TRUNG BÌNH',
+                            value: rtfValue,
+                            subtitle: rtfSubtitle,
+                            subtitleColor: rtfColor,
+                            palette: palette,
+                          ),
+                        ),
+                        SizedBox(
+                          width: tileWidth,
+                          child: _TelemetryStatTile(
+                            label: 'PHẢN HỒI (TTFA)',
+                            value: ttfaValue,
+                            subtitle: ttfa != null
+                                ? 'Câu gần nhất'
+                                : 'Đang chờ',
+                            subtitleColor: palette.primary,
+                            palette: palette,
+                          ),
+                        ),
+                        SizedBox(
+                          width: tileWidth,
+                          child: _TelemetryStatTile(
+                            label: 'ĐÃ ĐO',
+                            value: '${tracker.sampleCount} câu',
+                            subtitle: 'Cộng dồn',
+                            subtitleColor: palette.primary,
+                            palette: palette,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'CHẾ ĐỘ PHÁT SÁCH NÓI',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  label: 'Chế độ phát sách nói',
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SegmentedButton<PlaybackSynthesisPolicy>(
+                      key: const Key('synthesisPolicyToggle'),
+                      segments: [
+                        for (final p in PlaybackSynthesisPolicy.values)
+                          ButtonSegment(value: p, label: Text(p.label)),
+                      ],
+                      selected: {tracker.policy},
+                      onSelectionChanged: (selected) {
+                        if (selected.isNotEmpty) {
+                          tracker.setPolicy(selected.first);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tự động: <0.85x phát ngay · 0.85–1.3x đệm sâu · >=1.3x tạo trước',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TelemetryStatTile extends StatelessWidget {
+  const _TelemetryStatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.subtitleColor,
+    required this.palette,
+  });
+
+  final String label;
+  final String value;
+  final String subtitle;
+  final Color subtitleColor;
+  final OnasPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: palette.background,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: palette.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: OnasTheme.tabular(
+                Theme.of(
+                      context,
+                    ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700) ??
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: subtitleColor),
+            ),
+          ],
         ),
       ),
     );

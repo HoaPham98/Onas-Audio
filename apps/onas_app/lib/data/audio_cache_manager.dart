@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,13 @@ import 'package:path_provider/path_provider.dart';
 import '../epub/utterance_packer.dart';
 import '../src/rust/api.dart' as rust_api;
 import 'onas_database.dart';
+
+typedef UtteranceCachedEvent = ({
+  String chapterId,
+  String utteranceId,
+  String voiceId,
+  String packingSignature,
+});
 
 class ChapterSegmentOffsetRecord {
   const ChapterSegmentOffsetRecord({
@@ -67,6 +75,52 @@ class AudioCacheManager {
   final Future<Directory> Function() _cacheRootProvider;
   final int maxCacheBytes;
   final MergeChapterWavFn _mergeChapterWav;
+
+  final Map<String, int> _protectedChapterRefCounts = <String, int>{};
+  final Map<String, Set<({String voiceId, String packingSignature})>>
+  _deferredCleanupTargets =
+      <String, Set<({String voiceId, String packingSignature})>>{};
+  final StreamController<UtteranceCachedEvent> _utteranceCachedController =
+      StreamController<UtteranceCachedEvent>.broadcast();
+
+  Stream<UtteranceCachedEvent> get onUtteranceCached =>
+      _utteranceCachedController.stream;
+
+  void protectChapterUtterances(String chapterId) {
+    _protectedChapterRefCounts[chapterId] =
+        (_protectedChapterRefCounts[chapterId] ?? 0) + 1;
+  }
+
+  Future<void> releaseChapterUtterances({
+    required String chapterId,
+    required String voiceId,
+    required String packingSignature,
+  }) async {
+    final current = _protectedChapterRefCounts[chapterId] ?? 0;
+    if (current <= 1) {
+      _protectedChapterRefCounts.remove(chapterId);
+      final targets = _deferredCleanupTargets.remove(chapterId);
+      if (targets == null || targets.isEmpty) return;
+      try {
+        for (final target in targets) {
+          final archive = await lookupChapterArchive(
+            chapterId: chapterId,
+            voiceId: target.voiceId,
+            packingSignature: target.packingSignature,
+          );
+          if (archive != null) {
+            await _cleanupUtteranceFragments(
+              chapterId: chapterId,
+              voiceId: target.voiceId,
+              packingSignature: target.packingSignature,
+            );
+          }
+        }
+      } catch (_) {}
+    } else {
+      _protectedChapterRefCounts[chapterId] = current - 1;
+    }
+  }
 
   static Future<Directory> _defaultCacheRoot() async {
     final supportDir = await getApplicationSupportDirectory();
@@ -145,6 +199,32 @@ class AudioCacheManager {
     return row;
   }
 
+  Future<Map<String, UtteranceAudioCacheData>> lookupChapterUtteranceCaches({
+    required String chapterId,
+    required String voiceId,
+    required String packingSignature,
+  }) async {
+    final rows =
+        await (_db.select(_db.utteranceAudioCache)..where(
+              (t) =>
+                  t.chapterId.equals(chapterId) &
+                  t.voiceId.equals(voiceId) &
+                  t.packingSignature.equals(packingSignature),
+            ))
+            .get();
+    final result = <String, UtteranceAudioCacheData>{};
+    for (final row in rows) {
+      if (!File(row.filePath).existsSync()) {
+        await (_db.delete(
+          _db.utteranceAudioCache,
+        )..where((t) => t.id.equals(row.id))).go();
+        continue;
+      }
+      result[row.utteranceId] = row;
+    }
+    return result;
+  }
+
   Future<ChapterArchiveRecord?> lookupChapterArchive({
     required String chapterId,
     required String voiceId,
@@ -215,6 +295,14 @@ class AudioCacheManager {
           ),
         );
     await enforceLruBudget();
+    if (!_utteranceCachedController.isClosed) {
+      _utteranceCachedController.add((
+        chapterId: chapterId,
+        utteranceId: utteranceId,
+        voiceId: voiceId,
+        packingSignature: packingSignature,
+      ));
+    }
   }
 
   Future<ChapterArchiveRecord?> assembleChapterArchive({
@@ -296,6 +384,7 @@ class AudioCacheManager {
 
     final id = '$chapterId::$voiceId::$packingSignature';
     final now = DateTime.now();
+    final isProtected = (_protectedChapterRefCounts[chapterId] ?? 0) > 0;
     await _db.transaction(() async {
       await _db
           .into(_db.chapterAudioArchives)
@@ -317,18 +406,29 @@ class AudioCacheManager {
               createdAt: Value(now),
             ),
           );
-      await (_db.delete(_db.utteranceAudioCache)
-            ..where(
-              (t) =>
-                  t.chapterId.equals(chapterId) &
-                  t.voiceId.equals(voiceId) &
-                  t.packingSignature.equals(packingSignature),
-            ))
-          .go();
+      if (!isProtected) {
+        await (_db.delete(_db.utteranceAudioCache)
+              ..where(
+                (t) =>
+                    t.chapterId.equals(chapterId) &
+                    t.voiceId.equals(voiceId) &
+                    t.packingSignature.equals(packingSignature),
+              ))
+            .go();
+      }
     });
 
-    for (final row in cachedRows) {
-      await _deleteFileQuietly(row.filePath);
+    if (isProtected) {
+      _deferredCleanupTargets
+          .putIfAbsent(
+            chapterId,
+            () => <({String voiceId, String packingSignature})>{},
+          )
+          .add((voiceId: voiceId, packingSignature: packingSignature));
+    } else {
+      for (final row in cachedRows) {
+        await _deleteFileQuietly(row.filePath);
+      }
     }
 
     await enforceLruBudget();
@@ -337,6 +437,32 @@ class AudioCacheManager {
       voiceId: voiceId,
       packingSignature: packingSignature,
     );
+  }
+
+  Future<void> _cleanupUtteranceFragments({
+    required String chapterId,
+    required String voiceId,
+    required String packingSignature,
+  }) async {
+    final rows =
+        await (_db.select(_db.utteranceAudioCache)..where(
+              (t) =>
+                  t.chapterId.equals(chapterId) &
+                  t.voiceId.equals(voiceId) &
+                  t.packingSignature.equals(packingSignature),
+            ))
+            .get();
+    if (rows.isEmpty) return;
+    await (_db.delete(_db.utteranceAudioCache)..where(
+          (t) =>
+              t.chapterId.equals(chapterId) &
+              t.voiceId.equals(voiceId) &
+              t.packingSignature.equals(packingSignature),
+        ))
+        .go();
+    for (final row in rows) {
+      await _deleteFileQuietly(row.filePath);
+    }
   }
 
   Future<void> setChapterPinned({

@@ -3,73 +3,195 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 
+const String _frbBridgeAssetName = 'src/rust/frb_generated.io.dart';
+
 void main(List<String> args) async {
   await build(args, (input, output) async {
+    if (_isTruthyEnv('ONAS_SKIP_NATIVE_BUILD')) {
+      return;
+    }
+
     final targetOS = input.config.buildCodeAssets
         ? input.config.code.targetOS
         : OS.current;
-    final defaultBinDir = targetOS == OS.android
-        ? (Directory(
-                  r'D:\projects\audio.cpp\build-vieneu-android-arm64-vulkan\bin',
-                ).existsSync()
-                ? r'D:\projects\audio.cpp\build-vieneu-android-arm64-vulkan\bin'
-                : r'D:\projects\audio.cpp\build-vieneu-android-arm64\bin')
-        : r'D:\projects\audio.cpp\build-vieneu\bin';
-    final audiocppBinDir =
-        Platform.environment['AUDIOCPP_BIN_DIR'] ?? defaultBinDir;
 
-    if (input.config.buildCodeAssets) {
-      final libName = targetOS.dylibFileName('audiocpp');
-      final srcFile = File('$audiocppBinDir${Platform.pathSeparator}$libName');
-      if (!await srcFile.exists()) {
-        throw StateError(
-          'Prebuilt audiocpp library not found at ${srcFile.path}. '
-          'Set AUDIOCPP_BIN_DIR to the directory containing $libName.',
+    final prebuiltDir = Platform.environment['ONAS_PREBUILT_DIR']?.trim();
+    if (prebuiltDir != null && prebuiltDir.isNotEmpty) {
+      if (input.config.buildCodeAssets) {
+        await _bundlePrebuiltNativeAssets(
+          input: input,
+          output: output,
+          targetOS: targetOS,
+          prebuiltDir: prebuiltDir,
         );
       }
+      return;
+    }
 
-      final dstUri = input.outputDirectory.resolve(libName);
-      await srcFile.copy(File.fromUri(dstUri).path);
+    final repoRoot = Directory.fromUri(input.packageRoot.resolve('../..')).path;
+    final libName = targetOS == OS.iOS
+        ? 'libaudiocpp.a'
+        : targetOS.dylibFileName('audiocpp');
+    final envAudiocppDir = Platform.environment['AUDIOCPP_BIN_DIR']?.trim();
+    final audiocppBinDir = (envAudiocppDir != null && envAudiocppDir.isNotEmpty)
+        ? envAudiocppDir
+        : _resolveDefaultAudiocppBinDir(repoRoot, targetOS, libName);
 
-      output.assets.code.add(
-        CodeAsset(
-          package: input.packageName,
-          name: 'audiocpp',
-          linkMode: DynamicLoadingBundled(),
-          file: dstUri,
-        ),
-        routing: const ToAppBundle(),
+    if (input.config.buildCodeAssets && targetOS != OS.iOS) {
+      await _bundleDynamicAudiocppAssets(
+        input: input,
+        output: output,
+        targetOS: targetOS,
+        binDir: audiocppBinDir,
       );
-      output.dependencies.add(srcFile.uri);
-
-      if (targetOS == OS.android) {
-        for (final runtimeLib in const ['libc++_shared.so', 'libomp.so']) {
-          final runtimeSrc = File(
-            '$audiocppBinDir${Platform.pathSeparator}$runtimeLib',
-          );
-          if (await runtimeSrc.exists()) {
-            final runtimeDst = input.outputDirectory.resolve(runtimeLib);
-            await runtimeSrc.copy(File.fromUri(runtimeDst).path);
-            output.assets.code.add(
-              CodeAsset(
-                package: input.packageName,
-                name: runtimeLib,
-                linkMode: DynamicLoadingBundled(),
-                file: runtimeDst,
-              ),
-              routing: const ToAppBundle(),
-            );
-            output.dependencies.add(runtimeSrc.uri);
-          }
-        }
-      }
     }
 
     await FlutterRustBridgeNativeAssetsBuilder(
       cratePath: '../../crates/onas-core',
-      extraCargoEnvironmentVariables: {
-        'AUDIOCPP_BIN_DIR': audiocppBinDir,
-      },
+      extraCargoEnvironmentVariables: {'AUDIOCPP_BIN_DIR': audiocppBinDir},
     ).run(input: input, output: output);
   });
+}
+
+bool _isTruthyEnv(String name) {
+  final raw = Platform.environment[name]?.trim().toLowerCase();
+  return raw == '1' || raw == 'true' || raw == 'yes';
+}
+
+Future<void> _bundlePrebuiltNativeAssets({
+  required BuildInput input,
+  required BuildOutputBuilder output,
+  required OS targetOS,
+  required String prebuiltDir,
+}) async {
+  final rustLibName = targetOS.dylibFileName('onas_core');
+  await _copyAndAddCodeAsset(
+    input: input,
+    output: output,
+    srcDir: prebuiltDir,
+    fileName: rustLibName,
+    assetName: _frbBridgeAssetName,
+    missingHint: 'Set ONAS_PREBUILT_DIR to a directory containing $rustLibName.',
+  );
+
+  if (targetOS != OS.iOS) {
+    await _bundleDynamicAudiocppAssets(
+      input: input,
+      output: output,
+      targetOS: targetOS,
+      binDir: prebuiltDir,
+    );
+  }
+}
+
+Future<void> _bundleDynamicAudiocppAssets({
+  required BuildInput input,
+  required BuildOutputBuilder output,
+  required OS targetOS,
+  required String binDir,
+}) async {
+  final libName = targetOS.dylibFileName('audiocpp');
+  await _copyAndAddCodeAsset(
+    input: input,
+    output: output,
+    srcDir: binDir,
+    fileName: libName,
+    assetName: 'audiocpp',
+    missingHint:
+        'Set AUDIOCPP_BIN_DIR (or ONAS_PREBUILT_DIR) to the directory containing $libName.',
+  );
+
+  if (targetOS == OS.android) {
+    for (final runtimeLib in const ['libc++_shared.so', 'libomp.so']) {
+      final runtimeSrc = File('$binDir${Platform.pathSeparator}$runtimeLib');
+      if (await runtimeSrc.exists()) {
+        await _copyAndAddCodeAsset(
+          input: input,
+          output: output,
+          srcDir: binDir,
+          fileName: runtimeLib,
+          assetName: runtimeLib,
+          missingHint: '',
+        );
+      }
+    }
+  }
+}
+
+Future<void> _copyAndAddCodeAsset({
+  required BuildInput input,
+  required BuildOutputBuilder output,
+  required String srcDir,
+  required String fileName,
+  required String assetName,
+  required String missingHint,
+}) async {
+  final srcFile = File('$srcDir${Platform.pathSeparator}$fileName');
+  if (!await srcFile.exists()) {
+    throw StateError(
+      'Prebuilt library not found at ${srcFile.path}. $missingHint'.trim(),
+    );
+  }
+
+  final dstUri = input.outputDirectory.resolve(fileName);
+  await srcFile.copy(File.fromUri(dstUri).path);
+
+  output.assets.code.add(
+    CodeAsset(
+      package: input.packageName,
+      name: assetName,
+      linkMode: DynamicLoadingBundled(),
+      file: dstUri,
+    ),
+    routing: const ToAppBundle(),
+  );
+  output.dependencies.add(srcFile.uri);
+}
+
+String _resolveDefaultAudiocppBinDir(
+  String repoRoot,
+  OS targetOS,
+  String libName,
+) {
+  final subDirs = switch (targetOS) {
+    OS.android => const [
+      'build-vieneu-android-arm64-vulkan/bin',
+      'build-vieneu-android-arm64/bin',
+    ],
+    OS.windows => const ['build-vieneu-vulkan/bin', 'build-vieneu/bin'],
+    OS.linux => const [
+      'build-vieneu-linux-vulkan/bin',
+      'build-vieneu-linux/bin',
+      'build-vieneu/bin',
+    ],
+    OS.macOS => const [
+      'build-vieneu-macos-metal/bin',
+      'build-vieneu-macos/bin',
+      'build-vieneu/bin',
+    ],
+    OS.iOS => const [
+      'build-vieneu-ios-metal/bin',
+      'build-vieneu-ios/bin',
+      'build-vieneu/bin',
+    ],
+    _ => const ['build-vieneu/bin'],
+  };
+
+  final roots = [
+    '$repoRoot${Platform.pathSeparator}third_party${Platform.pathSeparator}audio.cpp',
+    '${Directory(repoRoot).parent.path}${Platform.pathSeparator}audio.cpp',
+  ];
+
+  final candidates = <String>[
+    for (final root in roots)
+      for (final sub in subDirs)
+        '$root${Platform.pathSeparator}${sub.replaceAll('/', Platform.pathSeparator)}',
+  ];
+
+  for (final dir in candidates) {
+    if (File('$dir${Platform.pathSeparator}$libName').existsSync()) {
+      return dir;
+    }
+  }
+  return candidates.first;
 }

@@ -1,0 +1,159 @@
+name: Tier 2 - Onas App CI & Release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  flutter-test:
+    runs-on: ubuntu-latest
+    env:
+      ONAS_SKIP_NATIVE_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Dart/Flutter dependencies
+        working-directory: apps/onas_app
+        run: flutter pub get
+      - name: Analyze & Run Mocked Flutter Tests
+        working-directory: apps/onas_app
+        run: |
+          dart analyze
+          flutter test
+
+  check-native-cache:
+    needs: flutter-test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      native_hash: ${{ steps.hash.outputs.NATIVE_HASH }}
+      cache_hit: ${{ steps.probe.outputs.hit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - id: hash
+        run: python3 scripts/native_hash.py --github-output "$GITHUB_OUTPUT"
+      - id: probe
+        run: |
+          HIT="true"
+          for TARGET in windows-x64 android-arm64 ios-arm64; do
+            ASSET="onas-native-${TARGET}-${{ steps.hash.outputs.NATIVE_HASH }}.tar.gz"
+            if ! gh release download native-cache -p "$ASSET" -D /tmp/probe >/dev/null 2>&1; then
+              HIT="false"
+              break
+            fi
+          done
+          echo "hit=${HIT}" >> "$GITHUB_OUTPUT"
+
+  ensure-native-bundle:
+    needs: check-native-cache
+    if: needs.check-native-cache.outputs.cache_hit != 'true'
+    uses: ./.github/workflows/native-bundle.yml
+    secrets: inherit
+
+  build-app:
+    needs: [check-native-cache, ensure-native-bundle]
+    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-bundle.result == 'success' || needs.ensure-native-bundle.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            os: windows-latest
+          - target: android-arm64
+            os: ubuntu-latest
+          - target: ios-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NATIVE_HASH: ${{ needs.check-native-cache.outputs.native_hash }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Download & verify prebuilt native bundle
+        shell: bash
+        run: |
+          mkdir -p prebuilt-native
+          BUNDLE="onas-native-${{ matrix.target }}-${NATIVE_HASH}.tar.gz"
+          gh release download native-cache -p "$BUNDLE" -p "${BUNDLE}.sha256" -D /tmp/dl
+          (cd /tmp/dl && sha256sum -c "${BUNDLE}.sha256")
+          tar -xzf "/tmp/dl/${BUNDLE}" -C prebuilt-native
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Java 17 (Android)
+        if: matrix.target == 'android-arm64'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter packages
+        working-directory: apps/onas_app
+        run: flutter pub get
+
+      - name: Build Windows Release (Cargo-free via ONAS_PREBUILT_DIR)
+        if: matrix.target == 'windows-x64'
+        working-directory: apps/onas_app
+        env:
+          ONAS_PREBUILT_DIR: ${{ github.workspace }}\prebuilt-native
+        run: flutter build windows --release
+
+      - name: Build Android APK & AAB (Cargo-free via ONAS_PREBUILT_DIR)
+        if: matrix.target == 'android-arm64'
+        working-directory: apps/onas_app
+        env:
+          ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          flutter build appbundle --release --target-platform android-arm64
+
+      - name: Build iOS unsigned (Cargo-free via ONAS_PREBUILT_DIR)
+        if: matrix.target == 'ios-arm64'
+        working-directory: apps/onas_app
+        env:
+          ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
+        run: flutter build ios --release --no-codesign
+
+      - name: Upload Windows artifact
+        if: matrix.target == 'windows-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onas-windows-x64
+          path: apps/onas_app/build/windows/x64/runner/Release/
+
+      - name: Upload Android artifacts
+        if: matrix.target == 'android-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onas-android-arm64
+          path: |
+            apps/onas_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/onas_app/build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload iOS unsigned artifact
+        if: matrix.target == 'ios-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onas-ios-arm64-unsigned
+          path: apps/onas_app/build/ios/iphoneos/Runner.app

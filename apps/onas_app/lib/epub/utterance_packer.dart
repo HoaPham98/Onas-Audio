@@ -6,8 +6,8 @@ import 'speech_text_conditioner.dart';
 /// into TTS-safe utterances for `VieNeu-TTS v3 Turbo`.
 class UtterancePackingConfig {
   const UtterancePackingConfig({
-    this.minSyllables = 5,
-    this.minChars = 20,
+    this.minSyllables = 10,
+    this.minChars = 40,
     this.maxClauseChars = 220,
     this.pauseMs = 500,
     this.sceneBreakPauseMs = 800,
@@ -21,7 +21,7 @@ class UtterancePackingConfig {
 
   /// Canonical signature used to detect stale cached `tts_utterances` rows.
   String get signature =>
-      's$minSyllables-c$minChars-m$maxClauseChars-p$pauseMs-b$sceneBreakPauseMs-v2';
+      's$minSyllables-c$minChars-m$maxClauseChars-p$pauseMs-b$sceneBreakPauseMs-v3';
 
   Map<String, dynamic> toJson() => {
     'minSyllables': minSyllables,
@@ -33,8 +33,8 @@ class UtterancePackingConfig {
 
   factory UtterancePackingConfig.fromJson(Map<String, dynamic> json) {
     return UtterancePackingConfig(
-      minSyllables: (json['minSyllables'] as num?)?.toInt() ?? 5,
-      minChars: (json['minChars'] as num?)?.toInt() ?? 20,
+      minSyllables: (json['minSyllables'] as num?)?.toInt() ?? 10,
+      minChars: (json['minChars'] as num?)?.toInt() ?? 40,
       maxClauseChars: (json['maxClauseChars'] as num?)?.toInt() ?? 220,
       pauseMs: (json['pauseMs'] as num?)?.toInt() ?? 500,
       sceneBreakPauseMs: (json['sceneBreakPauseMs'] as num?)?.toInt() ?? 800,

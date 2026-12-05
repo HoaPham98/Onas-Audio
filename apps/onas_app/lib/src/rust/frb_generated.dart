@@ -535,14 +535,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EngineStatus dco_decode_engine_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return EngineStatus(
       phase: dco_decode_engine_phase(arr[0]),
       assetRoot: dco_decode_opt_String(arr[1]),
       threads: dco_decode_i_32(arr[2]),
       buildVersion: dco_decode_String(arr[3]),
-      lastError: dco_decode_opt_String(arr[4]),
+      activeBackend: dco_decode_opt_String(arr[4]),
+      lastError: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -797,12 +798,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_assetRoot = sse_decode_opt_String(deserializer);
     var var_threads = sse_decode_i_32(deserializer);
     var var_buildVersion = sse_decode_String(deserializer);
+    var var_activeBackend = sse_decode_opt_String(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
     return EngineStatus(
       phase: var_phase,
       assetRoot: var_assetRoot,
       threads: var_threads,
       buildVersion: var_buildVersion,
+      activeBackend: var_activeBackend,
       lastError: var_lastError,
     );
   }
@@ -1108,6 +1111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.assetRoot, serializer);
     sse_encode_i_32(self.threads, serializer);
     sse_encode_String(self.buildVersion, serializer);
+    sse_encode_opt_String(self.activeBackend, serializer);
     sse_encode_opt_String(self.lastError, serializer);
   }
 

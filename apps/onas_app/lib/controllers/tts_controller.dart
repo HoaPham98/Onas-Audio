@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/audio_player_backend.dart';
+import '../services/engine_telemetry_tracker.dart';
 import '../services/speech_service.dart';
+import '../services/synthesis_scheduler.dart';
 import '../services/tts_asset_manager.dart';
 
 class TtsPreset {
@@ -33,9 +35,18 @@ class TtsController extends ChangeNotifier {
     AudioPlayerBackend? audioPlayer,
     AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
     TtsAssetManager? assetManager,
+    EngineTelemetryTracker? telemetryTracker,
+    SynthesisScheduler? synthesisScheduler,
   }) : _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
-       _assetManager = assetManager ?? TtsAssetManager(_service) {
+       _assetManager = assetManager ?? TtsAssetManager(_service),
+       _telemetryTracker = telemetryTracker ?? EngineTelemetryTracker() {
+    _synthesisScheduler =
+        synthesisScheduler ??
+        SynthesisScheduler(
+          speechService: _service,
+          telemetryTracker: _telemetryTracker,
+        );
     _previewSub = _audioPlayer?.positionStream.listen((snap) {
       final playing = snap.isPlaying && !snap.isCompleted;
       if (_isPreviewPlaying != playing) {
@@ -48,9 +59,12 @@ class TtsController extends ChangeNotifier {
   final SpeechEngineService _service;
   final AudioPlayerBackend? _audioPlayer;
   final TtsAssetManager _assetManager;
+  final EngineTelemetryTracker _telemetryTracker;
+  late final SynthesisScheduler _synthesisScheduler;
   AudioPlayerEngine _audioPlayerEngine;
 
   TtsAssetManager get assetManager => _assetManager;
+  EngineTelemetryTracker get telemetryTracker => _telemetryTracker;
 
   StreamSubscription<EngineStatus>? _statusSub;
   StreamSubscription<StreamingMetricsEvent>? _metricsSub;
@@ -121,6 +135,7 @@ class TtsController extends ChangeNotifier {
       _assetRoot = await _assetManager.resolveAssetRoot();
       await verifyAssets(_assetRoot);
       _engineStatus = await _service.getStatus();
+      _telemetryTracker.setActiveBackend(_engineStatus.activeBackend);
     } catch (err) {
       _appendLog('Bootstrap failed: $err');
     }
@@ -185,15 +200,19 @@ class TtsController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _engineStatus = await _service.initEngine(
+      final ready = await _synthesisScheduler.ensureEngineReady(
         assetRoot: _assetRoot,
-        threads: _threads,
+        onBackendDetected: _telemetryTracker.setActiveBackend,
+        onStatusResolved: (status) => _engineStatus = status,
       );
-      _appendLog('Engine initialized and warm.');
+      _appendLog(
+        ready ? 'Engine initialized and warm.' : 'Engine init incomplete.',
+      );
     } catch (err) {
       _appendLog('initEngine failed: $err');
       try {
         _engineStatus = await _service.getStatus();
+        _telemetryTracker.setActiveBackend(_engineStatus.activeBackend);
       } catch (_) {}
     }
     notifyListeners();
@@ -207,11 +226,22 @@ class TtsController extends ChangeNotifier {
         Directory.systemTemp.path,
         'onas_tts_preview.wav',
       );
-      final wav = await _service.synthesizeToWav(
+      final sw = Stopwatch()..start();
+      final wav = await _synthesisScheduler.synthesizeToWav(
+        ownerId: 'preview',
+        priority: SynthesisPriority.high,
         text: text,
         cacheWavPath: previewPath,
         trailingPauseMs: 0,
       );
+      sw.stop();
+      if (wav != null && wav.durationMs > BigInt.zero) {
+        _telemetryTracker.recordSynthesis(
+          synthMs: sw.elapsedMilliseconds.clamp(1, 1 << 30),
+          audioMs: wav.durationMs.toInt(),
+          ttfaMs: _metrics?.ttfaMs,
+        );
+      }
       if (wav != null && _audioPlayer != null) {
         await _audioPlayer.setQueue(
           [
@@ -233,7 +263,7 @@ class TtsController extends ChangeNotifier {
 
   Future<void> stop() async {
     try {
-      await _service.cancelSynthesis();
+      _synthesisScheduler.cancelOwner('preview');
       await _audioPlayer?.stop();
       _isPreviewPlaying = false;
       _appendLog('Stop requested: synthesis cancelled and preview stopped.');
@@ -245,6 +275,7 @@ class TtsController extends ChangeNotifier {
 
   void _onStatusEvent(EngineStatus status) {
     _engineStatus = status;
+    _telemetryTracker.setActiveBackend(status.activeBackend);
     if (status.lastError != null && status.lastError!.isNotEmpty) {
       _appendLog('ERROR: ${status.lastError}');
     }

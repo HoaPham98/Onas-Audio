@@ -1,0 +1,244 @@
+name: Tier 1 - Native Bundle (audio.cpp + onas-core)
+
+on:
+  workflow_call:
+    outputs:
+      audiocpp_sha:
+        description: Submodule commit SHA (12-char)
+        value: ${{ jobs.compute-hashes.outputs.audiocpp_sha }}
+      native_hash:
+        description: Combined native bundle hash (12-char)
+        value: ${{ jobs.compute-hashes.outputs.native_hash }}
+  push:
+    branches: [main]
+    paths:
+      - 'third_party/audio.cpp'
+      - 'crates/onas-core/**'
+      - 'Cargo.lock'
+      - 'apps/onas_app/lib/src/rust/frb_generated.dart'
+      - 'scripts/native_hash.py'
+      - '.github/workflows/native-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compute-hashes:
+    runs-on: ubuntu-latest
+    outputs:
+      audiocpp_sha: ${{ steps.hash.outputs.AUDIOCPP_SHA }}
+      native_hash: ${{ steps.hash.outputs.NATIVE_HASH }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - id: hash
+        run: python3 scripts/native_hash.py --github-output "$GITHUB_OUTPUT"
+
+  build-native:
+    needs: compute-hashes
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+          - target: android-arm64
+            os: ubuntu-latest
+            rust_target: aarch64-linux-android
+          - target: ios-arm64
+            os: macos-latest
+            rust_target: aarch64-apple-ios
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUDIOCPP_SHA: ${{ needs.compute-hashes.outputs.audiocpp_sha }}
+      NATIVE_HASH: ${{ needs.compute-hashes.outputs.native_hash }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Ensure rolling native-cache GitHub Release exists
+        shell: bash
+        run: |
+          if ! gh release view native-cache >/dev/null 2>&1; then
+            gh release create native-cache \
+              --prerelease \
+              --title "Prebuilt Native Cache" \
+              --notes "Automated Tier-1 prebuilt native bundles for Onas."
+          fi
+
+      - name: Check if final onas-native bundle already exists
+        id: check-native
+        shell: bash
+        run: |
+          BUNDLE="onas-native-${{ matrix.target }}-${NATIVE_HASH}.tar.gz"
+          if gh release download native-cache -p "$BUNDLE" -D /tmp/check_native >/dev/null 2>&1; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check if cached audiocpp C++ archive exists
+        id: check-cpp
+        if: steps.check-native.outputs.hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p audiocpp-bin
+          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_SHA}.tar.gz"
+          if gh release download native-cache -p "$CPP_ARC" -p "${CPP_ARC}.sha256" -D /tmp/cpp_dl >/dev/null 2>&1; then
+            (cd /tmp/cpp_dl && sha256sum -c "${CPP_ARC}.sha256")
+            tar -xzf "/tmp/cpp_dl/${CPP_ARC}" -C audiocpp-bin
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout audio.cpp submodule (non-recursive) on C++ cache miss
+        if: steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        shell: bash
+        run: git submodule update --init third_party/audio.cpp
+
+      - name: Setup Vulkan SDK & Ninja (Windows x64)
+        if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        uses: humbletim/setup-vulkan-sdk@v1.2.0
+        with:
+          vulkan-query-version: 1.4.304.0
+          vulkan-components: Vulkan-Headers,Vulkan-Loader,glslc
+          cache-vulkan-sdk: true
+
+      - name: Build audiocpp (Windows x64 Vulkan)
+        if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        shell: pwsh
+        run: |
+          cmake -S third_party/audio.cpp -B build-cpp `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DAUDIOCPP_BUILD_C_API=ON `
+            -DAUDIOCPP_BUILD_C_API_STATIC=OFF `
+            -DAUDIOCPP_MODEL_SET=custom `
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo `
+            -DGGML_VULKAN=ON
+          cmake --build build-cpp --config Release --target audiocpp -j 4
+          Copy-Item build-cpp/bin/Release/audiocpp.dll audiocpp-bin/ -Force
+          Copy-Item build-cpp/bin/Release/audiocpp.lib audiocpp-bin/ -Force
+
+      - name: Setup Android NDK (Android arm64)
+        if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true'
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+
+      - name: Build audiocpp (Android arm64 Vulkan)
+        if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        shell: bash
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          NDK="${{ steps.setup-ndk.outputs.ndk-path }}"
+          cmake -G Ninja -S third_party/audio.cpp -B build-cpp \
+            -DCMAKE_TOOLCHAIN_FILE="${NDK}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DAUDIOCPP_BUILD_C_API=ON \
+            -DAUDIOCPP_BUILD_C_API_STATIC=OFF \
+            -DAUDIOCPP_MODEL_SET=custom \
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DGGML_VULKAN=ON \
+            -DGGML_OPENMP=ON
+          cmake --build build-cpp --target audiocpp -j 4
+          cp build-cpp/bin/libaudiocpp.so audiocpp-bin/
+          cp "${NDK}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" audiocpp-bin/
+          OMP_SO=$(find "${NDK}/toolchains/llvm/prebuilt/linux-x86_64/lib" -name "libomp.so" -path "*aarch64*" | head -n 1)
+          if [ -n "$OMP_SO" ]; then cp "$OMP_SO" audiocpp-bin/; fi
+
+      - name: Build audiocpp static archive (iOS arm64 Metal)
+        if: matrix.target == 'ios-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        shell: bash
+        run: |
+          cmake -S third_party/audio.cpp -B build-cpp \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DAUDIOCPP_BUILD_C_API=ON \
+            -DAUDIOCPP_BUILD_C_API_STATIC=ON \
+            -DAUDIOCPP_MODEL_SET=custom \
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DGGML_METAL=ON \
+            -DGGML_METAL_EMBED_LIBRARY=ON \
+            -DENGINE_ENABLE_OPENMP=OFF \
+            -DENGINE_ENABLE_ANE=OFF
+          cmake --build build-cpp --config Release --target audiocpp_static -j 4
+          ARCHIVES=$(find build-cpp -name "*.a" ! -name "libaudiocpp.a" | sort -u)
+          libtool -static -o audiocpp-bin/libaudiocpp.a build-cpp/bin/Release/libaudiocpp.a $ARCHIVES
+
+      - name: Upload cached audiocpp archive to native-cache release
+        if: steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        shell: bash
+        run: |
+          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_SHA}.tar.gz"
+          tar -czf "$CPP_ARC" -C audiocpp-bin .
+          sha256sum "$CPP_ARC" > "${CPP_ARC}.sha256"
+          gh release upload native-cache "$CPP_ARC" "${CPP_ARC}.sha256" --clobber
+
+      - name: Setup Rust toolchain
+        if: steps.check-native.outputs.hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build and test crates/onas-core (Windows x64)
+        if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true'
+        shell: pwsh
+        run: |
+          $env:AUDIOCPP_BIN_DIR = "${{ github.workspace }}\audiocpp-bin"
+          cargo test --manifest-path crates/onas-core/Cargo.toml
+          cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
+          New-Item -ItemType Directory -Force -Path native-out | Out-Null
+          Copy-Item "target/${{ matrix.rust_target }}/release/onas_core.dll" native-out/ -Force
+          Copy-Item "audiocpp-bin/audiocpp.dll" native-out/ -Force
+
+      - name: Build crates/onas-core (Android arm64)
+        if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true'
+        shell: bash
+        run: |
+          NDK="${{ steps.setup-ndk.outputs.ndk-path }}"
+          TOOLCHAIN="${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export AUDIOCPP_BIN_DIR="${{ github.workspace }}/audiocpp-bin"
+          export CC_aarch64_linux_android="${TOOLCHAIN}/aarch64-linux-android29-clang"
+          export CXX_aarch64_linux_android="${TOOLCHAIN}/aarch64-linux-android29-clang++"
+          export AR_aarch64_linux_android="${TOOLCHAIN}/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${TOOLCHAIN}/aarch64-linux-android29-clang"
+          cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
+          mkdir -p native-out
+          cp "target/${{ matrix.rust_target }}/release/libonas_core.so" native-out/
+          cp audiocpp-bin/libaudiocpp.so native-out/
+          cp audiocpp-bin/libc++_shared.so native-out/
+          if [ -f audiocpp-bin/libomp.so ]; then cp audiocpp-bin/libomp.so native-out/; fi
+
+      - name: Build crates/onas-core (iOS arm64)
+        if: matrix.target == 'ios-arm64' && steps.check-native.outputs.hit != 'true'
+        shell: bash
+        run: |
+          export AUDIOCPP_BIN_DIR="${{ github.workspace }}/audiocpp-bin"
+          export IPHONEOS_DEPLOYMENT_TARGET=15.0
+          cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
+          mkdir -p native-out
+          cp "target/${{ matrix.rust_target }}/release/libonas_core.dylib" native-out/
+
+      - name: Package and upload onas-native bundle to native-cache release
+        if: steps.check-native.outputs.hit != 'true'
+        shell: bash
+        run: |
+          BUNDLE="onas-native-${{ matrix.target }}-${NATIVE_HASH}.tar.gz"
+          tar -czf "$BUNDLE" -C native-out .
+          sha256sum "$BUNDLE" > "${BUNDLE}.sha256"
+          gh release upload native-cache "$BUNDLE" "${BUNDLE}.sha256" --clobber

@@ -1,10 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onas_app/data/audio_cache_manager.dart';
 import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/epub/epub_isolate_parser.dart';
 import 'package:onas_app/epub/utterance_packer.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/engine_telemetry_tracker.dart';
+import 'package:onas_app/src/rust/api.dart' as rust_api;
 import 'package:onas_app/theme/onas_theme.dart';
 
 void main() {
@@ -187,5 +192,242 @@ void main() {
       expect(settings.readerFontFamily, ReaderFontFamily.sans);
       expect(settings.readerFontSize, 21.0);
     });
+
+    test('persists synthesis policy and telemetry totals', () async {
+      await repo.saveSynthesisPolicy(PlaybackSynthesisPolicy.alwaysPrerender);
+      await repo.saveTelemetryTotals(4500, 3000, 3, 420.5);
+
+      final settings = await repo.loadAppSettings();
+      expect(settings.synthesisPolicy, PlaybackSynthesisPolicy.alwaysPrerender);
+      expect(settings.telemetryTotalSynthMs, 4500);
+      expect(settings.telemetryTotalAudioMs, 3000);
+      expect(settings.telemetrySampleCount, 3);
+      expect(settings.telemetryLastTtfaMs, 420.5);
+    });
+  });
+
+  group('EngineTelemetryTracker', () {
+    test('computes cumulative avgRtf and adaptive thresholds', () {
+      final tracker = EngineTelemetryTracker();
+      expect(tracker.avgRtf, isNull);
+      expect(tracker.effectiveLookaheadCount, 2);
+      expect(tracker.shouldPrerenderChapter, isFalse);
+
+      // Fast device (< 0.85) -> N=2, stream
+      tracker.recordSynthesis(synthMs: 500, audioMs: 1000, ttfaMs: 180);
+      expect(tracker.avgRtf, closeTo(0.5, 0.001));
+      expect(tracker.effectiveLookaheadCount, 2);
+      expect(tracker.shouldPrerenderChapter, isFalse);
+      expect(tracker.lastTtfaMs, 180);
+
+      // Borderline device (0.85 <= avgRtf < 1.30) -> N=4, stream
+      tracker.recordSynthesis(synthMs: 1500, audioMs: 1000);
+      // totalSynth=2000, totalAudio=2000 -> avgRtf=1.0
+      expect(tracker.avgRtf, closeTo(1.0, 0.001));
+      expect(tracker.effectiveLookaheadCount, 4);
+      expect(tracker.shouldPrerenderChapter, isFalse);
+
+      // Slow device (>= 1.30) -> pre-render chapter
+      tracker.recordSynthesis(synthMs: 2500, audioMs: 1000);
+      // totalSynth=4500, totalAudio=3000 -> avgRtf=1.5
+      expect(tracker.avgRtf, closeTo(1.5, 0.001));
+      expect(tracker.shouldPrerenderChapter, isTrue);
+
+      // Manual override alwaysStream bypasses pre-render
+      tracker.setPolicy(PlaybackSynthesisPolicy.alwaysStream);
+      expect(tracker.shouldPrerenderChapter, isFalse);
+
+      // Reset clears cumulative totals
+      tracker.reset();
+      expect(tracker.avgRtf, isNull);
+      expect(tracker.sampleCount, 0);
+      expect(tracker.lastTtfaMs, isNull);
+    });
+  });
+
+  group('AudioCacheManager protection & batch lookup', () {
+    test(
+      'supports batch lookup, LRU pin protection, onUtteranceCached stream, and deferred fragment cleanup',
+      () async {
+        final cacheRoot = await Directory.systemTemp.createTemp(
+          'onas_cache_protect_',
+        );
+        try {
+          await db.into(db.books).insert(
+            BooksCompanion.insert(
+              id: 'b_cache',
+              title: 'Book Cache',
+              author: 'Author',
+              coverColor: 0xFF112233,
+            ),
+          );
+          await db.into(db.chapters).insert(
+            ChaptersCompanion.insert(
+              id: 'c_cache',
+              bookId: 'b_cache',
+              orderIndex: 0,
+              title: 'Ch Cache',
+            ),
+          );
+
+          final cache = AudioCacheManager(
+            db,
+            cacheRootProvider: () async => cacheRoot,
+            maxCacheBytes: 150,
+            mergeChapterWavFn: ({
+              required segments,
+              required outputPath,
+              required defaultSampleRate,
+            }) async {
+              await File(outputPath).parent.create(recursive: true);
+              await File(outputPath).writeAsBytes(List<int>.filled(60, 9));
+              return rust_api.MergedChapterInfo(
+                filePath: outputPath,
+                durationMs: BigInt.from(2000),
+                sizeBytes: BigInt.from(60),
+                segmentOffsets: [
+                  rust_api.ChapterSegmentOffset(
+                    index: 0,
+                    startMs: BigInt.zero,
+                    endMs: BigInt.from(1000),
+                  ),
+                  rust_api.ChapterSegmentOffset(
+                    index: 1,
+                    startMs: BigInt.from(1000),
+                    endMs: BigInt.from(2000),
+                  ),
+                ],
+              );
+            },
+          );
+
+          final events = <UtteranceCachedEvent>[];
+          final sub = cache.onUtteranceCached.listen(events.add);
+
+          // Old unpinned entry (100 bytes) that should be evicted when budget tightens.
+          final oldPath = await cache.buildUtteranceWavPath(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'old_u',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+          );
+          await File(oldPath).writeAsBytes(List<int>.filled(100, 1));
+          await cache.recordUtteranceCache(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'old_u',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+            filePath: oldPath,
+            durationMs: 500,
+            sizeBytes: 100,
+            pinned: false,
+            accessedAt: DateTime(2025, 1, 1),
+          );
+
+          // Pinned pre-render fragments (2 x 60 bytes = 120 bytes > 150 total with old_u).
+          final u0Path = await cache.buildUtteranceWavPath(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'c_cache_u_0',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+          );
+          await File(u0Path).writeAsBytes(List<int>.filled(60, 2));
+          await cache.recordUtteranceCache(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'c_cache_u_0',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+            filePath: u0Path,
+            durationMs: 1000,
+            sizeBytes: 60,
+            pinned: true,
+          );
+
+          final u1Path = await cache.buildUtteranceWavPath(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'c_cache_u_1',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+          );
+          await File(u1Path).writeAsBytes(List<int>.filled(60, 3));
+          await cache.recordUtteranceCache(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            utteranceId: 'c_cache_u_1',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+            filePath: u1Path,
+            durationMs: 1000,
+            sizeBytes: 60,
+            pinned: true,
+          );
+
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          expect(events.length, 3);
+          expect(events.last.utteranceId, 'c_cache_u_1');
+
+          // Batch lookup sees pinned fragments intact while old unpinned entry was evicted.
+          final batch = await cache.lookupChapterUtteranceCaches(
+            chapterId: 'c_cache',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+          );
+          expect(batch.containsKey('old_u'), isFalse);
+          expect(batch.keys, containsAll(['c_cache_u_0', 'c_cache_u_1']));
+
+          // Protect chapter while Path B is playing, then assemble archive.
+          cache.protectChapterUtterances('c_cache');
+          final assembled = await cache.assembleChapterArchive(
+            bookId: 'b_cache',
+            chapterId: 'c_cache',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+            pinned: true,
+            utterances: const [
+              PackedUtterance(
+                orderIndex: 0,
+                firstSentenceOrder: 0,
+                lastSentenceOrder: 0,
+                speechText: 'One.',
+                pauseMs: 0,
+                isSpeakable: true,
+              ),
+              PackedUtterance(
+                orderIndex: 1,
+                firstSentenceOrder: 1,
+                lastSentenceOrder: 1,
+                speechText: 'Two.',
+                pauseMs: 0,
+                isSpeakable: true,
+              ),
+            ],
+          );
+          expect(assembled, isNotNull);
+          expect(File(u0Path).existsSync(), isTrue);
+          expect(File(u1Path).existsSync(), isTrue);
+
+          // Releasing chapter cleans up redundant fragments while keeping archive.
+          await cache.releaseChapterUtterances(
+            chapterId: 'c_cache',
+            voiceId: 'v1',
+            packingSignature: 'sig',
+          );
+          expect(File(u0Path).existsSync(), isFalse);
+          expect(File(u1Path).existsSync(), isFalse);
+          expect(File(assembled!.row.filePath).existsSync(), isTrue);
+
+          await sub.cancel();
+        } finally {
+          if (cacheRoot.existsSync()) {
+            await cacheRoot.delete(recursive: true);
+          }
+        }
+      },
+    );
   });
 }

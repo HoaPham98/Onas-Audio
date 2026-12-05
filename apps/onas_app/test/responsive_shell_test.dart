@@ -8,7 +8,9 @@ import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/main.dart';
 import 'package:onas_app/models/audiobook_models.dart';
+import 'package:onas_app/screens/voices_engine_screen.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 import 'package:onas_app/widgets/player_sheets.dart';
@@ -385,6 +387,71 @@ void main() {
 
         ctrl.dispose();
         themeCtrl.dispose();
+      },
+    );
+
+    testWidgets(
+      'VoicesEngineScreen displays Engine & Cài đặt telemetry card and policy toggle',
+      (WidgetTester tester) async {
+        final telemetry = EngineTelemetryTracker(
+          initialActiveBackend: 'vulkan',
+          initialTotalSynthMs: 1200,
+          initialTotalAudioMs: 2000,
+          initialSampleCount: 2,
+          initialLastTtfaMs: 310,
+        );
+        final mockSpeech = MockSpeechEngineService();
+        when(
+          mockSpeech.subscribeStatus(),
+        ).thenAnswer((_) => const Stream<EngineStatus>.empty());
+        when(
+          mockSpeech.subscribeMetrics(),
+        ).thenAnswer((_) => const Stream<StreamingMetricsEvent>.empty());
+        final ttsCtrl = TtsController(
+          mockSpeech,
+          telemetryTracker: telemetry,
+        );
+        final themeCtrl = ThemeController();
+        final playerCtrl = PlayerController(
+          telemetryTracker: telemetry,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OnasTheme.light(),
+            home: Scaffold(
+              body: VoicesEngineScreen(
+                ttsController: ttsCtrl,
+                themeController: themeCtrl,
+                playerController: playerCtrl,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Engine & Cài đặt'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('engineTelemetryCard')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('computeBackendBadge')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('avgRtfMetricTile')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('synthesisPolicyToggle')),
+          findsOneWidget,
+        );
+
+        playerCtrl.dispose();
+        ttsCtrl.dispose();
+        themeCtrl.dispose();
+        telemetry.dispose();
       },
     );
   });

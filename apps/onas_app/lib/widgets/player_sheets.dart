@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controllers/player_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
 import '../models/audiobook_models.dart';
+import '../services/engine_telemetry_tracker.dart';
 import '../theme/onas_theme.dart';
 
 /// Persistent Mini-Player dock displayed above bottom nav (Compact) or at the
@@ -381,7 +382,8 @@ class _PlayerContextPane extends StatelessWidget {
         ),
         if (controller.isChapterPinned ||
             controller.isInitializingEngine ||
-            controller.isBuffering) ...[
+            controller.isBuffering ||
+            controller.isPrerenderingChapter) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -391,7 +393,9 @@ class _PlayerContextPane extends StatelessWidget {
               border: Border.all(color: palette.border),
             ),
             child: Text(
-              controller.isInitializingEngine
+              controller.isPrerenderingChapter
+                  ? 'Đang tạo âm thanh: ${controller.prerenderDoneCount}/${controller.prerenderTotalCount} câu (${((controller.prerenderDoneCount / controller.prerenderTotalCount) * 100).round()}%)...'
+                  : controller.isInitializingEngine
                   ? 'Đang khởi tạo giọng đọc offline...'
                   : controller.isBuffering
                   ? 'Đang chuẩn bị âm thanh...'
@@ -399,6 +403,58 @@ class _PlayerContextPane extends StatelessWidget {
               style: Theme.of(
                 context,
               ).textTheme.labelSmall?.copyWith(color: palette.secondary),
+            ),
+          ),
+          if (controller.isPrerenderingChapter) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: 220,
+              child: LinearProgressIndicator(
+                key: const Key('fullPlayerPrerenderProgress'),
+                semanticsLabel: 'Tiến độ tạo âm thanh chương',
+                value:
+                    controller.prerenderDoneCount /
+                    controller.prerenderTotalCount,
+                minHeight: 3,
+                color: palette.accent,
+              ),
+            ),
+          ],
+        ],
+        if (controller.shouldShowSlowDeviceBanner) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('fullPlayerSlowDeviceBanner'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: palette.accentSoft,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.border),
+            ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.center,
+              children: [
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    'Máy đang xử lý chậm (${controller.telemetryTracker?.avgRtf?.toStringAsFixed(2) ?? '1.3+'}x). Đã tự chuyển sang tạo trước chương.',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.secondary),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => controller.telemetryTracker?.setPolicy(
+                    PlaybackSynthesisPolicy.alwaysStream,
+                  ),
+                  child: const Text('Đổi sang phát thử'),
+                ),
+              ],
             ),
           ),
         ],

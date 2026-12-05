@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/library_controller.dart';
 import '../controllers/player_controller.dart';
+import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
 import '../models/audiobook_models.dart';
@@ -22,12 +23,14 @@ class OnasShellScreen extends StatefulWidget {
     required this.playerController,
     required this.ttsController,
     required this.themeController,
+    this.preRenderQueueController,
   });
 
   final LibraryController libraryController;
   final PlayerController playerController;
   final TtsController ttsController;
   final ThemeController themeController;
+  final PreRenderQueueController? preRenderQueueController;
 
   @override
   State<OnasShellScreen> createState() => _OnasShellScreenState();
@@ -87,11 +90,13 @@ class _OnasShellScreenState extends State<OnasShellScreen> {
               controller: widget.playerController,
               spec: spec,
               themeController: widget.themeController,
+              preRenderQueueController: widget.preRenderQueueController,
             ),
             VoicesEngineScreen(
               ttsController: widget.ttsController,
               themeController: widget.themeController,
               playerController: widget.playerController,
+              preRenderQueueController: widget.preRenderQueueController,
             ),
           ],
         );
