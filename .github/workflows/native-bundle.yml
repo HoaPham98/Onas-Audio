@@ -154,6 +154,11 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ninja-build
           NDK="${{ steps.setup-ndk.outputs.ndk-path }}"
+          GLSLC="${NDK}/shader-tools/linux-x86_64/glslc"
+          if [ ! -x "$GLSLC" ]; then
+            sudo apt-get install -y glslc
+            GLSLC=$(command -v glslc)
+          fi
           cmake -G Ninja -S third_party/audio.cpp -B build-cpp \
             -DCMAKE_TOOLCHAIN_FILE="${NDK}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
@@ -166,7 +171,8 @@ jobs:
             -DAUDIOCPP_MODEL_SET=custom \
             -DAUDIOCPP_MODELS=vieneu_v3_turbo \
             -DGGML_VULKAN=ON \
-            -DGGML_OPENMP=ON
+            -DGGML_OPENMP=ON \
+            -DVulkan_GLSLC_EXECUTABLE="$GLSLC"
           cmake --build build-cpp --target audiocpp -j 4
           cp build-cpp/bin/libaudiocpp.so audiocpp-bin/
           cp "${NDK}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" audiocpp-bin/
@@ -177,7 +183,7 @@ jobs:
         if: matrix.target == 'ios-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: bash
         run: |
-          cmake -S third_party/audio.cpp -B build-cpp \
+          cmake -G Xcode -S third_party/audio.cpp -B build-cpp \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
@@ -192,8 +198,9 @@ jobs:
             -DENGINE_ENABLE_OPENMP=OFF \
             -DENGINE_ENABLE_ANE=OFF
           cmake --build build-cpp --config Release --target audiocpp_static -j 4
+          MAIN_LIB=$(find build-cpp/bin -name "libaudiocpp.a" | head -n 1)
           ARCHIVES=$(find build-cpp -name "*.a" ! -name "libaudiocpp.a" | sort -u)
-          libtool -static -o audiocpp-bin/libaudiocpp.a build-cpp/bin/Release/libaudiocpp.a $ARCHIVES
+          libtool -static -o audiocpp-bin/libaudiocpp.a "$MAIN_LIB" $ARCHIVES
 
       - name: Upload cached audiocpp archive to native-cache release
         if: steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'

@@ -23,9 +23,12 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Install Dart/Flutter dependencies
+      - name: Install Dart/Flutter dependencies & enable native skip marker
         working-directory: apps/onas_app
-        run: flutter pub get
+        run: |
+          flutter pub get
+          mkdir -p .dart_tool
+          touch .dart_tool/onas_skip_native
       - name: Analyze & Run Mocked Flutter Tests
         working-directory: apps/onas_app
         run: |
@@ -90,11 +93,11 @@ jobs:
       - name: Download & verify prebuilt native bundle
         shell: bash
         run: |
-          mkdir -p prebuilt-native
+          mkdir -p apps/onas_app/.dart_tool/onas_prebuilt
           BUNDLE="onas-native-${{ matrix.target }}-${NATIVE_HASH}.tar.gz"
           gh release download native-cache -p "$BUNDLE" -p "${BUNDLE}.sha256" -D /tmp/dl
           (cd /tmp/dl && sha256sum -c "${BUNDLE}.sha256")
-          tar -xzf "/tmp/dl/${BUNDLE}" -C prebuilt-native
+          tar -xzf "/tmp/dl/${BUNDLE}" -C apps/onas_app/.dart_tool/onas_prebuilt
 
       - uses: subosito/flutter-action@v2
         with:

@@ -7,7 +7,10 @@ const String _frbBridgeAssetName = 'src/rust/frb_generated.io.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
-    if (_isTruthyEnv('ONAS_SKIP_NATIVE_BUILD')) {
+    final skipMarker = File.fromUri(
+      input.packageRoot.resolve('.dart_tool/onas_skip_native'),
+    );
+    if (_isTruthyEnv('ONAS_SKIP_NATIVE_BUILD') || skipMarker.existsSync()) {
       return;
     }
 
@@ -15,7 +18,13 @@ void main(List<String> args) async {
         ? input.config.code.targetOS
         : OS.current;
 
-    final prebuiltDir = Platform.environment['ONAS_PREBUILT_DIR']?.trim();
+    final envPrebuiltDir = Platform.environment['ONAS_PREBUILT_DIR']?.trim();
+    final localPrebuiltDir = Directory.fromUri(
+      input.packageRoot.resolve('.dart_tool/onas_prebuilt'),
+    );
+    final prebuiltDir = (envPrebuiltDir != null && envPrebuiltDir.isNotEmpty)
+        ? envPrebuiltDir
+        : (localPrebuiltDir.existsSync() ? localPrebuiltDir.path : null);
     if (prebuiltDir != null && prebuiltDir.isNotEmpty) {
       if (input.config.buildCodeAssets) {
         await _bundlePrebuiltNativeAssets(
