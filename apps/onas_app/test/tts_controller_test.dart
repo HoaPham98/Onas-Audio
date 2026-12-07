@@ -5,6 +5,8 @@ import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/device_compute_specs.dart';
+import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
 
@@ -96,6 +98,7 @@ void main() {
       mockService.initEngine(
         assetRoot: anyNamed('assetRoot'),
         threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
       ),
     ).thenAnswer(
       (_) async => const EngineStatus(
@@ -168,5 +171,73 @@ void main() {
     expect(controller.isPreviewPlaying, isFalse);
     verifyNever(mockService.cancelSynthesis());
     verify(mockPlayer.stop()).called(1);
+  });
+
+  test('setComputeBackend and setThreads persist, reset telemetry, and hot-reinit', () async {
+    final savedBackends = <ComputeBackendPreference>[];
+    final savedThreads = <int>[];
+    final tracker = EngineTelemetryTracker(
+      initialTotalSynthMs: 1000,
+      initialTotalAudioMs: 1000,
+      initialSampleCount: 2,
+      initialLastTtfaMs: 120.0,
+    );
+    const specs = DeviceComputeSpecs(logicalCores: 16, isApplePlatform: false);
+    final customCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      telemetryTracker: tracker,
+      deviceSpecs: specs,
+      onComputeBackendChanged: (b) async => savedBackends.add(b),
+      onThreadsChanged: (t) async => savedThreads.add(t),
+    );
+    addTearDown(customCtrl.dispose);
+
+    expect(customCtrl.computeBackend, ComputeBackendPreference.cpu);
+    expect(customCtrl.threads, 8); // 16 ~/ 2 = 8
+
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+      ),
+    ).thenAnswer((inv) async {
+      final t = inv.namedArguments[#threads] as int;
+      final b = inv.namedArguments[#backend] as ComputeBackendPreference;
+      return EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: r'D:\assets\vieneu',
+        threads: t,
+        buildVersion: 'dev',
+        activeBackend: b == ComputeBackendPreference.gpu ? 'vulkan' : 'cpu',
+      );
+    });
+
+    await customCtrl.bootstrap();
+    await customCtrl.initializeEngine(customCtrl.assetRoot);
+    expect(tracker.sampleCount, 2);
+
+    await customCtrl.setComputeBackend(ComputeBackendPreference.gpu);
+    expect(savedBackends, [ComputeBackendPreference.gpu]);
+    expect(tracker.sampleCount, 0);
+    expect(tracker.avgRtf, isNull);
+    expect(customCtrl.engineStatus.activeBackend, 'vulkan');
+
+    tracker.recordSynthesis(synthMs: 800, audioMs: 1000, ttfaMs: 90);
+    expect(tracker.sampleCount, 1);
+
+    await customCtrl.setThreads(12);
+    expect(savedThreads, [12]);
+    expect(tracker.sampleCount, 0);
+    expect(customCtrl.engineStatus.threads, 12);
+
+    verify(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: 12,
+        backend: ComputeBackendPreference.gpu,
+      ),
+    ).called(1);
   });
 }

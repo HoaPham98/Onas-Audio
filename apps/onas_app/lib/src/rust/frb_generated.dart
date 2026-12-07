@@ -91,6 +91,7 @@ abstract class RustLibApi extends BaseApi {
   Future<EngineStatus> crateApiInitEngine({
     required String assetRoot,
     required int threads,
+    required ComputeBackendPreference backend,
   });
 
   Future<MergedChapterInfo> crateApiMergeChapterWav({
@@ -237,6 +238,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<EngineStatus> crateApiInitEngine({
     required String assetRoot,
     required int threads,
+    required ComputeBackendPreference backend,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -244,6 +246,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(assetRoot, serializer);
           sse_encode_i_32(threads, serializer);
+          sse_encode_compute_backend_preference(backend, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -256,7 +259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiInitEngineConstMeta,
-        argValues: [assetRoot, threads],
+        argValues: [assetRoot, threads, backend],
         apiImpl: this,
       ),
     );
@@ -264,7 +267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiInitEngineConstMeta => const TaskConstMeta(
     debugName: "init_engine",
-    argNames: ["assetRoot", "threads"],
+    argNames: ["assetRoot", "threads", "backend"],
   );
 
   @override
@@ -526,6 +529,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ComputeBackendPreference dco_decode_compute_backend_preference(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ComputeBackendPreference.values[raw as int];
+  }
+
+  @protected
   EnginePhase dco_decode_engine_phase(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return EnginePhase.values[raw as int];
@@ -535,15 +544,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EngineStatus dco_decode_engine_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return EngineStatus(
       phase: dco_decode_engine_phase(arr[0]),
       assetRoot: dco_decode_opt_String(arr[1]),
       threads: dco_decode_i_32(arr[2]),
       buildVersion: dco_decode_String(arr[3]),
       activeBackend: dco_decode_opt_String(arr[4]),
-      lastError: dco_decode_opt_String(arr[5]),
+      backendFallbackReason: dco_decode_opt_String(arr[5]),
+      lastError: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -785,6 +795,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ComputeBackendPreference sse_decode_compute_backend_preference(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ComputeBackendPreference.values[inner];
+  }
+
+  @protected
   EnginePhase sse_decode_engine_phase(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -799,6 +818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_threads = sse_decode_i_32(deserializer);
     var var_buildVersion = sse_decode_String(deserializer);
     var var_activeBackend = sse_decode_opt_String(deserializer);
+    var var_backendFallbackReason = sse_decode_opt_String(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
     return EngineStatus(
       phase: var_phase,
@@ -806,6 +826,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       threads: var_threads,
       buildVersion: var_buildVersion,
       activeBackend: var_activeBackend,
+      backendFallbackReason: var_backendFallbackReason,
       lastError: var_lastError,
     );
   }
@@ -1099,6 +1120,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_compute_backend_preference(
+    ComputeBackendPreference self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_engine_phase(EnginePhase self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -1112,6 +1142,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.threads, serializer);
     sse_encode_String(self.buildVersion, serializer);
     sse_encode_opt_String(self.activeBackend, serializer);
+    sse_encode_opt_String(self.backendFallbackReason, serializer);
     sse_encode_opt_String(self.lastError, serializer);
   }
 

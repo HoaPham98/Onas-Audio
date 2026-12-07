@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/audio_player_backend.dart';
+import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
@@ -37,16 +38,32 @@ class TtsController extends ChangeNotifier {
     TtsAssetManager? assetManager,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
+    DeviceComputeSpecs? deviceSpecs,
+    int? initialThreads,
+    ComputeBackendPreference initialComputeBackend = ComputeBackendPreference.cpu,
+    Future<void> Function(ComputeBackendPreference)? onComputeBackendChanged,
+    Future<void> Function(int)? onThreadsChanged,
   }) : _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
        _assetManager = assetManager ?? TtsAssetManager(_service),
-       _telemetryTracker = telemetryTracker ?? EngineTelemetryTracker() {
+       _telemetryTracker = telemetryTracker ?? EngineTelemetryTracker(),
+       _deviceSpecs = deviceSpecs ?? DeviceComputeSpecs.detect(),
+       _computeBackend = initialComputeBackend,
+       _onComputeBackendChanged = onComputeBackendChanged,
+       _onThreadsChanged = onThreadsChanged {
+    _threads = _deviceSpecs.clampThreads(
+      initialThreads ?? _deviceSpecs.recommendedThreads,
+    );
     _synthesisScheduler =
         synthesisScheduler ??
         SynthesisScheduler(
           speechService: _service,
           telemetryTracker: _telemetryTracker,
         );
+    _synthesisScheduler.configureComputeProviders(
+      threadsProvider: () => _threads,
+      backendProvider: () => _computeBackend,
+    );
     _previewSub = _audioPlayer?.positionStream.listen((snap) {
       final playing = snap.isPlaying && !snap.isCompleted;
       if (_isPreviewPlaying != playing) {
@@ -60,18 +77,25 @@ class TtsController extends ChangeNotifier {
   final AudioPlayerBackend? _audioPlayer;
   final TtsAssetManager _assetManager;
   final EngineTelemetryTracker _telemetryTracker;
+  final DeviceComputeSpecs _deviceSpecs;
+  final Future<void> Function(ComputeBackendPreference)?
+  _onComputeBackendChanged;
+  final Future<void> Function(int)? _onThreadsChanged;
   late final SynthesisScheduler _synthesisScheduler;
   AudioPlayerEngine _audioPlayerEngine;
+  ComputeBackendPreference _computeBackend;
 
   TtsAssetManager get assetManager => _assetManager;
   EngineTelemetryTracker get telemetryTracker => _telemetryTracker;
+  DeviceComputeSpecs get deviceSpecs => _deviceSpecs;
+  ComputeBackendPreference get computeBackend => _computeBackend;
 
   StreamSubscription<EngineStatus>? _statusSub;
   StreamSubscription<StreamingMetricsEvent>? _metricsSub;
   StreamSubscription<PlaybackPositionSnapshot>? _previewSub;
 
   String _assetRoot = '';
-  int _threads = 4;
+  late int _threads;
   AssetStatus? _assetStatus;
   EngineStatus _engineStatus = const EngineStatus(
     phase: EnginePhase.uninitialized,
@@ -183,28 +207,71 @@ class TtsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setThreads(int value) {
-    _threads = value;
+  Future<void> setThreads(int value) async {
+    final clamped = _deviceSpecs.clampThreads(value);
+    if (_threads == clamped) return;
+    _threads = clamped;
+    _telemetryTracker.reset();
     notifyListeners();
+    await _onThreadsChanged?.call(clamped);
+    await _reinitIfInitialized();
   }
 
-  Future<void> initializeEngine(String root) async {
+  Future<void> setComputeBackend(ComputeBackendPreference backend) async {
+    if (_computeBackend == backend) return;
+    _computeBackend = backend;
+    _telemetryTracker.reset();
+    notifyListeners();
+    await _onComputeBackendChanged?.call(backend);
+    await _reinitIfInitialized();
+  }
+
+  Future<void> _reinitIfInitialized() async {
+    if (!(_assetStatus?.allReady ?? false)) return;
+    if (_engineStatus.phase == EnginePhase.uninitialized) return;
+    final targetRoot = _assetRoot.isNotEmpty
+        ? _assetRoot
+        : await _assetManager.resolveAssetRoot();
+    await initializeEngine(targetRoot, forceReinit: true);
+  }
+
+  Future<void> initializeEngine(
+    String root, {
+    bool forceReinit = false,
+  }) async {
     _assetRoot = root.trim();
-    _appendLog('Initializing engine (threads=$_threads)...');
+    final wasReady = _engineStatus.phase == EnginePhase.ready;
+    _appendLog(
+      'Initializing engine (backend=${_computeBackend.name}, threads=$_threads)...',
+    );
     _engineStatus = EngineStatus(
       phase: EnginePhase.initializing,
       assetRoot: _assetRoot,
       threads: _threads,
       buildVersion: _engineStatus.buildVersion,
+      activeBackend: _engineStatus.activeBackend,
+      backendFallbackReason: _engineStatus.backendFallbackReason,
     );
     notifyListeners();
 
     try {
-      final ready = await _synthesisScheduler.ensureEngineReady(
-        assetRoot: _assetRoot,
-        onBackendDetected: _telemetryTracker.setActiveBackend,
-        onStatusResolved: (status) => _engineStatus = status,
-      );
+      final shouldReinit =
+          forceReinit || wasReady || _telemetryTracker.activeBackend != null;
+      final ready = shouldReinit
+          ? await _synthesisScheduler.reinitEngine(
+              assetRoot: _assetRoot,
+              threads: _threads,
+              backend: _computeBackend,
+              onBackendDetected: _telemetryTracker.setActiveBackend,
+              onStatusResolved: (status) => _engineStatus = status,
+            )
+          : await _synthesisScheduler.ensureEngineReady(
+              assetRoot: _assetRoot,
+              threads: _threads,
+              backend: _computeBackend,
+              onBackendDetected: _telemetryTracker.setActiveBackend,
+              onStatusResolved: (status) => _engineStatus = status,
+            );
       _appendLog(
         ready ? 'Engine initialized and warm.' : 'Engine init incomplete.',
       );

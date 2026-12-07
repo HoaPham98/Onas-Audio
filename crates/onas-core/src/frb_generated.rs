@@ -200,10 +200,13 @@ fn wire__crate__api__init_engine_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_asset_root = <String>::sse_decode(&mut deserializer);
             let api_threads = <i32>::sse_decode(&mut deserializer);
+            let api_backend =
+                <crate::engine::ComputeBackendPreference>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::init_engine(api_asset_root, api_threads)?;
+                    let output_ok =
+                        crate::api::init_engine(api_asset_root, api_threads, api_backend)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -495,6 +498,18 @@ impl SseDecode for crate::api::ChapterSegmentOffset {
     }
 }
 
+impl SseDecode for crate::engine::ComputeBackendPreference {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::engine::ComputeBackendPreference::Cpu,
+            1 => crate::engine::ComputeBackendPreference::Gpu,
+            _ => unreachable!("Invalid variant for ComputeBackendPreference: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::engine::EnginePhase {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -519,6 +534,7 @@ impl SseDecode for crate::engine::EngineStatus {
         let mut var_threads = <i32>::sse_decode(deserializer);
         let mut var_buildVersion = <String>::sse_decode(deserializer);
         let mut var_activeBackend = <Option<String>>::sse_decode(deserializer);
+        let mut var_backendFallbackReason = <Option<String>>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
         return crate::engine::EngineStatus {
             phase: var_phase,
@@ -526,6 +542,7 @@ impl SseDecode for crate::engine::EngineStatus {
             threads: var_threads,
             build_version: var_buildVersion,
             active_backend: var_activeBackend,
+            backend_fallback_reason: var_backendFallbackReason,
             last_error: var_lastError,
         };
     }
@@ -820,6 +837,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::ChapterSegmentOffset>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::engine::ComputeBackendPreference {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Cpu => 0.into_dart(),
+            Self::Gpu => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::engine::ComputeBackendPreference
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::engine::ComputeBackendPreference>
+    for crate::engine::ComputeBackendPreference
+{
+    fn into_into_dart(self) -> crate::engine::ComputeBackendPreference {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::engine::EnginePhase {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -848,6 +886,7 @@ impl flutter_rust_bridge::IntoDart for crate::engine::EngineStatus {
             self.threads.into_into_dart().into_dart(),
             self.build_version.into_into_dart().into_dart(),
             self.active_backend.into_into_dart().into_dart(),
+            self.backend_fallback_reason.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1018,6 +1057,22 @@ impl SseEncode for crate::api::ChapterSegmentOffset {
     }
 }
 
+impl SseEncode for crate::engine::ComputeBackendPreference {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::engine::ComputeBackendPreference::Cpu => 0,
+                crate::engine::ComputeBackendPreference::Gpu => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::engine::EnginePhase {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1046,6 +1101,7 @@ impl SseEncode for crate::engine::EngineStatus {
         <i32>::sse_encode(self.threads, serializer);
         <String>::sse_encode(self.build_version, serializer);
         <Option<String>>::sse_encode(self.active_backend, serializer);
+        <Option<String>>::sse_encode(self.backend_fallback_reason, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);
     }
 }

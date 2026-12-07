@@ -1037,6 +1037,8 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
               ),
             ),
             child: Semantics(
+              container: true,
+              explicitChildNodes: true,
               header: isHeading,
               selected: hasActiveSentence,
               hint: 'Chạm câu để phát từ câu đó',

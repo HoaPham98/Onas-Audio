@@ -30,6 +30,9 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
+  // Cached native child HWND hosting the FlutterView for WM_GETOBJECT guarding.
+  HWND flutter_view_hwnd_ = nullptr;
+
   // Native Win32 SMTC bridge bound to this window's HWND.
   std::unique_ptr<SmtcBridge> smtc_bridge_;
 };

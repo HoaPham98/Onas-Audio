@@ -14,6 +14,7 @@ import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/services/tts_asset_manager.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 import 'package:path/path.dart' as p;
+import 'package:win_http/win_http.dart';
 
 void main() {
   group('TtsAssetManager', () {
@@ -226,7 +227,11 @@ void main() {
         ),
       ];
       final streamCtrl = StreamController<List<int>>();
+      final streamStarted = Completer<void>();
       final client = MockClient.streaming((request, _) async {
+        if (!streamStarted.isCompleted) {
+          streamStarted.complete();
+        }
         return http.StreamedResponse(streamCtrl.stream, 200);
       });
 
@@ -243,6 +248,7 @@ void main() {
       );
 
       final future = manager.downloadMissingAssets();
+      await streamStarted.future;
       streamCtrl.add(utf8.encode('chunk1'));
       await Future<void>.delayed(Duration.zero);
       manager.cancelDownload();
@@ -369,6 +375,132 @@ void main() {
       playerController.dispose();
       ttsController.dispose();
       themeController.dispose();
+    });
+
+    test('sends User-Agent and retries mid-stream ClientException with Range resume', () async {
+      final fullBytes = utf8.encode('abcdefghij0123456789');
+      final entries = [
+        TtsAssetDescriptor(
+          id: 'g2p',
+          label: 'SEA-G2P',
+          relativePath: 'g2p/sea_g2p.bin',
+          defaultUrl: TtsAssetManifest.g2pDictUrl,
+          expectedBytes: fullBytes.length,
+          sha256: sha256.convert(fullBytes).toString(),
+        ),
+      ];
+
+      var attempt = 0;
+      final seenUserAgents = <String?>[];
+      final seenRanges = <String?>[];
+
+      final client = MockClient.streaming((request, _) async {
+        attempt++;
+        seenUserAgents.add(request.headers['User-Agent']);
+        seenRanges.add(request.headers['Range']);
+        if (attempt == 1) {
+          final controller = StreamController<List<int>>();
+          controller.add(fullBytes.sublist(0, 7));
+          controller.addError(http.ClientException('Connection reset'));
+          unawaited(controller.close());
+          return http.StreamedResponse(controller.stream, 200);
+        }
+        return http.StreamedResponse(Stream.value(fullBytes.sublist(7)), 206);
+      });
+
+      final manager = TtsAssetManager(
+        _FakeSpeechEngineService(
+          devRoot: p.join(tempRoot.path, 'missing'),
+          entriesToCheck: entries,
+        ),
+        supportDirProvider: () async => supportDir,
+        clientFactory: () => client,
+        entries: entries,
+        retryBaseDelay: Duration.zero,
+      );
+
+      final ok = await manager.downloadMissingAssets();
+      expect(ok, isTrue);
+      expect(attempt, 2);
+      expect(seenUserAgents, [
+        TtsAssetManager.userAgent,
+        TtsAssetManager.userAgent,
+      ]);
+      expect(seenRanges, [null, 'bytes=7-']);
+      expect(
+        File(p.join(supportDir.path, 'vieneu', 'g2p', 'sea_g2p.bin'))
+            .readAsBytesSync(),
+        fullBytes,
+      );
+    });
+
+    test('retries transient FileSystemException during atomic rename and throttles chunk progress', () async {
+      final fullBytes = utf8.encode('chunk-1-chunk-2-chunk-3');
+      final entries = [
+        TtsAssetDescriptor(
+          id: 'g2p',
+          label: 'SEA-G2P',
+          relativePath: 'g2p/sea_g2p.bin',
+          defaultUrl: TtsAssetManifest.g2pDictUrl,
+          expectedBytes: fullBytes.length,
+          sha256: sha256.convert(fullBytes).toString(),
+        ),
+      ];
+
+      final client = MockClient.streaming((request, _) async {
+        return http.StreamedResponse(
+          Stream<List<int>>.fromIterable([
+            fullBytes.sublist(0, 7),
+            fullBytes.sublist(7, 15),
+            fullBytes.sublist(15),
+          ]),
+          200,
+        );
+      });
+
+      var renameCalls = 0;
+      var notifications = 0;
+      final manager = TtsAssetManager(
+        _FakeSpeechEngineService(
+          devRoot: p.join(tempRoot.path, 'missing'),
+          entriesToCheck: entries,
+        ),
+        supportDirProvider: () async => supportDir,
+        clientFactory: () => client,
+        entries: entries,
+        renameRetryDelay: Duration.zero,
+        progressNotifyInterval: const Duration(hours: 1),
+        renameFileOverride: (partFile, targetPath) async {
+          renameCalls++;
+          if (renameCalls < 3) {
+            throw FileSystemException('Sharing violation', targetPath);
+          }
+          await partFile.rename(targetPath);
+        },
+      );
+      manager.addListener(() => notifications++);
+
+      final ok = await manager.downloadMissingAssets();
+      expect(ok, isTrue);
+      expect(renameCalls, 3);
+      expect(manager.progress, 1.0);
+      expect(notifications, lessThan(12));
+    });
+
+    test('createDefaultHttpClient selects WinHttpClient on Windows and http.Client otherwise', () {
+      final nonWin = TtsAssetManager.createDefaultHttpClient(
+        isWindowsOverride: false,
+      );
+      expect(nonWin, isNot(isA<WinHttpClient>()));
+      nonWin.close();
+
+      if (Platform.isWindows) {
+        final win = TtsAssetManager.createDefaultHttpClient(
+          isWindowsOverride: true,
+        );
+        expect(win, isA<WinHttpClient>());
+        win.close();
+      }
     });
   });
 }

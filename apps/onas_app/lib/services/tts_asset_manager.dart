@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:win_http/win_http.dart';
 
 import 'speech_service.dart';
 
@@ -112,6 +113,18 @@ enum TtsAssetDownloadPhase {
 /// Manages cross-platform TTS asset root resolution and resumable, SHA-256
 /// verified downloads for VieNeu-TTS v3 Turbo.
 class TtsAssetManager extends ChangeNotifier {
+  static const String userAgent = 'onas-audio-asset-fetcher/1.0';
+
+  /// Creates the platform-appropriate [http.Client] for asset downloads:
+  /// uses native Windows WinHTTP (Schannel TLS, Windows Certificate Store,
+  /// system proxy) on Windows and the default Dart client elsewhere.
+  static http.Client createDefaultHttpClient({bool? isWindowsOverride}) {
+    if (isWindowsOverride ?? Platform.isWindows) {
+      return WinHttpClient.defaultConfiguration();
+    }
+    return http.Client();
+  }
+
   TtsAssetManager(
     this._speech, {
     Future<Directory> Function()? supportDirProvider,
@@ -119,20 +132,34 @@ class TtsAssetManager extends ChangeNotifier {
     List<TtsAssetDescriptor>? entries,
     String? baseUrl,
     bool verifySha256 = true,
+    this.maxDownloadRetries = 3,
+    this.retryBaseDelay = const Duration(seconds: 1),
+    this.maxRenameRetries = 5,
+    this.renameRetryDelay = const Duration(milliseconds: 150),
+    this.progressNotifyInterval = const Duration(milliseconds: 100),
+    Future<void> Function(File partFile, String targetPath)? renameFileOverride,
   }) : _supportDirProvider =
            supportDirProvider ?? getApplicationSupportDirectory,
-       _clientFactory = clientFactory ?? http.Client.new,
+       _clientFactory = clientFactory ?? createDefaultHttpClient,
        _entries = entries ?? TtsAssetManifest.entries,
        _baseUrl = (baseUrl != null && baseUrl.trim().isNotEmpty)
            ? baseUrl.trim()
            : TtsAssetManifest.defaultBaseUrl,
-       _verifySha256 = verifySha256;
+       _verifySha256 = verifySha256,
+       _renameFileOverride = renameFileOverride;
 
   final SpeechEngineService _speech;
   final Future<Directory> Function() _supportDirProvider;
   final http.Client Function() _clientFactory;
   final List<TtsAssetDescriptor> _entries;
   final bool _verifySha256;
+  final int maxDownloadRetries;
+  final Duration retryBaseDelay;
+  final int maxRenameRetries;
+  final Duration renameRetryDelay;
+  final Duration progressNotifyInterval;
+  final Future<void> Function(File partFile, String targetPath)?
+  _renameFileOverride;
 
   String _baseUrl;
   String? _resolvedRoot;
@@ -365,7 +392,6 @@ class TtsAssetManager extends ChangeNotifier {
   }) async {
     await targetFile.parent.create(recursive: true);
     final partFile = File('${targetFile.path}.part');
-    var existingLen = await partFile.exists() ? await partFile.length() : 0;
 
     final uri = TtsAssetManifest.resolveUri(entry, baseUrlOverride: baseUrl);
     if (uri.path.endsWith('voices_v3_turbo.json')) {
@@ -379,70 +405,146 @@ class TtsAssetManager extends ChangeNotifier {
       );
     }
 
-    final req = http.Request('GET', uri);
-    if (existingLen > 0) {
-      req.headers['Range'] = 'bytes=$existingLen-';
-    }
-
-    final response = await client.send(req);
-    if (response.statusCode == 416 && existingLen > 0) {
-      // Partial file may already be complete; verify below.
-    } else if (response.statusCode != 200 && response.statusCode != 206) {
-      throw HttpException(
-        'HTTP ${response.statusCode} downloading ${entry.relativePath}',
-        uri: uri,
-      );
-    }
-
-    if (response.statusCode != 416) {
-      final append = response.statusCode == 206 && existingLen > 0;
-      if (!append) {
-        existingLen = 0;
+    for (var attempt = 0; attempt <= maxDownloadRetries; attempt++) {
+      if (_cancelRequested) {
+        _phase = TtsAssetDownloadPhase.cancelled;
+        notifyListeners();
+        return false;
       }
-      final sink = partFile.openWrite(
-        mode: append ? FileMode.append : FileMode.writeOnly,
-      );
-      var written = existingLen;
-      try {
-        await for (final chunk in response.stream) {
-          if (_cancelRequested) {
-            await sink.flush();
-            await sink.close();
-            _phase = TtsAssetDownloadPhase.cancelled;
-            notifyListeners();
-            return false;
-          }
-          sink.add(chunk);
-          written += chunk.length;
-          _downloadedBytes = completedBytesBase + written;
+      if (attempt > 0 && retryBaseDelay > Duration.zero) {
+        await Future<void>.delayed(retryBaseDelay * attempt);
+        if (_cancelRequested) {
+          _phase = TtsAssetDownloadPhase.cancelled;
           notifyListeners();
+          return false;
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
       }
+
+      var existingLen = await partFile.exists() ? await partFile.length() : 0;
+      var retryFromScratchAfterVerify = false;
+
+      try {
+        final req = http.Request('GET', uri);
+        req.headers['User-Agent'] = userAgent;
+        if (existingLen > 0) {
+          req.headers['Range'] = 'bytes=$existingLen-';
+        }
+
+        final response = await client.send(req);
+        if (response.statusCode == 416 && existingLen > 0) {
+          retryFromScratchAfterVerify = true;
+        } else if (response.statusCode != 200 && response.statusCode != 206) {
+          throw _RetryableHttpStatusException(
+            response.statusCode,
+            'HTTP ${response.statusCode} downloading ${entry.relativePath}',
+            uri: uri,
+          );
+        }
+
+        if (response.statusCode != 416) {
+          final append = response.statusCode == 206 && existingLen > 0;
+          if (!append) {
+            existingLen = 0;
+          }
+          final sink = partFile.openWrite(
+            mode: append ? FileMode.append : FileMode.writeOnly,
+          );
+          var written = existingLen;
+          final notifyWatch = Stopwatch()..start();
+          try {
+            await for (final chunk in response.stream) {
+              if (_cancelRequested) {
+                _phase = TtsAssetDownloadPhase.cancelled;
+                notifyListeners();
+                return false;
+              }
+              sink.add(chunk);
+              written += chunk.length;
+              _downloadedBytes = completedBytesBase + written;
+              if (progressNotifyInterval <= Duration.zero ||
+                  notifyWatch.elapsed >= progressNotifyInterval) {
+                notifyWatch.reset();
+                notifyListeners();
+              }
+            }
+            await sink.flush();
+            _downloadedBytes = completedBytesBase + written;
+            notifyListeners();
+          } finally {
+            await sink.close();
+          }
+        }
+      } catch (e) {
+        if (_cancelRequested) {
+          _phase = TtsAssetDownloadPhase.cancelled;
+          notifyListeners();
+          return false;
+        }
+        if (_isRetryableDownloadError(e) && attempt < maxDownloadRetries) {
+          continue;
+        }
+        rethrow;
+      }
+
+      _phase = TtsAssetDownloadPhase.verifying;
+      notifyListeners();
+
+      if (_verifySha256 && entry.sha256.isNotEmpty) {
+        final digest = await sha256.bind(partFile.openRead()).first;
+        if (digest.toString().toLowerCase() != entry.sha256.toLowerCase()) {
+          await partFile.delete();
+          if (retryFromScratchAfterVerify && attempt < maxDownloadRetries) {
+            _phase = TtsAssetDownloadPhase.downloading;
+            notifyListeners();
+            continue;
+          }
+          throw StateError(
+            'SHA-256 mismatch for ${entry.relativePath} '
+            '(expected ${entry.sha256}, got $digest)',
+          );
+        }
+      }
+
+      await _renameWithRetry(partFile, targetFile);
+      _phase = TtsAssetDownloadPhase.downloading;
+      return true;
     }
 
-    _phase = TtsAssetDownloadPhase.verifying;
-    notifyListeners();
+    throw StateError('Exceeded download retries for ${entry.relativePath}');
+  }
 
-    if (_verifySha256 && entry.sha256.isNotEmpty) {
-      final digest = await sha256.bind(partFile.openRead()).first;
-      if (digest.toString().toLowerCase() != entry.sha256.toLowerCase()) {
-        await partFile.delete();
-        throw StateError(
-          'SHA-256 mismatch for ${entry.relativePath} '
-          '(expected ${entry.sha256}, got $digest)',
-        );
-      }
+  bool _isRetryableDownloadError(Object error) {
+    if (error is _RetryableHttpStatusException) {
+      return error.statusCode >= 500 && error.statusCode < 600;
     }
+    if (error is SocketException || error is http.ClientException) {
+      return true;
+    }
+    if (error is WinHttpException) {
+      return error.errorCode != 12175; // ERROR_WINHTTP_SECURE_FAILURE
+    }
+    return error is HttpException;
+  }
 
+  Future<void> _renameWithRetry(File partFile, File targetFile) async {
     if (await targetFile.exists()) {
       await targetFile.delete();
     }
-    await partFile.rename(targetFile.path);
-    _phase = TtsAssetDownloadPhase.downloading;
-    return true;
+    for (var attempt = 0; attempt <= maxRenameRetries; attempt++) {
+      try {
+        if (_renameFileOverride != null) {
+          await _renameFileOverride(partFile, targetFile.path);
+        } else {
+          await partFile.rename(targetFile.path);
+        }
+        return;
+      } on FileSystemException {
+        if (attempt >= maxRenameRetries) rethrow;
+        if (renameRetryDelay > Duration.zero) {
+          await Future<void>.delayed(renameRetryDelay);
+        }
+      }
+    }
   }
 
   Map<String, dynamic>? _cachedVoicesJson;
@@ -456,23 +558,37 @@ class TtsAssetManager extends ChangeNotifier {
     required int completedBytesBase,
   }) async {
     if (_cachedVoicesJson == null) {
-      final resp = await client.get(
-        uri,
-        headers: const {'User-Agent': 'onas-audio-asset-fetcher/1.0'},
-      );
-      if (resp.statusCode != 200) {
-        throw HttpException(
-          'HTTP ${resp.statusCode} downloading ${entry.relativePath}',
-          uri: uri,
-        );
+      for (var attempt = 0; attempt <= maxDownloadRetries; attempt++) {
+        if (attempt > 0 && retryBaseDelay > Duration.zero) {
+          await Future<void>.delayed(retryBaseDelay * attempt);
+        }
+        try {
+          final resp = await client.get(
+            uri,
+            headers: const {'User-Agent': userAgent},
+          );
+          if (resp.statusCode != 200) {
+            throw _RetryableHttpStatusException(
+              resp.statusCode,
+              'HTTP ${resp.statusCode} downloading ${entry.relativePath}',
+              uri: uri,
+            );
+          }
+          _cachedVoicesJson =
+              jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+          break;
+        } catch (e) {
+          if (_isRetryableDownloadError(e) && attempt < maxDownloadRetries) {
+            continue;
+          }
+          rethrow;
+        }
       }
-      _cachedVoicesJson = jsonDecode(utf8.decode(resp.bodyBytes))
-          as Map<String, dynamic>;
     }
 
     final presets = _cachedVoicesJson!['presets'] as Map<String, dynamic>?;
-    final preset = presets?[TtsAssetManifest.voicePresetKey]
-        as Map<String, dynamic>?;
+    final preset =
+        presets?[TtsAssetManifest.voicePresetKey] as Map<String, dynamic>?;
     if (preset == null) {
       throw StateError(
         'Voice preset "${TtsAssetManifest.voicePresetKey}" not found in $uri',
@@ -514,10 +630,13 @@ class TtsAssetManager extends ChangeNotifier {
       }
     }
 
-    if (await targetFile.exists()) {
-      await targetFile.delete();
-    }
-    await partFile.rename(targetFile.path);
+    await _renameWithRetry(partFile, targetFile);
     return true;
   }
+}
+
+class _RetryableHttpStatusException extends HttpException {
+  _RetryableHttpStatusException(this.statusCode, super.message, {super.uri});
+
+  final int statusCode;
 }

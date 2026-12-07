@@ -7,6 +7,7 @@ import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/screens/poc_home_screen.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/services/tts_asset_manager.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
@@ -58,6 +59,7 @@ void main() {
       mockService.initEngine(
         assetRoot: anyNamed('assetRoot'),
         threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
       ),
     ).thenAnswer(
       (_) async => const EngineStatus(
@@ -195,6 +197,7 @@ void main() {
       mockReady.initEngine(
         assetRoot: anyNamed('assetRoot'),
         threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
       ),
     ).thenAnswer(
       (_) async => const EngineStatus(
@@ -216,7 +219,8 @@ void main() {
     verify(
       mockReady.initEngine(
         assetRoot: anyNamed('assetRoot'),
-        threads: 4,
+        threads: anyNamed('threads'),
+        backend: ComputeBackendPreference.cpu,
       ),
     ).called(1);
     expect(readyController.engineStatus.phase, EnginePhase.ready);
@@ -252,9 +256,61 @@ void main() {
       mockMissing.initEngine(
         assetRoot: anyNamed('assetRoot'),
         threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
       ),
     );
     expect(missingController.engineStatus.phase, EnginePhase.uninitialized);
     missingController.dispose();
+  });
+
+  testWidgets('PocHomeBody populates threadsDropdown dynamically from DeviceComputeSpecs', (
+    WidgetTester tester,
+  ) async {
+    const specs = DeviceComputeSpecs(logicalCores: 12, isApplePlatform: false);
+    final controller = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      deviceSpecs: specs,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.threads, 6); // 12 ~/ 2
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OnasTheme.light(),
+        home: PocHomeScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dropdown = tester.widget<DropdownButton<int>>(
+      find.byKey(const Key('threadsDropdown')),
+    );
+    expect(dropdown.value, 6);
+    expect(
+      dropdown.items!.map((item) => item.value).toList(),
+      List<int>.generate(12, (i) => i + 1),
+    );
+
+    for (final theme in [
+      OnasTheme.light(preset: OnasLightPreset.ivoryOnSand),
+      OnasTheme.light(preset: OnasLightPreset.tonalStone),
+      OnasTheme.dark(),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: PocHomeScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final semanticsHandle = tester.ensureSemantics();
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semanticsHandle.dispose();
+    }
   });
 }

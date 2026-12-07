@@ -97,10 +97,12 @@ class MockSpeechEngineService extends _i1.Mock
   _i6.Future<_i2.EngineStatus> initEngine({
     required String? assetRoot,
     required int? threads,
+    _i2.ComputeBackendPreference? backend = _i2.ComputeBackendPreference.cpu,
   }) => (super.noSuchMethod(
     Invocation.method(#initEngine, [], {
       #assetRoot: assetRoot,
       #threads: threads,
+      #backend: backend,
     }),
     returnValue: _i6.Future<_i2.EngineStatus>.value(
       _FakeEngineStatus_1(
@@ -108,6 +110,7 @@ class MockSpeechEngineService extends _i1.Mock
         Invocation.method(#initEngine, [], {
           #assetRoot: assetRoot,
           #threads: threads,
+          #backend: backend,
         }),
       ),
     ),

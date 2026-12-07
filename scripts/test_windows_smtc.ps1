@@ -29,7 +29,7 @@ Write-Output ("CurrentSession: " + $(if ($current) { $current.SourceAppUserModel
 
 $session = $mgr.GetSessions() | Where-Object { $_.SourceAppUserModelId -eq $AppUserModelId } | Select-Object -First 1
 if (-not $session) {
-  throw "SMTC session '$AppUserModelId' not found. Launch onas_app.exe and open an audiobook chapter first."
+  throw "SMTC session '$AppUserModelId' not found. Launch OnasAudio.exe and open an audiobook chapter first."
 }
 
 $info = $session.GetPlaybackInfo()

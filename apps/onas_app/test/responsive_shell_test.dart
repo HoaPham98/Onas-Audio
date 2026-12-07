@@ -10,6 +10,7 @@ import 'package:onas_app/main.dart';
 import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/screens/voices_engine_screen.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/theme/onas_theme.dart';
@@ -194,6 +195,17 @@ void main() {
       await tester.tap(find.text('Paperwhite Stone'));
       await tester.pumpAndSettle();
       expect(themeCtrl.lightPreset, OnasLightPreset.tonalStone);
+
+      final listScrollable = find.descendant(
+        of: find.byKey(const PageStorageKey<String>('voices_engine_list')),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(
+        find.text(AudioPlayerEngine.justAudio.label),
+        200,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text(AudioPlayerEngine.soloud.label));
       await tester.pumpAndSettle();
@@ -452,6 +464,131 @@ void main() {
         ttsCtrl.dispose();
         themeCtrl.dispose();
         telemetry.dispose();
+      },
+    );
+
+    testWidgets(
+      'VoicesEngineScreen distinguishes explicit CPU vs GPU fallback and switches compute backend at 375dp 2.0x text scale',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(375, 812);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final telemetry = EngineTelemetryTracker(
+          initialTotalSynthMs: 800,
+          initialTotalAudioMs: 1000,
+          initialSampleCount: 1,
+        );
+        final mockSpeech = MockSpeechEngineService();
+        when(
+          mockSpeech.subscribeStatus(),
+        ).thenAnswer((_) => const Stream<EngineStatus>.empty());
+        when(
+          mockSpeech.subscribeMetrics(),
+        ).thenAnswer((_) => const Stream<StreamingMetricsEvent>.empty());
+        when(mockSpeech.defaultAssetRoot()).thenAnswer((_) async => '/assets');
+        when(mockSpeech.checkAssets(any)).thenAnswer(
+          (_) async => const AssetStatus(
+            root: '/assets',
+            allReady: true,
+            items: [],
+          ),
+        );
+        var nextStatus = const EngineStatus(
+          phase: EnginePhase.ready,
+          assetRoot: '/assets',
+          threads: 8,
+          buildVersion: 'dev',
+          activeBackend: 'cpu',
+          backendFallbackReason: null,
+        );
+        when(mockSpeech.getStatus()).thenAnswer((_) async => nextStatus);
+        when(
+          mockSpeech.initEngine(
+            assetRoot: anyNamed('assetRoot'),
+            threads: anyNamed('threads'),
+            backend: anyNamed('backend'),
+          ),
+        ).thenAnswer((inv) async {
+          final b = inv.namedArguments[#backend] as ComputeBackendPreference;
+          if (b == ComputeBackendPreference.gpu) {
+            nextStatus = const EngineStatus(
+              phase: EnginePhase.ready,
+              assetRoot: '/assets',
+              threads: 8,
+              buildVersion: 'dev',
+              activeBackend: 'cpu',
+              backendFallbackReason: 'vkCreateInstance failed',
+            );
+          }
+          return nextStatus;
+        });
+
+        const specs = DeviceComputeSpecs(
+          logicalCores: 16,
+          isApplePlatform: false,
+        );
+        final ttsCtrl = TtsController(
+          mockSpeech,
+          telemetryTracker: telemetry,
+          deviceSpecs: specs,
+        );
+        final themeCtrl = ThemeController();
+        final playerCtrl = PlayerController(telemetryTracker: telemetry);
+        addTearDown(() {
+          playerCtrl.dispose();
+          ttsCtrl.dispose();
+          themeCtrl.dispose();
+          telemetry.dispose();
+        });
+
+        await ttsCtrl.bootstrap();
+        await ttsCtrl.initializeEngine('/assets');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OnasTheme.light(),
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: Scaffold(
+                body: VoicesEngineScreen(
+                  ttsController: ttsCtrl,
+                  themeController: themeCtrl,
+                  playerController: playerCtrl,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('computeBackendToggle')), findsOneWidget);
+        expect(find.byKey(const Key('cpuThreadsSlider')), findsOneWidget);
+        expect(find.text('8 / 16 luồng (Khuyến nghị: 8)'), findsOneWidget);
+        expect(find.byKey(const Key('gpuFallbackWarningText')), findsNothing);
+
+        // Tap Vulkan (GPU) segment -> hot-reinit triggers fallback warning + resets telemetry
+        final toggleFinder = find.byKey(const Key('computeBackendToggle'));
+        final vulkanFinder = find.descendant(
+          of: toggleFinder,
+          matching: find.text('Vulkan (GPU)'),
+        );
+        await tester.ensureVisible(vulkanFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(vulkanFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('CPU (Fallback)'), findsOneWidget);
+        expect(find.byKey(const Key('gpuFallbackWarningText')), findsOneWidget);
+        expect(telemetry.sampleCount, 0);
+        expect(tester.takeException(), isNull);
+
+        final semanticsHandle = tester.ensureSemantics();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        semanticsHandle.dispose();
       },
     );
   });

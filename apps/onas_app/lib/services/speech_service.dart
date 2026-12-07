@@ -5,6 +5,7 @@ export '../src/rust/engine.dart'
     show
         AssetFileStatus,
         AssetStatus,
+        ComputeBackendPreference,
         EnginePhase,
         EngineStatus,
         StreamingMetricsEvent;
@@ -21,6 +22,7 @@ abstract class SpeechEngineService {
   Future<EngineStatus> initEngine({
     required String assetRoot,
     required int threads,
+    ComputeBackendPreference backend = ComputeBackendPreference.cpu,
   });
 
   Future<rust_api.WavCacheInfo?> synthesizeToWav({
@@ -63,8 +65,12 @@ class FrbSpeechEngineService implements SpeechEngineService {
   Future<EngineStatus> initEngine({
     required String assetRoot,
     required int threads,
-  }) =>
-      rust_api.initEngine(assetRoot: assetRoot, threads: threads);
+    ComputeBackendPreference backend = ComputeBackendPreference.cpu,
+  }) => rust_api.initEngine(
+    assetRoot: assetRoot,
+    threads: threads,
+    backend: backend,
+  );
 
   @override
   Future<rust_api.WavCacheInfo?> synthesizeToWav({

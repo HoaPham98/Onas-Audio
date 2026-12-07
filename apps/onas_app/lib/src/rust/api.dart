@@ -22,9 +22,11 @@ Future<EngineStatus> getStatus() => RustLib.instance.api.crateApiGetStatus();
 Future<EngineStatus> initEngine({
   required String assetRoot,
   required int threads,
+  required ComputeBackendPreference backend,
 }) => RustLib.instance.api.crateApiInitEngine(
   assetRoot: assetRoot,
   threads: threads,
+  backend: backend,
 );
 
 Stream<EngineStatus> subscribeStatus() =>

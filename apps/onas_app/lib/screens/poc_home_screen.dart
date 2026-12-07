@@ -243,22 +243,42 @@ class _AssetsCard extends StatelessWidget {
                         ),
                         child: Center(
                           widthFactor: 1,
-                          child: DropdownButton<int>(
-                            key: const Key('threadsDropdown'),
-                            value: controller.threads,
-                            items: const [1, 2, 4, 6, 8]
-                                .map(
-                                  (v) => DropdownMenuItem<int>(
-                                    value: v,
-                                    child: Text('$v'),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: controller.isBusy
-                                ? null
-                                : (val) {
-                                    if (val != null) controller.setThreads(val);
-                                  },
+                          child: Builder(
+                            builder: (context) {
+                              final maxCores =
+                                  controller.deviceSpecs.logicalCores;
+                              final threadOptions = List<int>.generate(
+                                maxCores,
+                                (i) => i + 1,
+                              );
+                              return DropdownButton<int>(
+                                key: const Key('threadsDropdown'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                value: controller.threads.clamp(1, maxCores),
+                                items: threadOptions
+                                    .map(
+                                      (v) => DropdownMenuItem<int>(
+                                        value: v,
+                                        child: Semantics(
+                                          label: '$v luồng',
+                                          child: ExcludeSemantics(
+                                            child: Text('$v'),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: controller.isBusy
+                                    ? null
+                                    : (val) {
+                                        if (val != null) {
+                                          controller.setThreads(val);
+                                        }
+                                      },
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -471,20 +491,30 @@ class _MetricsCard extends StatelessWidget {
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
             ),
             const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 100, maxHeight: 240),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).dividerColor),
-                  borderRadius: BorderRadius.circular(6),
+            Semantics(
+              container: true,
+              label: 'Nhật ký tổng hợp',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: 100,
+                  maxHeight: 240,
                 ),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: logs.length,
-                  itemBuilder: (context, idx) => Text(
-                    logs[idx],
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: logs.length,
+                    itemBuilder: (context, idx) => Text(
+                      logs[idx],
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ),
               ),

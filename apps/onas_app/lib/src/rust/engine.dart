@@ -66,6 +66,8 @@ class AssetStatus {
           items == other.items;
 }
 
+enum ComputeBackendPreference { cpu, gpu }
+
 enum EnginePhase {
   uninitialized,
   initializing,
@@ -81,6 +83,7 @@ class EngineStatus {
   final int threads;
   final String buildVersion;
   final String? activeBackend;
+  final String? backendFallbackReason;
   final String? lastError;
 
   const EngineStatus({
@@ -89,6 +92,7 @@ class EngineStatus {
     required this.threads,
     required this.buildVersion,
     this.activeBackend,
+    this.backendFallbackReason,
     this.lastError,
   });
 
@@ -99,6 +103,7 @@ class EngineStatus {
       threads.hashCode ^
       buildVersion.hashCode ^
       activeBackend.hashCode ^
+      backendFallbackReason.hashCode ^
       lastError.hashCode;
 
   @override
@@ -111,6 +116,7 @@ class EngineStatus {
           threads == other.threads &&
           buildVersion == other.buildVersion &&
           activeBackend == other.activeBackend &&
+          backendFallbackReason == other.backendFallbackReason &&
           lastError == other.lastError;
 }
 

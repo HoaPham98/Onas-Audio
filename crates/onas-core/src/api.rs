@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 pub use crate::engine::{
-    AssetFileStatus, AssetStatus, EnginePhase, EngineStatus, StreamingMetricsEvent,
+    AssetFileStatus, AssetStatus, ComputeBackendPreference, EnginePhase, EngineStatus,
+    StreamingMetricsEvent,
 };
 
 static ENGINE: OnceLock<EngineManager> = OnceLock::new();
@@ -24,8 +25,12 @@ pub fn get_status() -> EngineStatus {
     engine().get_status()
 }
 
-pub fn init_engine(asset_root: String, threads: i32) -> Result<EngineStatus, String> {
-    engine().init_engine(PathBuf::from(asset_root), threads)
+pub fn init_engine(
+    asset_root: String,
+    threads: i32,
+    backend: ComputeBackendPreference,
+) -> Result<EngineStatus, String> {
+    engine().init_engine(PathBuf::from(asset_root), threads, backend)
 }
 
 pub fn subscribe_status(sink: crate::frb_generated::StreamSink<EngineStatus>) -> Result<(), String> {

@@ -170,11 +170,7 @@ impl AtomicWavWriter {
             .map_err(|e| format!("WAV sync failed: {e}"))?;
         drop(file);
 
-        if self.final_path.exists() {
-            let _ = fs::remove_file(&self.final_path);
-        }
-        fs::rename(&self.tmp_path, &self.final_path)
-            .map_err(|e| format!("Atomic WAV rename failed: {e}"))?;
+        rename_with_retry(&self.tmp_path, &self.final_path)?;
         self.finalized = true;
 
         let duration_ms = (self.total_frames * 1000) / (self.sample_rate as u64);
@@ -185,6 +181,31 @@ impl AtomicWavWriter {
             size_bytes,
         })
     }
+}
+
+/// Renames `src` to `dst`, retrying briefly when Windows AV/Defender or an
+/// audio reader holds a transient sharing/access lock on `dst`.
+fn rename_with_retry(src: &Path, dst: &Path) -> Result<(), String> {
+    const BACKOFF_MS: [u64; 4] = [15, 30, 60, 120];
+
+    for attempt in 0..=BACKOFF_MS.len() {
+        if dst.exists() {
+            let _ = fs::remove_file(dst);
+        }
+        match fs::rename(src, dst) {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                let is_retryable = err.kind() == std::io::ErrorKind::PermissionDenied
+                    || matches!(err.raw_os_error(), Some(5) | Some(32));
+                if is_retryable && attempt < BACKOFF_MS.len() {
+                    std::thread::sleep(std::time::Duration::from_millis(BACKOFF_MS[attempt]));
+                    continue;
+                }
+                return Err(format!("Atomic WAV rename failed: {err}"));
+            }
+        }
+    }
+    unreachable!()
 }
 
 impl Drop for AtomicWavWriter {

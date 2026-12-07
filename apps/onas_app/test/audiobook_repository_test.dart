@@ -8,7 +8,9 @@ import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/epub/epub_isolate_parser.dart';
 import 'package:onas_app/epub/utterance_packer.dart';
 import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
+import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
 import 'package:onas_app/theme/onas_theme.dart';
 
@@ -203,6 +205,38 @@ void main() {
       expect(settings.telemetryTotalAudioMs, 3000);
       expect(settings.telemetrySampleCount, 3);
       expect(settings.telemetryLastTtfaMs, 420.5);
+    });
+
+    test('computes DeviceComputeSpecs recommendations and persists backend/threads with clamping', () async {
+      const specs2 = DeviceComputeSpecs(logicalCores: 2, isApplePlatform: false);
+      const specs4 = DeviceComputeSpecs(logicalCores: 4, isApplePlatform: false);
+      const specs8 = DeviceComputeSpecs(logicalCores: 8, isApplePlatform: false);
+      const specs16 = DeviceComputeSpecs(logicalCores: 16, isApplePlatform: false);
+      const specs24 = DeviceComputeSpecs(logicalCores: 24, isApplePlatform: true);
+
+      expect(specs2.recommendedThreads, 2);
+      expect(specs4.recommendedThreads, 2);
+      expect(specs8.recommendedThreads, 4);
+      expect(specs16.recommendedThreads, 8);
+      expect(specs24.recommendedThreads, 8);
+      expect(specs16.platformGpuLabel, 'Vulkan (GPU)');
+      expect(specs24.platformGpuLabel, 'Metal (GPU)');
+
+      // Defaults when not yet persisted: CPU backend + specs.recommendedThreads
+      final initial = await repo.loadAppSettings(deviceSpecs: specs16);
+      expect(initial.ttsComputeBackend, ComputeBackendPreference.cpu);
+      expect(initial.ttsThreads, 8);
+
+      // Persist GPU backend and 12 threads, then clamp on smaller device
+      await repo.saveTtsComputeBackend(ComputeBackendPreference.gpu);
+      await repo.saveTtsThreads(12);
+
+      final loaded16 = await repo.loadAppSettings(deviceSpecs: specs16);
+      expect(loaded16.ttsComputeBackend, ComputeBackendPreference.gpu);
+      expect(loaded16.ttsThreads, 12);
+
+      final clamped8 = await repo.loadAppSettings(deviceSpecs: specs8);
+      expect(clamped8.ttsThreads, 8);
     });
   });
 

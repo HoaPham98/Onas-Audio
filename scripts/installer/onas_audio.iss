@@ -22,7 +22,7 @@ DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 SetupIconFile=..\..\apps\onas_app\windows\runner\resources\app_icon.ico
-UninstallDisplayIcon={app}\onas_app.exe
+UninstallDisplayIcon={app}\OnasAudio.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -41,9 +41,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Onas Audio"; Filename: "{app}\onas_app.exe"
+Name: "{group}\Onas Audio"; Filename: "{app}\OnasAudio.exe"
 Name: "{group}\Uninstall Onas Audio"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Onas Audio"; Filename: "{app}\onas_app.exe"; Tasks: desktopicon
+Name: "{autodesktop}\Onas Audio"; Filename: "{app}\OnasAudio.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\onas_app.exe"; Description: "{cm:LaunchProgram,Onas Audio}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OnasAudio.exe"; Description: "{cm:LaunchProgram,Onas Audio}"; Flags: nowait postinstall skipifsilent

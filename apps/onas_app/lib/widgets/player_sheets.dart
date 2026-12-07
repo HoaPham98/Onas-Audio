@@ -172,6 +172,7 @@ class MiniPlayerBar extends StatelessWidget {
                         children: [
                           if (isBusy)
                             ExcludeSemantics(
+                              key: const ValueKey<String>('miniPlayerBusySpinner'),
                               child: IgnorePointer(
                                 child: SizedBox(
                                   width: 46,
@@ -185,6 +186,9 @@ class MiniPlayerBar extends StatelessWidget {
                               ),
                             ),
                           ConstrainedBox(
+                            key: const ValueKey<String>(
+                              'miniPlayerPlayPauseSlot',
+                            ),
                             constraints: const BoxConstraints(
                               minWidth: 48,
                               minHeight: 48,
@@ -762,6 +766,7 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
                 children: [
                   if (isBusy)
                     ExcludeSemantics(
+                      key: const ValueKey<String>('fullPlayerBusySpinner'),
                       child: IgnorePointer(
                         child: SizedBox(
                           width: 72,
@@ -775,6 +780,7 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
                       ),
                     ),
                   SizedBox(
+                    key: const ValueKey<String>('fullPlayerPlayPauseSlot'),
                     width: 64,
                     height: 64,
                     child: FilledButton(

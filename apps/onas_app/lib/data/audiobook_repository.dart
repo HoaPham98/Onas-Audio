@@ -5,7 +5,9 @@ import '../epub/epub_isolate_parser.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
+import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../src/rust/engine.dart' show ComputeBackendPreference;
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
 import 'onas_database.dart' hide Chapter, Sentence;
@@ -28,6 +30,8 @@ class PersistedAppSettings {
     this.telemetryTotalAudioMs = 0,
     this.telemetrySampleCount = 0,
     this.telemetryLastTtfaMs,
+    this.ttsComputeBackend = ComputeBackendPreference.cpu,
+    this.ttsThreads = 4,
   });
 
   final ThemeMode themeMode;
@@ -45,6 +49,8 @@ class PersistedAppSettings {
   final int telemetryTotalAudioMs;
   final int telemetrySampleCount;
   final double? telemetryLastTtfaMs;
+  final ComputeBackendPreference ttsComputeBackend;
+  final int ttsThreads;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -68,6 +74,8 @@ class AudiobookRepository {
   static const _kTelemetryAudioMs = 'telemetryTotalAudioMs';
   static const _kTelemetrySamples = 'telemetrySampleCount';
   static const _kTelemetryLastTtfa = 'telemetryLastTtfaMs';
+  static const _kTtsComputeBackend = 'ttsComputeBackend';
+  static const _kTtsThreads = 'ttsThreads';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -455,7 +463,10 @@ class AudiobookRepository {
     );
   }
 
-  Future<PersistedAppSettings> loadAppSettings() async {
+  Future<PersistedAppSettings> loadAppSettings({
+    DeviceComputeSpecs? deviceSpecs,
+  }) async {
+    final specs = deviceSpecs ?? DeviceComputeSpecs.detect();
     final rows = await _db.select(_db.appSettings).get();
     final map = {for (final r in rows) r.key: r.value};
 
@@ -502,6 +513,14 @@ class AudiobookRepository {
     final telemetrySampleCount =
         int.tryParse(map[_kTelemetrySamples] ?? '') ?? 0;
     final telemetryLastTtfaMs = double.tryParse(map[_kTelemetryLastTtfa] ?? '');
+    final ttsComputeBackend = ComputeBackendPreference.values.firstWhere(
+      (b) => b.name == map[_kTtsComputeBackend],
+      orElse: () => ComputeBackendPreference.cpu,
+    );
+    final rawThreads = int.tryParse(map[_kTtsThreads] ?? '');
+    final ttsThreads = specs.clampThreads(
+      rawThreads ?? specs.recommendedThreads,
+    );
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -519,6 +538,8 @@ class AudiobookRepository {
       telemetryTotalAudioMs: telemetryTotalAudioMs,
       telemetrySampleCount: telemetrySampleCount,
       telemetryLastTtfaMs: telemetryLastTtfaMs,
+      ttsComputeBackend: ttsComputeBackend,
+      ttsThreads: ttsThreads,
     );
   }
 
@@ -569,6 +590,12 @@ class AudiobookRepository {
       ttfaMs != null ? ttfaMs.toString() : '',
     );
   }
+
+  Future<void> saveTtsComputeBackend(ComputeBackendPreference backend) =>
+      _putSetting(_kTtsComputeBackend, backend.name);
+
+  Future<void> saveTtsThreads(int threads) =>
+      _putSetting(_kTtsThreads, threads.toString());
 
   Future<void> _putSetting(String key, String value) async {
     await _db

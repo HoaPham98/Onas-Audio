@@ -39,12 +39,18 @@ class SynthesisCancelledException implements Exception {
 class _InitJob {
   _InitJob({
     this.assetRoot,
+    this.threads,
+    this.backend,
+    this.forceReinit = false,
     required this.onBufferingChanged,
     required this.onBackendDetected,
     required this.onStatusResolved,
   });
 
   final String? assetRoot;
+  final int? threads;
+  final ComputeBackendPreference? backend;
+  final bool forceReinit;
   final void Function(bool buffering, bool initializing)? onBufferingChanged;
   final void Function(String? backend)? onBackendDetected;
   final void Function(EngineStatus status)? onStatusResolved;
@@ -106,15 +112,33 @@ class SynthesisScheduler {
     AudioCacheManager? cacheManager,
     EngineTelemetryTracker? telemetryTracker,
     Future<String> Function()? assetRootResolver,
+    int Function()? threadsProvider,
+    ComputeBackendPreference Function()? backendProvider,
   }) : _speech = speechService,
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
-       _assetRootResolver = assetRootResolver;
+       _assetRootResolver = assetRootResolver,
+       _threadsProvider = threadsProvider,
+       _backendProvider = backendProvider;
 
   final SpeechEngineService _speech;
   final AudioCacheManager? _cacheManager;
   final EngineTelemetryTracker? _telemetryTracker;
   final Future<String> Function()? _assetRootResolver;
+  int Function()? _threadsProvider;
+  ComputeBackendPreference Function()? _backendProvider;
+
+  void configureComputeProviders({
+    int Function()? threadsProvider,
+    ComputeBackendPreference Function()? backendProvider,
+  }) {
+    if (threadsProvider != null) {
+      _threadsProvider = threadsProvider;
+    }
+    if (backendProvider != null) {
+      _backendProvider = backendProvider;
+    }
+  }
 
   final Queue<_InitJob> _initQueue = Queue<_InitJob>();
   final List<_SynthJob> _highQueue = <_SynthJob>[];
@@ -122,6 +146,7 @@ class SynthesisScheduler {
   final List<Completer<void>> _highIdleWaiters = <Completer<void>>[];
 
   _SynthJob? _activeJob;
+  Future<void>? _pendingCancelFuture;
   bool _isPumping = false;
   bool _disposed = false;
   bool _engineKnownReady = false;
@@ -147,6 +172,8 @@ class SynthesisScheduler {
   /// never collides with an active synthesis job.
   Future<bool> ensureEngineReady({
     String? assetRoot,
+    int? threads,
+    ComputeBackendPreference? backend,
     void Function(bool buffering, bool initializing)? onBufferingChanged,
     void Function(String? backend)? onBackendDetected,
     void Function(EngineStatus status)? onStatusResolved,
@@ -157,6 +184,35 @@ class SynthesisScheduler {
     }
     final job = _InitJob(
       assetRoot: assetRoot,
+      threads: threads,
+      backend: backend,
+      onBufferingChanged: onBufferingChanged,
+      onBackendDetected: onBackendDetected,
+      onStatusResolved: onStatusResolved,
+    );
+    _initQueue.add(job);
+    _preemptLowIfNeeded(dedupeKey: null);
+    _schedulePump();
+    return job.completer.future;
+  }
+
+  /// Forces serialized re-initialization (e.g. when compute backend or CPU
+  /// thread count changes), preempting active low-priority work first.
+  Future<bool> reinitEngine({
+    String? assetRoot,
+    int? threads,
+    ComputeBackendPreference? backend,
+    void Function(bool buffering, bool initializing)? onBufferingChanged,
+    void Function(String? backend)? onBackendDetected,
+    void Function(EngineStatus status)? onStatusResolved,
+  }) {
+    if (_disposed) return Future<bool>.value(false);
+    _engineKnownReady = false;
+    final job = _InitJob(
+      assetRoot: assetRoot,
+      threads: threads,
+      backend: backend,
+      forceReinit: true,
       onBufferingChanged: onBufferingChanged,
       onBackendDetected: onBackendDetected,
       onStatusResolved: onStatusResolved,
@@ -415,10 +471,31 @@ class SynthesisScheduler {
     }
   }
 
-  Future<void> _cancelNativeQuietly() async {
-    try {
-      await _speech.cancelSynthesis();
-    } catch (_) {}
+  Future<void> _cancelNativeQuietly() {
+    final previous = _pendingCancelFuture;
+    late final Future<void> current;
+    current = () async {
+      if (previous != null) {
+        try {
+          await previous;
+        } catch (_) {}
+      }
+      try {
+        await _speech.cancelSynthesis();
+      } catch (_) {}
+    }().whenComplete(() {
+      if (identical(_pendingCancelFuture, current)) {
+        _pendingCancelFuture = null;
+      }
+    });
+    _pendingCancelFuture = current;
+    return current;
+  }
+
+  Future<void> _drainPendingCancel() async {
+    while (_pendingCancelFuture != null) {
+      await _pendingCancelFuture;
+    }
   }
 
   void _schedulePump() {
@@ -467,15 +544,17 @@ class SynthesisScheduler {
 
   Future<void> _runInitJob(_InitJob job) async {
     try {
-      final status = await _speech.getStatus();
-      if (status.phase == EnginePhase.ready ||
-          status.phase == EnginePhase.synthesizing) {
-        _engineKnownReady = true;
-        _telemetryTracker?.setActiveBackend(status.activeBackend);
-        job.onBackendDetected?.call(status.activeBackend);
-        job.onStatusResolved?.call(status);
-        if (!job.completer.isCompleted) job.completer.complete(true);
-        return;
+      if (!job.forceReinit) {
+        final status = await _speech.getStatus();
+        if (status.phase == EnginePhase.ready ||
+            status.phase == EnginePhase.synthesizing) {
+          _engineKnownReady = true;
+          _telemetryTracker?.setActiveBackend(status.activeBackend);
+          job.onBackendDetected?.call(status.activeBackend);
+          job.onStatusResolved?.call(status);
+          if (!job.completer.isCompleted) job.completer.complete(true);
+          return;
+        }
       }
 
       job.onBufferingChanged?.call(true, true);
@@ -491,7 +570,20 @@ class SynthesisScheduler {
         return;
       }
 
-      final initialized = await _speech.initEngine(assetRoot: root, threads: 4);
+      final threads = (job.threads ?? _threadsProvider?.call() ?? 4).clamp(
+        1,
+        128,
+      );
+      final backend =
+          job.backend ??
+          _backendProvider?.call() ??
+          ComputeBackendPreference.cpu;
+      await _drainPendingCancel();
+      final initialized = await _speech.initEngine(
+        assetRoot: root,
+        threads: threads,
+        backend: backend,
+      );
       job.onBufferingChanged?.call(false, false);
       if (initialized.phase == EnginePhase.ready) {
         _engineKnownReady = true;
@@ -545,6 +637,16 @@ class SynthesisScheduler {
               packingSignature: job.packingSignature!,
             )
           : job.cacheWavPath!;
+
+      await _drainPendingCancel();
+      if (job.preemptRequested) {
+        _completeJobError(job, const SynthesisPreemptedException());
+        return;
+      }
+      if (job.cancelRequested || job.waiters.isEmpty) {
+        _completeJobError(job, const SynthesisCancelledException());
+        return;
+      }
 
       final sw = Stopwatch()..start();
       final info = await _speech.synthesizeToWav(

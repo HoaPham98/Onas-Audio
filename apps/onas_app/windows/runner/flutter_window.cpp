@@ -1,8 +1,51 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
+
+#include <iterator>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+constexpr UINT_PTR kAccessibilityGuardSubclassId = 0x4F4E4153;
+
+// Guards against flutter/flutter#175041 / #195144 in Flutter 3.47.7:
+// non-screen-reader background tools sending WM_GETOBJECT permanently enable
+// AccessibilityBridge and trigger ui::AXTree null-parent dereferences.
+bool ShouldAllowWindowsAccessibility() {
+  wchar_t env_buf[4] = {};
+  const DWORD env_len = GetEnvironmentVariableW(
+      L"ONAS_ENABLE_WINDOWS_A11Y", env_buf,
+      static_cast<DWORD>(std::size(env_buf)));
+  if (env_len == 1 && env_buf[0] == L'1') {
+    return true;
+  }
+
+  BOOL screen_reader_active = FALSE;
+  if (SystemParametersInfoW(SPI_GETSCREENREADER, 0, &screen_reader_active, 0) &&
+      screen_reader_active != FALSE) {
+    return true;
+  }
+
+  return false;
+}
+
+LRESULT CALLBACK FlutterViewAccessibilityGuardProc(HWND hwnd, UINT message,
+                                                   WPARAM wparam, LPARAM lparam,
+                                                   UINT_PTR subclass_id,
+                                                   DWORD_PTR /*ref_data*/) {
+  if (message == WM_GETOBJECT && !ShouldAllowWindowsAccessibility()) {
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+  if (message == WM_NCDESTROY) {
+    RemoveWindowSubclass(hwnd, FlutterViewAccessibilityGuardProc, subclass_id);
+  }
+  return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -28,7 +71,12 @@ bool FlutterWindow::OnCreate() {
   smtc_bridge_ = std::make_unique<SmtcBridge>(
       GetHandle(), flutter_controller_->engine()->messenger());
   smtc_bridge_->Initialize();
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  flutter_view_hwnd_ = flutter_controller_->view()->GetNativeWindow();
+  if (flutter_view_hwnd_ != nullptr) {
+    SetWindowSubclass(flutter_view_hwnd_, FlutterViewAccessibilityGuardProc,
+                      kAccessibilityGuardSubclassId, 0);
+  }
+  SetChildContent(flutter_view_hwnd_);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -47,6 +95,11 @@ void FlutterWindow::OnDestroy() {
     smtc_bridge_->Dispose();
     smtc_bridge_.reset();
   }
+  if (flutter_view_hwnd_ != nullptr) {
+    RemoveWindowSubclass(flutter_view_hwnd_, FlutterViewAccessibilityGuardProc,
+                         kAccessibilityGuardSubclassId);
+    flutter_view_hwnd_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -64,6 +117,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (smtc_result) {
       return *smtc_result;
     }
+  }
+
+  if (message == WM_GETOBJECT && !ShouldAllowWindowsAccessibility()) {
+    return DefWindowProc(hwnd, message, wparam, lparam);
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

@@ -58,6 +58,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterSegmentOffset dco_decode_chapter_segment_offset(dynamic raw);
 
   @protected
+  ComputeBackendPreference dco_decode_compute_backend_preference(dynamic raw);
+
+  @protected
   EnginePhase dco_decode_engine_phase(dynamic raw);
 
   @protected
@@ -152,6 +155,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterSegmentOffset sse_decode_chapter_segment_offset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ComputeBackendPreference sse_decode_compute_backend_preference(
     SseDeserializer deserializer,
   );
 
@@ -271,6 +279,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_chapter_segment_offset(
     ChapterSegmentOffset self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_compute_backend_preference(
+    ComputeBackendPreference self,
     SseSerializer serializer,
   );
 

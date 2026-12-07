@@ -6,6 +6,7 @@ import 'package:mockito/mockito.dart';
 import 'package:onas_app/data/audio_cache_manager.dart';
 import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
+import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/services/synthesis_scheduler.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
 
@@ -311,6 +312,144 @@ void main() {
       );
       expect(secondHit?.filePath, cached.filePath);
       expect(synthCount, 1);
+    },
+  );
+
+  test(
+    'forwards configured threads and backend and supports serialized reinitEngine',
+    () async {
+      var configuredThreads = 6;
+      var configuredBackend = ComputeBackendPreference.cpu;
+      scheduler.configureComputeProviders(
+        threadsProvider: () => configuredThreads,
+        backendProvider: () => configuredBackend,
+      );
+
+      when(mockSpeech.checkAssets(any)).thenAnswer(
+        (_) async => const AssetStatus(
+          root: '/assets',
+          allReady: true,
+          items: [],
+        ),
+      );
+      when(mockSpeech.getStatus()).thenAnswer(
+        (_) async => const EngineStatus(
+          phase: EnginePhase.uninitialized,
+          threads: 4,
+          buildVersion: 'dev',
+        ),
+      );
+      when(
+        mockSpeech.initEngine(
+          assetRoot: anyNamed('assetRoot'),
+          threads: anyNamed('threads'),
+          backend: anyNamed('backend'),
+        ),
+      ).thenAnswer((inv) async {
+        final t = inv.namedArguments[#threads] as int;
+        final b = inv.namedArguments[#backend] as ComputeBackendPreference;
+        return EngineStatus(
+          phase: EnginePhase.ready,
+          assetRoot: '/assets',
+          threads: t,
+          buildVersion: 'dev',
+          activeBackend: b == ComputeBackendPreference.gpu ? 'vulkan' : 'cpu',
+        );
+      });
+
+      final ready = await scheduler.ensureEngineReady();
+      expect(ready, isTrue);
+      verify(
+        mockSpeech.initEngine(
+          assetRoot: tempDir.path,
+          threads: 6,
+          backend: ComputeBackendPreference.cpu,
+        ),
+      ).called(1);
+
+      // Update providers and hot-reinit even though engine was known ready.
+      configuredThreads = 10;
+      configuredBackend = ComputeBackendPreference.gpu;
+      final reinitOk = await scheduler.reinitEngine();
+      expect(reinitOk, isTrue);
+      verify(
+        mockSpeech.initEngine(
+          assetRoot: tempDir.path,
+          threads: 10,
+          backend: ComputeBackendPreference.gpu,
+        ),
+      ).called(1);
+    },
+  );
+
+  test(
+    'next synthesizeToWav waits for slow async cancelSynthesis to drain first',
+    () async {
+      final events = <String>[];
+      final firstStarted = Completer<void>();
+      final firstFinish = Completer<void>();
+      final cancelComplete = Completer<void>();
+
+      when(mockSpeech.cancelSynthesis()).thenAnswer((_) async {
+        events.add('cancel_start');
+        await cancelComplete.future;
+        events.add('cancel_done');
+      });
+
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final text = inv.namedArguments[#text] as String;
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        events.add('synth:$text');
+        if (text == 'First') {
+          firstStarted.complete();
+          await firstFinish.future;
+          return null;
+        }
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(44, 5));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(500),
+          sizeBytes: BigInt.from(44),
+        );
+      });
+
+      final firstFuture = scheduler.synthesizeToWav(
+        ownerId: 'playback',
+        priority: SynthesisPriority.high,
+        dedupeKey: 'c1::u0::v1::sig',
+        text: 'First',
+        cacheWavPath: '${tempDir.path}/first.wav',
+      );
+      await firstStarted.future;
+
+      scheduler.cancelOwner('playback');
+      await expectLater(firstFuture, throwsA(isA<SynthesisCancelledException>()));
+
+      final secondFuture = scheduler.synthesizeToWav(
+        ownerId: 'playback',
+        priority: SynthesisPriority.high,
+        dedupeKey: 'c1::u1::v1::sig',
+        text: 'Second',
+        cacheWavPath: '${tempDir.path}/second.wav',
+      );
+
+      // Even after the first synth completes while cancelSynthesis is still in
+      // flight, Second must NOT invoke synthesizeToWav until cancel_done.
+      firstFinish.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(events, isNot(contains('synth:Second')));
+
+      cancelComplete.complete();
+      final secondRes = await secondFuture;
+      expect(secondRes?.filePath, contains('second.wav'));
+      expect(events.indexOf('cancel_done'), lessThan(events.indexOf('synth:Second')));
     },
   );
 }

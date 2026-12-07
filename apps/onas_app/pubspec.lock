@@ -1194,6 +1194,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "5.15.0"
+  win_http:
+    dependency: "direct main"
+    description:
+      name: win_http
+      sha256: "82a9270dccdffcda42e162e036079f522fec319227d18c9049cfa7a4f958408f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.3"
   xdg_directories:
     dependency: transitive
     description:

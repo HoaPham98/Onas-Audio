@@ -18,6 +18,7 @@ import 'screens/onas_shell_screen.dart';
 import 'services/audio_player_backend.dart';
 import 'services/audio_session_guard.dart';
 import 'services/desktop_media_controls_bridge.dart';
+import 'services/device_compute_specs.dart';
 import 'services/engine_telemetry_tracker.dart';
 import 'services/onas_audio_handler.dart';
 import 'services/speech_service.dart';
@@ -42,7 +43,8 @@ Future<void> main() async {
 
   final db = await OnasDatabase.openDefault();
   final repo = AudiobookRepository(db);
-  final settings = await repo.loadAppSettings();
+  final deviceSpecs = DeviceComputeSpecs.detect();
+  final settings = await repo.loadAppSettings(deviceSpecs: deviceSpecs);
   await repo.seedIfEmpty(packingConfig: settings.packingConfig);
 
   final books = await repo.watchBooks().first;
@@ -76,6 +78,8 @@ Future<void> main() async {
     cacheManager: cacheManager,
     telemetryTracker: telemetryTracker,
     assetRootResolver: assetManager.resolveAssetRoot,
+    threadsProvider: () => settings.ttsThreads,
+    backendProvider: () => settings.ttsComputeBackend,
   );
   final ttsController = TtsController(
     speechService,
@@ -84,6 +88,11 @@ Future<void> main() async {
     assetManager: assetManager,
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
+    deviceSpecs: deviceSpecs,
+    initialThreads: settings.ttsThreads,
+    initialComputeBackend: settings.ttsComputeBackend,
+    onComputeBackendChanged: repo.saveTtsComputeBackend,
+    onThreadsChanged: repo.saveTtsThreads,
   );
   final libraryController = LibraryController(
     initialBooks: books,

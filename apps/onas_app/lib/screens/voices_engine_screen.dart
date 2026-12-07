@@ -80,36 +80,55 @@ class VoicesEngineScreen extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Semantics(
-                          container: true,
-                          explicitChildNodes: true,
-                          label: 'Chế độ giao diện đọc',
-                          child: SegmentedButton<ThemeMode>(
-                            segments: const [
-                              ButtonSegment(
-                                value: ThemeMode.system,
-                                icon: Icon(Icons.brightness_auto_rounded),
-                                label: Text('Hệ thống'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.light,
-                                icon: Icon(Icons.light_mode_rounded),
-                                label: Text('Sáng'),
-                              ),
-                              ButtonSegment(
-                                value: ThemeMode.dark,
-                                icon: Icon(Icons.dark_mode_rounded),
-                                label: Text('Tối'),
-                              ),
+                        if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final opt in const [
+                                (ThemeMode.system, 'Hệ thống'),
+                                (ThemeMode.light, 'Sáng'),
+                                (ThemeMode.dark, 'Tối'),
+                              ])
+                                ChoiceChip(
+                                  label: Text(opt.$2),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  selected: themeController.themeMode == opt.$1,
+                                  onSelected: (_) =>
+                                      themeController.setThemeMode(opt.$1),
+                                ),
                             ],
-                            selected: {themeController.themeMode},
-                            onSelectionChanged: (modes) {
-                              if (modes.isNotEmpty) {
-                                themeController.setThemeMode(modes.first);
-                              }
-                            },
+                          )
+                        else
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: SegmentedButton<ThemeMode>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: ThemeMode.system,
+                                  icon: Icon(Icons.brightness_auto_rounded),
+                                  label: Text('Hệ thống'),
+                                ),
+                                ButtonSegment(
+                                  value: ThemeMode.light,
+                                  icon: Icon(Icons.light_mode_rounded),
+                                  label: Text('Sáng'),
+                                ),
+                                ButtonSegment(
+                                  value: ThemeMode.dark,
+                                  icon: Icon(Icons.dark_mode_rounded),
+                                  label: Text('Tối'),
+                                ),
+                              ],
+                              selected: {themeController.themeMode},
+                              onSelectionChanged: (modes) {
+                                if (modes.isNotEmpty) {
+                                  themeController.setThemeMode(modes.first);
+                                }
+                              },
+                            ),
                           ),
-                        ),
                         const SizedBox(height: 12),
                         Semantics(
                           header: true,
@@ -162,28 +181,22 @@ class VoicesEngineScreen extends StatelessWidget {
                 ListenableBuilder(
                   listenable: playerController,
                   builder: (context, _) {
-                    return Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: 'Chọn backend phát âm thanh',
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: AudioPlayerEngine.values
-                            .map(
-                              (engine) => ChoiceChip(
-                                label: Text(engine.label),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                selected:
-                                    playerController.audioPlayerEngine ==
-                                    engine,
-                                onSelected: (_) => playerController
-                                    .setAudioPlayerEngine(engine),
-                              ),
-                            )
-                            .toList(),
-                      ),
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: AudioPlayerEngine.values
+                          .map(
+                            (engine) => ChoiceChip(
+                              label: Text(engine.label),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              selected:
+                                  playerController.audioPlayerEngine == engine,
+                              onSelected: (_) => playerController
+                                  .setAudioPlayerEngine(engine),
+                            ),
+                          )
+                          .toList(),
                     );
                   },
                 ),
@@ -387,13 +400,19 @@ class _EngineTelemetryCard extends StatelessWidget {
       listenable: Listenable.merge([ttsController, tracker]),
       builder: (context, _) {
         final status = ttsController.engineStatus;
+        final specs = ttsController.deviceSpecs;
         final backend = (tracker.activeBackend ?? status.activeBackend ?? '')
             .toLowerCase();
+        final fallbackReason = status.backendFallbackReason;
+        final isFallbackCpu =
+            backend == 'cpu' &&
+            fallbackReason != null &&
+            fallbackReason.trim().isNotEmpty;
         final isGpu = backend == 'vulkan' || backend == 'metal';
         final backendLabel = switch (backend) {
           'vulkan' => 'Vulkan (GPU)',
           'metal' => 'Metal (GPU)',
-          'cpu' => 'CPU (Fallback)',
+          'cpu' => isFallbackCpu ? 'CPU (Fallback)' : 'CPU',
           _ =>
             status.phase == EnginePhase.ready
                 ? 'Đang hoạt động'
@@ -431,10 +450,15 @@ class _EngineTelemetryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Semantics(
                         header: true,
                         child: Text(
                           'HIỆU NĂNG XỬ LÝ (AI TTS)',
@@ -445,16 +469,17 @@ class _EngineTelemetryCard extends StatelessWidget {
                               ),
                         ),
                       ),
-                    ),
-                    TextButton(
-                      key: const Key('resetTelemetryBtn'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+                      TextButton(
+                        key: const Key('resetTelemetryBtn'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed:
+                            tracker.sampleCount > 0 ? tracker.reset : null,
+                        child: const Text('Đặt lại số đo'),
                       ),
-                      onPressed: tracker.sampleCount > 0 ? tracker.reset : null,
-                      child: const Text('Đặt lại số đo'),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -462,41 +487,48 @@ class _EngineTelemetryCard extends StatelessWidget {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Container(
-                      key: const Key('computeBackendBadge'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isGpu ? palette.accentSoft : palette.surface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: isGpu
-                              ? palette.accent
-                              : Theme.of(context).colorScheme.outline,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            backendIcon,
-                            size: 16,
-                            color: isGpu ? palette.accent : palette.primary,
+                    Semantics(
+                      label: 'Backend đang hoạt động: $backendLabel',
+                      child: ExcludeSemantics(
+                        child: Container(
+                          key: const Key('computeBackendBadge'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            backendLabel,
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: isGpu
-                                      ? palette.secondary
-                                      : palette.foreground,
+                          decoration: BoxDecoration(
+                            color: isGpu ? palette.accentSoft : palette.surface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isGpu
+                                  ? palette.accent
+                                  : Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                backendIcon,
+                                size: 16,
+                                color: isGpu ? palette.accent : palette.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  backendLabel,
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: isGpu
+                                            ? palette.secondary
+                                            : palette.foreground,
+                                      ),
                                 ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                     Text(
@@ -507,21 +539,159 @@ class _EngineTelemetryCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (backend == 'cpu') ...[
+                if (isFallbackCpu) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    'GPU chưa khả dụng trên bản build/thiết bị này, đang chạy CPU.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: palette.warning,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'GPU không khả dụng ($fallbackReason), đã tự chuyển về CPU.',
+                            key: const Key('gpuFallbackWarningText'),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.warning),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'BACKEND TÍNH TOÁN (TTS)',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
+                  Wrap(
+                    key: const Key('computeBackendToggle'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('CPU'),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        selected:
+                            ttsController.computeBackend ==
+                            ComputeBackendPreference.cpu,
+                        onSelected: ttsController.isBusy
+                            ? null
+                            : (_) => ttsController.setComputeBackend(
+                                ComputeBackendPreference.cpu,
+                              ),
+                      ),
+                      ChoiceChip(
+                        label: Text(specs.platformGpuLabel),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        selected:
+                            ttsController.computeBackend ==
+                            ComputeBackendPreference.gpu,
+                        onSelected: ttsController.isBusy
+                            ? null
+                            : (_) => ttsController.setComputeBackend(
+                                ComputeBackendPreference.gpu,
+                              ),
+                      ),
+                    ],
+                  )
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SegmentedButton<ComputeBackendPreference>(
+                      key: const Key('computeBackendToggle'),
+                      segments: [
+                        const ButtonSegment(
+                          value: ComputeBackendPreference.cpu,
+                          icon: Icon(Icons.memory_rounded),
+                          label: Text('CPU'),
+                        ),
+                        ButtonSegment(
+                          value: ComputeBackendPreference.gpu,
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: Text(specs.platformGpuLabel),
+                        ),
+                      ],
+                      selected: {ttsController.computeBackend},
+                      onSelectionChanged: ttsController.isBusy
+                          ? null
+                          : (selected) {
+                              if (selected.isNotEmpty) {
+                                ttsController.setComputeBackend(selected.first);
+                              }
+                            },
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'SỐ LUỒNG CPU',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: palette.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('resetThreadsBtn'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed:
+                            !ttsController.isBusy &&
+                                ttsController.threads !=
+                                    specs.recommendedThreads
+                            ? () => ttsController.setThreads(
+                                specs.recommendedThreads,
+                              )
+                            : null,
+                        child: const Text('Mặc định'),
+                      ),
+                    ],
+                  ),
+                ),
+                _CpuThreadsSlider(
+                  threads: ttsController.threads,
+                  maxCores: specs.logicalCores,
+                  recommendedThreads: specs.recommendedThreads,
+                  enabled: !ttsController.isBusy && specs.logicalCores > 1,
+                  palette: palette,
+                  onCommitted: ttsController.setThreads,
+                ),
+                const SizedBox(height: 12),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final tileWidth = constraints.maxWidth >= 420
+                    final textScale = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(1.0).clamp(1.0, 3.0);
+                    final effectiveWidth = constraints.maxWidth / textScale;
+                    final tileWidth = effectiveWidth >= 420
                         ? (constraints.maxWidth - 16) / 3
-                        : (constraints.maxWidth >= 280
+                        : (effectiveWidth >= 280
                               ? (constraints.maxWidth - 8) / 2
                               : constraints.maxWidth);
                     return Wrap(
@@ -577,11 +747,23 @@ class _EngineTelemetryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  label: 'Chế độ phát sách nói',
-                  child: SingleChildScrollView(
+                if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
+                  Wrap(
+                    key: const Key('synthesisPolicyToggle'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in PlaybackSynthesisPolicy.values)
+                        ChoiceChip(
+                          label: Text(p.label),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          selected: tracker.policy == p,
+                          onSelected: (_) => tracker.setPolicy(p),
+                        ),
+                    ],
+                  )
+                else
+                  SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: SegmentedButton<PlaybackSynthesisPolicy>(
                       key: const Key('synthesisPolicyToggle'),
@@ -597,7 +779,6 @@ class _EngineTelemetryCard extends StatelessWidget {
                       },
                     ),
                   ),
-                ),
                 const SizedBox(height: 6),
                 Text(
                   'Tự động: <0.85x phát ngay · 0.85–1.3x đệm sâu · >=1.3x tạo trước',
@@ -610,6 +791,87 @@ class _EngineTelemetryCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _CpuThreadsSlider extends StatefulWidget {
+  const _CpuThreadsSlider({
+    required this.threads,
+    required this.maxCores,
+    required this.recommendedThreads,
+    required this.enabled,
+    required this.palette,
+    required this.onCommitted,
+  });
+
+  final int threads;
+  final int maxCores;
+  final int recommendedThreads;
+  final bool enabled;
+  final OnasPalette palette;
+  final ValueChanged<int> onCommitted;
+
+  @override
+  State<_CpuThreadsSlider> createState() => _CpuThreadsSliderState();
+}
+
+class _CpuThreadsSliderState extends State<_CpuThreadsSlider> {
+  double? _draftValue;
+
+  @override
+  void didUpdateWidget(covariant _CpuThreadsSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.threads != widget.threads) {
+      _draftValue = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxCores = widget.maxCores < 1 ? 1 : widget.maxCores;
+    final current = (_draftValue ?? widget.threads.toDouble()).clamp(
+      1.0,
+      maxCores.toDouble(),
+    );
+    final rounded = current.round();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$rounded / $maxCores luồng (Khuyến nghị: ${widget.recommendedThreads})',
+          key: const Key('cpuThreadsSummaryText'),
+          style: OnasTheme.tabular(
+            Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: widget.palette.primary) ??
+                TextStyle(color: widget.palette.primary, fontSize: 12),
+          ),
+        ),
+        Semantics(
+          label: 'Số luồng CPU',
+          child: Slider(
+            key: const Key('cpuThreadsSlider'),
+            value: current,
+            min: 1,
+            max: maxCores.toDouble(),
+            divisions: maxCores > 1 ? maxCores - 1 : null,
+            label: '$rounded luồng',
+            semanticFormatterCallback: (val) =>
+                '${val.round()} trên $maxCores luồng CPU',
+            onChanged: widget.enabled
+                ? (val) => setState(() => _draftValue = val)
+                : null,
+            onChangeEnd: widget.enabled
+                ? (val) {
+                    setState(() => _draftValue = null);
+                    widget.onCommitted(val.round());
+                  }
+                : null,
+          ),
+        ),
+      ],
     );
   }
 }

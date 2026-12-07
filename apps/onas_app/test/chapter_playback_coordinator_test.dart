@@ -233,6 +233,7 @@ void main() {
       mockSpeech.initEngine(
         assetRoot: anyNamed('assetRoot'),
         threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
       ),
     ).thenAnswer((_) async => _status(EnginePhase.ready));
     when(
@@ -392,7 +393,13 @@ void main() {
     );
     await Future<void>.delayed(const Duration(milliseconds: 80));
 
-    verify(mockSpeech.initEngine(assetRoot: '/assets', threads: 4)).called(1);
+    verify(
+      mockSpeech.initEngine(
+        assetRoot: '/assets',
+        threads: 4,
+        backend: ComputeBackendPreference.cpu,
+      ),
+    ).called(1);
     expect(fakePlayer.speed, 1.25);
     verify(
       mockSpeech.synthesizeToWav(
