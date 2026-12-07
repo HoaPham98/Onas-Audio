@@ -9,6 +9,10 @@ The Flutter build hook SHALL bundle the native speech/audio engine and prebuilt 
 - **WHEN** the Flutter app is built or run on Windows x64
 - **THEN** the Native Assets build hook compiles `onas_core.dll` and emits `audiocpp.dll` as a bundled code asset in the application output directory
 
+#### Scenario: Android arm64 build bundles Vulkan-enabled libaudiocpp.so with minSdk 29
+- **WHEN** the Flutter app is built for Android `arm64-v8a`
+- **THEN** `build.gradle.kts` targets `minSdk = 29` (`android-29`) and the build hook bundles `libaudiocpp.so`, `libc++_shared.so`, and `libomp.so` from the Vulkan prebuilt directory when present
+
 #### Scenario: Missing prebuilt audiocpp library fails fast
 - **WHEN** the configured prebuilt `audiocpp` binary directory does not contain the expected library for the target platform
 - **THEN** the build hook fails with an actionable error naming the expected path and environment override (`AUDIOCPP_BIN_DIR`)

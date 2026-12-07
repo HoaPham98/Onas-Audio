@@ -411,16 +411,19 @@ class _PlayerContextPane extends StatelessWidget {
           ),
           if (controller.isPrerenderingChapter) ...[
             const SizedBox(height: 6),
-            SizedBox(
-              width: 220,
-              child: LinearProgressIndicator(
-                key: const Key('fullPlayerPrerenderProgress'),
-                semanticsLabel: 'Tiến độ tạo âm thanh chương',
-                value:
-                    controller.prerenderDoneCount /
-                    controller.prerenderTotalCount,
-                minHeight: 3,
-                color: palette.accent,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: SizedBox(
+                width: double.infinity,
+                child: LinearProgressIndicator(
+                  key: const Key('fullPlayerPrerenderProgress'),
+                  semanticsLabel: 'Tiến độ tạo âm thanh chương',
+                  value:
+                      controller.prerenderDoneCount /
+                      controller.prerenderTotalCount,
+                  minHeight: 3,
+                  color: palette.accent,
+                ),
               ),
             ),
           ],

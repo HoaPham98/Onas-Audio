@@ -6,7 +6,7 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 ## Requirements
 
 ### Requirement: Enhanced MiniPlayerBar Feedback and Quick Rewind
-`MiniPlayerBar` SHALL render a top hairline progress indicator showing current position and buffered headroom, display book cover artwork with fallback, provide a `>= 48dp` `-15s` quick-rewind button, and show a loading indicator on Play/Pause while initializing or buffering.
+`MiniPlayerBar` SHALL render a top hairline progress indicator showing current position and buffered headroom against actual chapter duration, display book cover artwork with fallback, provide a `>= 48dp` `-15s` quick-rewind button, and show a loading indicator on Play/Pause while initializing or buffering.
 
 #### Scenario: Quick rewind and buffering feedback in MiniPlayerBar
 - **WHEN** a book is active in `MiniPlayerBar`
@@ -16,8 +16,12 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 - **WHEN** the active book has a valid `coverImagePath` on disk
 - **THEN** `MiniPlayerBar` displays that image thumbnail, falling back to `book.coverColor` with the book icon when absent or unreadable
 
+#### Scenario: MiniPlayerBar progress fills full width as actual audio completes
+- **WHEN** the active chapter's synthesized or archived audio duration differs from the initial EPUB estimate
+- **THEN** `MiniPlayerBar` scales its progress bar against the resolved actual duration so reaching the end of the chapter fills the bar to `100%`
+
 ### Requirement: Debounced Buffered Scrubber and Audiobook Transport Row
-`FullPlayerView` SHALL defer seek commits until drag completion (`onChangeEnd`) while displaying live drag preview timestamps and cached/prefetched `secondaryTrackValue`, paired with a horizontally centered 5-button transport row (`Prev Chapter`, `-15s`, `Play/Pause`, `+15s`, `Next Chapter`) whose circular buttons and `-15`/`+15` badge labels remain concentrically aligned whether idle or buffering.
+`FullPlayerView` SHALL defer seek commits until drag completion (`onChangeEnd`) while displaying live drag preview timestamps, actual chapter duration, and cached/prefetched `secondaryTrackValue`, paired with a horizontally centered 5-button transport row (`Prev Chapter`, `-15s`, `Play/Pause`, `+15s`, `Next Chapter`) whose circular buttons and `-15`/`+15` badge labels remain concentrically aligned whether idle or buffering, and a width-responsive pre-render progress indicator.
 
 #### Scenario: Smooth scrubbing without mid-drag audio restarts
 - **WHEN** the user drags the progress `Slider` inside `FullPlayerView`
@@ -30,6 +34,10 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 #### Scenario: Circular transport buttons stay centered during loading and idle states
 - **WHEN** `FullPlayerView` renders the 5-button transport row while `isBusy` toggles between `false` and `true`
 - **THEN** the center `Play/Pause` button reserves fixed `72x72dp` bounds for its loading ring without shifting adjacent buttons, and the `-15`/`+15` badge numerals remain centered inside their circular icons without clipping the button border
+
+#### Scenario: Pre-render progress bar adapts to available width
+- **WHEN** `FullPlayerView` displays the chapter pre-render progress indicator
+- **THEN** the indicator spans the available bounded width (`maxWidth: 320`) cleanly instead of clipping or remaining narrow on wide screens
 
 ### Requirement: Action Dock with Bottom Sheets and Live Sleep Countdown
 `FullPlayerView` SHALL provide a 3-button Action Dock (`Speed`, `Sleep Timer`, `Offline Pin`) that opens dedicated bottom sheets and surfaces current speed, live `MM:SS` sleep countdown, and chapter pin/cache status on the dock tiles without exposing a placeholder voice-picker tile.

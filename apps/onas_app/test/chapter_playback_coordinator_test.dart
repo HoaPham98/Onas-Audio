@@ -1520,4 +1520,109 @@ void main() {
       tracker.dispose();
     },
   );
+
+  test(
+    'PlayerController.chapterDurationSeconds tracks actual synthesized duration from coordinator',
+    () async {
+      await db.into(db.chapters).insert(
+            ChaptersCompanion.insert(
+              id: 'c_dur',
+              bookId: 'b1',
+              orderIndex: 99,
+              title: 'Ch Dur',
+              totalDurationSeconds: const Value(20),
+            ),
+          );
+      await db.into(db.chapters).insert(
+            ChaptersCompanion.insert(
+              id: 'c_dur2',
+              bookId: 'b1',
+              orderIndex: 100,
+              title: 'Ch Dur 2',
+              totalDurationSeconds: const Value(15),
+            ),
+          );
+      await db.into(db.paragraphs).insert(
+            ParagraphsCompanion.insert(
+              id: 'p_dur',
+              chapterId: 'c_dur',
+              orderIndex: 0,
+              kind: 'body',
+            ),
+          );
+      await db.into(db.sentences).insert(
+            SentencesCompanion.insert(
+              id: 's_dur_0',
+              chapterId: 'c_dur',
+              paragraphId: 'p_dur',
+              orderIndex: 0,
+              displayText: 'Short real audio.',
+              durationSeconds: const Value(20),
+            ),
+          );
+      final sig = const UtterancePackingConfig().signature;
+      await db.into(db.ttsUtterances).insert(
+            TtsUtterancesCompanion.insert(
+              id: 'c_dur_u_0',
+              chapterId: 'c_dur',
+              orderIndex: 0,
+              firstSentenceOrder: 0,
+              lastSentenceOrder: 0,
+              configSignature: sig,
+              speechText: 'Short real audio.',
+              pauseMs: const Value(0),
+              isSpeakable: const Value(true),
+            ),
+          );
+
+      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(44, 9));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(3000),
+          sizeBytes: BigInt.from(44),
+        );
+      });
+
+      final book = Audiobook(
+        id: 'b1',
+        title: 'Book 1',
+        author: 'Author',
+        language: 'VI',
+        coverColor: const Color(0xFF334455),
+        chapters: const [
+          Chapter(id: 'c_dur', title: 'Ch Dur', sentences: [], cachedDurationSeconds: 20),
+          Chapter(id: 'c_dur2', title: 'Ch Dur 2', sentences: [], cachedDurationSeconds: 15),
+        ],
+      );
+
+      final player = PlayerController(
+        initialBook: book,
+        repository: repo,
+        speechService: mockSpeech,
+        cacheManager: cache,
+        audioPlayer: fakePlayer,
+      );
+      expect(player.chapterDurationSeconds, 20);
+
+      player.togglePlayPause();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(player.chapterDurationSeconds, 3);
+
+      // Switching chapter clears the previous chapter's duration override.
+      player.selectChapter(1);
+      expect(player.chapterDurationSeconds, 15);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      player.dispose();
+    },
+  );
 }

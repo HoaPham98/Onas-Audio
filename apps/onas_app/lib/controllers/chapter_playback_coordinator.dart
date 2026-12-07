@@ -33,6 +33,7 @@ class ChapterPlaybackCoordinator {
     this.onPlaybackError,
     this.onBufferingChanged,
     this.onBufferedSecondsChanged,
+    this.onDurationSecondsChanged,
     this.onPrerenderProgress,
   }) : _speech = speechService,
        _audioPlayer = audioPlayer,
@@ -74,6 +75,7 @@ class ChapterPlaybackCoordinator {
   final void Function(bool isInitializingEngine, bool isBuffering)?
   onBufferingChanged;
   final void Function(int bufferedSeconds)? onBufferedSecondsChanged;
+  final void Function(int durationSeconds)? onDurationSecondsChanged;
   final void Function(int doneCount, int totalCount)? onPrerenderProgress;
 
   static const int lookaheadCount = 2;
@@ -258,6 +260,7 @@ class ChapterPlaybackCoordinator {
         for (final off in archive.offsets)
           (off.endMs - off.startMs).clamp(0, 1 << 30),
       ];
+      onDurationSecondsChanged?.call((archive.row.durationMs / 1000).round());
       onBufferedSecondsChanged?.call((archive.row.durationMs / 1000).round());
 
       final off = archive.offsets[startIdx];
@@ -332,6 +335,9 @@ class ChapterPlaybackCoordinator {
           for (final off in assembled.offsets)
             (off.endMs - off.startMs).clamp(0, 1 << 30),
         ];
+        onDurationSecondsChanged?.call(
+          (assembled.row.durationMs / 1000).round(),
+        );
         onBufferedSecondsChanged?.call(
           (assembled.row.durationMs / 1000).round(),
         );
@@ -479,6 +485,7 @@ class ChapterPlaybackCoordinator {
 
     if (cached != null) {
       _utteranceDurationsMs[utteranceIndex] = cached.durationMs;
+      onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
       return AudioQueueItem(
         filePath: cached.filePath,
         tag: PlaybackSegmentTag(
@@ -545,6 +552,7 @@ class ChapterPlaybackCoordinator {
     if (_generation != myGen || synthesized == null) return null;
 
     _utteranceDurationsMs[utteranceIndex] = synthesized.durationMs;
+    onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
     await _refreshBufferedSeconds(
       chapterId: chapterId,
       voiceId: voiceId,
@@ -639,6 +647,7 @@ class ChapterPlaybackCoordinator {
               break;
             }
             _utteranceDurationsMs[idx] = cached.durationMs;
+            onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
             item = AudioQueueItem(
               filePath: cached.filePath,
               tag: PlaybackSegmentTag(
@@ -914,6 +923,7 @@ class ChapterPlaybackCoordinator {
           targetChapterId == _activeChapterId &&
           targetUttIndex < _utteranceDurationsMs.length) {
         _utteranceDurationsMs[targetUttIndex] = existing.durationMs;
+        onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
       }
       return;
     }
@@ -958,6 +968,7 @@ class ChapterPlaybackCoordinator {
             targetChapterId == _activeChapterId) {
           if (targetUttIndex < _utteranceDurationsMs.length) {
             _utteranceDurationsMs[targetUttIndex] = cached.durationMs;
+            onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
           }
           await _refreshBufferedSeconds(
             chapterId: targetChapterId,
@@ -1202,6 +1213,7 @@ class ChapterPlaybackCoordinator {
       }
     }
     _utteranceDurationsMs = durations;
+    onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
     onBufferedSecondsChanged?.call((bufferedMs / 1000).round());
   }
 

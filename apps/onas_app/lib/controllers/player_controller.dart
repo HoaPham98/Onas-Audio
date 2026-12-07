@@ -82,6 +82,7 @@ class PlayerController extends ChangeNotifier {
         onPlaybackError: _handlePlaybackError,
         onBufferingChanged: _handleBufferingChanged,
         onBufferedSecondsChanged: _handleBufferedSecondsChanged,
+        onDurationSecondsChanged: _handleDurationSecondsChanged,
         onPrerenderProgress: _handlePrerenderProgress,
       );
     }
@@ -115,6 +116,7 @@ class PlayerController extends ChangeNotifier {
   bool _isInitializingEngine = false;
   bool _isBuffering = false;
   int _bufferedSecondsInChapter = 0;
+  int? _chapterDurationSecondsOverride;
   int _prerenderDoneCount = 0;
   int _prerenderTotalCount = 0;
 
@@ -168,7 +170,9 @@ class PlayerController extends ChangeNotifier {
     )];
   }
 
-  int get chapterDurationSeconds => activeChapter?.totalDurationSeconds ?? 0;
+  int get chapterDurationSeconds =>
+      _chapterDurationSecondsOverride ??
+      (activeChapter?.totalDurationSeconds ?? 0);
 
   /// Opens [book] from the Library, preserving live chapter/sentence state
   /// and resuming if paused when [book] is already loaded as the active book.
@@ -209,6 +213,8 @@ class PlayerController extends ChangeNotifier {
       _sentenceIndex = 0;
     }
     _positionInChapterSeconds = 0;
+    _bufferedSecondsInChapter = 0;
+    _chapterDurationSecondsOverride = null;
     _activeRangeStart = _sentenceIndex;
     _activeRangeEnd = _sentenceIndex;
     _playbackError = null;
@@ -289,6 +295,7 @@ class PlayerController extends ChangeNotifier {
     _activeRangeEnd = 0;
     _positionInChapterSeconds = 0;
     _bufferedSecondsInChapter = 0;
+    _chapterDurationSecondsOverride = null;
     _playbackError = null;
     notifyListeners();
     _persistProgress();
@@ -614,6 +621,13 @@ class PlayerController extends ChangeNotifier {
   void _handleBufferedSecondsChanged(int bufferedSeconds) {
     if (_bufferedSecondsInChapter == bufferedSeconds) return;
     _bufferedSecondsInChapter = bufferedSeconds;
+    notifyListeners();
+  }
+
+  void _handleDurationSecondsChanged(int durationSeconds) {
+    final safe = durationSeconds < 0 ? 0 : durationSeconds;
+    if (_chapterDurationSecondsOverride == safe) return;
+    _chapterDurationSecondsOverride = safe;
     notifyListeners();
   }
 

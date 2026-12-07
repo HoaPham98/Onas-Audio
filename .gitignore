@@ -17,4 +17,9 @@ apps/onas_app/.metadata
 assets/vieneu/models/
 assets/vieneu/g2p/
 
+# Android release signing secrets
+*.jks
+*.keystore
+apps/onas_app/android/key.properties
+
 *.log
