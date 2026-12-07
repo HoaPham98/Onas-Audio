@@ -142,6 +142,7 @@ jobs:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}\prebuilt-native
         run: flutter build windows --release ${{ needs.check-native-cache.outputs.build_name_arg }}
       - name: Package Windows Inno Setup installer & portable zip
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
@@ -160,10 +161,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "apps\onas_app\build\windows\x64\runner\Release\*" -DestinationPath "dist-windows\Onas-Audio-$env:TAG_LABEL-windows-x64-portable.zip" -Force
       - name: Upload Windows artifact
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: onas-windows-x64
           path: dist-windows/
+          retention-days: 3
 
   build-android:
     needs: [check-native-cache, ensure-native-android]
@@ -205,15 +208,18 @@ jobs:
           flutter build apk --release --target-platform android-arm64 ${{ needs.check-native-cache.outputs.build_name_arg }}
           flutter build appbundle --release --target-platform android-arm64 ${{ needs.check-native-cache.outputs.build_name_arg }}
       - name: Package versioned Android APK & AAB
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p dist-android
           cp apps/onas_app/build/app/outputs/flutter-apk/app-release.apk "dist-android/Onas-Audio-${TAG_LABEL}-android-arm64.apk"
           cp apps/onas_app/build/app/outputs/bundle/release/app-release.aab "dist-android/Onas-Audio-${TAG_LABEL}-android-arm64.aab"
       - name: Upload Android artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: onas-android-arm64
           path: dist-android/
+          retention-days: 3
 
   build-ios:
     needs: [check-native-cache, ensure-native-ios]
@@ -248,15 +254,18 @@ jobs:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
         run: flutter build ios --release --no-codesign ${{ needs.check-native-cache.outputs.build_name_arg }}
       - name: Package unsigned iOS IPA
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p dist-ios build/ios-ipa/Payload
           cp -R apps/onas_app/build/ios/iphoneos/Runner.app build/ios-ipa/Payload/
           (cd build/ios-ipa && zip -qry "../../dist-ios/Onas-Audio-${TAG_LABEL}-ios-arm64-unsigned.ipa" Payload)
       - name: Upload iOS unsigned artifact
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: onas-ios-arm64-unsigned
           path: dist-ios/
+          retention-days: 3
 
   publish-release:
     needs: [check-native-cache, build-windows, build-android, build-ios]
