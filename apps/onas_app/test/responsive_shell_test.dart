@@ -83,6 +83,8 @@ void main() {
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(MiniPlayerBar), findsOneWidget);
+      expect(find.byKey(const PageStorageKey<String>('library_list')), findsOneWidget);
+      expect(find.byKey(const PageStorageKey<String>('library_grid')), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'Số Đỏ');
       await tester.pumpAndSettle();
@@ -95,6 +97,8 @@ void main() {
 
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byKey(const PageStorageKey<String>('library_grid')), findsOneWidget);
+      expect(find.byKey(const PageStorageKey<String>('library_list')), findsNothing);
     });
 
     testWidgets('Expanded 1440x900 shows two-pane Reader TOC + sentences', (
@@ -184,7 +188,7 @@ void main() {
         playerController: playerCtrl,
       );
 
-      await tester.tap(find.text('Giọng & Engine'));
+      await tester.tap(find.byKey(const Key('sidebarSettingsButton')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Sáng'));
@@ -589,6 +593,200 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         semanticsHandle.dispose();
+      },
+    );
+
+    test(
+      'PlayerController.loadBook restores progress by default and openOrResumeBook preserves active book',
+      () {
+        final bookA = Audiobook(
+          id: 'book-a',
+          title: 'Sách A',
+          author: 'Tác giả A',
+          language: 'vi',
+          coverColor: const Color(0xFF334155),
+          progress: 0.75,
+          currentChapterIndex: 1,
+          currentSentenceIndex: 2,
+          chapters: const [
+            Chapter(
+              id: 'ch-1',
+              title: 'Chương 1',
+              sentences: [
+                Sentence(id: 's1', text: 'Câu 1', durationSeconds: 2),
+              ],
+            ),
+            Chapter(
+              id: 'ch-2',
+              title: 'Chương 2',
+              sentences: [
+                Sentence(id: 's2', text: 'Câu 2.0', durationSeconds: 2),
+                Sentence(id: 's3', text: 'Câu 2.1', durationSeconds: 2),
+                Sentence(id: 's4', text: 'Câu 2.2', durationSeconds: 2),
+              ],
+            ),
+          ],
+        );
+        final bookB = Audiobook(
+          id: 'book-b',
+          title: 'Sách B',
+          author: 'Tác giả B',
+          language: 'vi',
+          coverColor: const Color(0xFF475569),
+          progress: 0.5,
+          currentChapterIndex: 1,
+          currentSentenceIndex: 1,
+          chapters: const [
+            Chapter(
+              id: 'b-ch-1',
+              title: 'B Chương 1',
+              sentences: [
+                Sentence(id: 'bs1', text: 'B Câu 1', durationSeconds: 2),
+              ],
+            ),
+            Chapter(
+              id: 'b-ch-2',
+              title: 'B Chương 2',
+              sentences: [
+                Sentence(id: 'bs2', text: 'B Câu 2.0', durationSeconds: 2),
+                Sentence(id: 'bs3', text: 'B Câu 2.1', durationSeconds: 2),
+              ],
+            ),
+          ],
+        );
+
+        final ctrl = PlayerController(initialBook: bookA);
+        addTearDown(ctrl.dispose);
+
+        expect(ctrl.chapterIndex, 1);
+        expect(ctrl.sentenceIndex, 2);
+        expect(ctrl.isPlaying, isFalse);
+
+        // Switching to Book B restores Book B's persisted progress by default.
+        ctrl.openOrResumeBook(bookB);
+        expect(ctrl.activeBook?.id, 'book-b');
+        expect(ctrl.chapterIndex, 1);
+        expect(ctrl.sentenceIndex, 1);
+        expect(ctrl.isPlaying, isTrue);
+
+        // Pause Book B and advance locally; tapping Book B again even with a
+        // stale snapshot preserves live position and resumes playback.
+        ctrl.selectSentence(0);
+        ctrl.togglePlayPause();
+        expect(ctrl.isPlaying, isFalse);
+        expect(ctrl.sentenceIndex, 0);
+
+        ctrl.openOrResumeBook(bookB);
+        expect(ctrl.chapterIndex, 1);
+        expect(ctrl.sentenceIndex, 0);
+        expect(ctrl.isPlaying, isTrue);
+      },
+    );
+
+    testWidgets(
+      'tapping book with saved progress in Library opens Reader at persisted chapter and resumes when active',
+      (tester) async {
+        final bookA = Audiobook(
+          id: 'book-a',
+          title: 'Truyện Kiều',
+          author: 'Nguyễn Du',
+          language: 'vi',
+          coverColor: const Color(0xFF1E293B),
+          progress: 0.65,
+          currentChapterIndex: 1,
+          currentSentenceIndex: 1,
+          chapters: const [
+            Chapter(
+              id: 'a-ch-1',
+              title: 'Chương 1',
+              sentences: [
+                Sentence(id: 'as1', text: 'Mở đầu chương một.', durationSeconds: 2),
+              ],
+            ),
+            Chapter(
+              id: 'a-ch-2',
+              title: 'Chương 50',
+              sentences: [
+                Sentence(id: 'as2', text: 'Câu đầu chương năm mươi.', durationSeconds: 2),
+                Sentence(id: 'as3', text: 'Câu đang nghe ở chương năm mươi.', durationSeconds: 2),
+              ],
+            ),
+          ],
+        );
+
+        final libCtrl = LibraryController(initialBooks: [bookA]);
+        final playerCtrl = PlayerController(initialBook: bookA);
+        final themeCtrl = ThemeController();
+        addTearDown(() {
+          libCtrl.dispose();
+          playerCtrl.dispose();
+          themeCtrl.dispose();
+        });
+
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          OnasApp(
+            controller: _createStubTtsController(),
+            libraryController: libCtrl,
+            playerController: playerCtrl,
+            themeController: themeCtrl,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap book card in Library -> opens Reader at Chapter 50, sentence 1, playing.
+        await tester.tap(find.text('Truyện Kiều').first);
+        await tester.pumpAndSettle();
+
+        expect(playerCtrl.chapterIndex, 1);
+        expect(playerCtrl.sentenceIndex, 1);
+        expect(playerCtrl.isPlaying, isTrue);
+        expect(
+          find.textContaining('Câu đang nghe ở chương năm mươi.', findRichText: true),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'desktop sidebar toggles collapse/expand and places Settings + version at bottom',
+      (tester) async {
+        await _pumpAppAtSize(tester, size: const Size(1280, 860));
+
+        NavigationRail rail() =>
+            tester.widget<NavigationRail>(find.byType(NavigationRail));
+
+        expect(rail().extended, isTrue);
+        expect(find.byKey(const Key('sidebarToggleBtn')), findsOneWidget);
+        expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
+        expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
+        expect(find.text('v1.0.0'), findsOneWidget);
+        expect(find.text('Cài đặt'), findsOneWidget);
+
+        // Collapse sidebar.
+        await tester.tap(find.byKey(const Key('sidebarToggleBtn')));
+        await tester.pumpAndSettle();
+        expect(rail().extended, isFalse);
+        expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
+        expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Open Settings (VoicesEngineScreen) from collapsed bottom icon.
+        await tester.tap(find.byKey(const Key('sidebarSettingsButton')));
+        await tester.pumpAndSettle();
+        expect(find.text('Engine & Cài đặt'), findsOneWidget);
+
+        // Expand sidebar back.
+        await tester.tap(find.byKey(const Key('sidebarToggleBtn')));
+        await tester.pumpAndSettle();
+        expect(rail().extended, isTrue);
+        expect(tester.takeException(), isNull);
       },
     );
   });

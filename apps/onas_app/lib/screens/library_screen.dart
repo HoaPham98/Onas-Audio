@@ -175,6 +175,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               ?.copyWith(color: palette.primary),
                         ),
                       )
+                    : widget.spec.isCompact
+                    ? ListView.separated(
+                        key: const PageStorageKey<String>('library_list'),
+                        itemCount: books.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final book = books[index];
+                          return _BookListTile(
+                            book: book,
+                            palette: palette,
+                            onTap: () => widget.onOpenBook(book),
+                            onDelete: () => _confirmDeleteBook(book),
+                          );
+                        },
+                      )
                     : LayoutBuilder(
                         builder: (context, gridConstraints) {
                           const spacing = 12.0;
@@ -222,6 +237,191 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 }
 
+class _BookCoverBox extends StatelessWidget {
+  const _BookCoverBox({required this.book, this.compactBadge = false});
+
+  final Audiobook book;
+  final bool compactBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCoverFile =
+        book.coverImagePath != null &&
+        File(book.coverImagePath!).existsSync();
+
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: book.coverColor,
+        borderRadius: BorderRadius.circular(compactBadge ? 8 : 10),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasCoverFile)
+            Image.file(File(book.coverImagePath!), fit: BoxFit.cover),
+          Padding(
+            padding: EdgeInsets.all(compactBadge ? 6 : 8),
+            child: Stack(
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compactBadge ? 6 : 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      book.language,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compactBadge ? 10 : 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (!hasCoverFile)
+                  Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Icon(
+                      Icons.headphones_rounded,
+                      color: Colors.white,
+                      size: compactBadge ? 18 : 22,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookListTile extends StatelessWidget {
+  const _BookListTile({
+    required this.book,
+    required this.palette,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final Audiobook book;
+  final OnasPalette palette;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (book.progress * 100).round();
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Semantics(
+            button: true,
+            label:
+                '${book.title}, tác giả ${book.author}, đã nghe $pct phần trăm',
+            child: InkWell(
+              onTap: onTap,
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 64,
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: _BookCoverBox(book: book, compactBadge: true),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 40),
+                              child: Text(
+                                book.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              book.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: palette.primary),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: LinearProgressIndicator(
+                                      value: book.progress.clamp(0.0, 1.0),
+                                      minHeight: 5,
+                                      backgroundColor: palette.border,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        palette.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '$pct%',
+                                  style: OnasTheme.tabular(
+                                    Theme.of(context).textTheme.labelSmall ??
+                                        const TextStyle(fontSize: 11),
+                                  ).copyWith(color: palette.primary),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              onPressed: onDelete,
+              tooltip: 'Xóa sách ${book.title}',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 20,
+                color: palette.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BookCard extends StatelessWidget {
   const _BookCard({
     required this.book,
@@ -238,9 +438,6 @@ class _BookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = (book.progress * 100).round();
-    final hasCoverFile =
-        book.coverImagePath != null &&
-        File(book.coverImagePath!).existsSync();
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -260,65 +457,7 @@ class _BookCard extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: 2 / 3,
-                      child: Container(
-                        width: double.infinity,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: book.coverColor,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (hasCoverFile)
-                              Image.file(
-                                File(book.coverImagePath!),
-                                fit: BoxFit.cover,
-                              ),
-                            Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Stack(
-                                children: [
-                                  Align(
-                                    alignment: Alignment.topLeft,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.65,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        book.language,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  if (!hasCoverFile)
-                                    const Align(
-                                      alignment: Alignment.bottomLeft,
-                                      child: Icon(
-                                        Icons.headphones_rounded,
-                                        color: Colors.white,
-                                        size: 22,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: _BookCoverBox(book: book),
                     ),
                     const SizedBox(height: 10),
                     Text(

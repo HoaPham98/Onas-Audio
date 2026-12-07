@@ -57,6 +57,7 @@ dependencies:
   win_http: ^0.2.3
   crypto: ^3.0.6
   google_fonts: ^9.0.0
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

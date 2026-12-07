@@ -170,10 +170,30 @@ class PlayerController extends ChangeNotifier {
 
   int get chapterDurationSeconds => activeChapter?.totalDurationSeconds ?? 0;
 
+  /// Opens [book] from the Library, preserving live chapter/sentence state
+  /// and resuming if paused when [book] is already loaded as the active book.
+  void openOrResumeBook(Audiobook book) {
+    if (_activeBook?.id == book.id) {
+      if (!_isPlaying) {
+        _isPlaying = true;
+        _playbackError = null;
+        notifyListeners();
+        if ((activeChapter?.sentences.isEmpty ?? true) &&
+            _repository != null) {
+          unawaited(_ensureActiveChapterLoaded(startIfPlaying: true));
+        } else {
+          unawaited(_resumeOrStartPlayback());
+        }
+      }
+      return;
+    }
+    loadBook(book, autoPlay: true, restoreProgress: true);
+  }
+
   void loadBook(
     Audiobook book, {
     bool autoPlay = true,
-    bool restoreProgress = false,
+    bool restoreProgress = true,
   }) {
     _activeBook = book;
     if (restoreProgress && book.chapters.isNotEmpty) {
