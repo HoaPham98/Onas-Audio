@@ -40,7 +40,7 @@ class OnasShellScreen extends StatefulWidget {
 class _OnasShellScreenState extends State<OnasShellScreen> {
   int _selectedTab = 0;
   bool? _sidebarExtendedOverride;
-  String _appVersion = '1.0.0';
+  String _appVersion = '0.2.0';
 
   @override
   void initState() {

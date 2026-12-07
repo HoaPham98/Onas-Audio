@@ -766,7 +766,7 @@ void main() {
         expect(find.byKey(const Key('sidebarToggleBtn')), findsOneWidget);
         expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
         expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
-        expect(find.text('v1.0.0'), findsOneWidget);
+        expect(find.text('v0.2.0'), findsOneWidget);
         expect(find.text('Cài đặt'), findsOneWidget);
 
         // Collapse sidebar.
