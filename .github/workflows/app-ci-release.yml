@@ -209,7 +209,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             KS_PATH="${{ runner.temp }}/onas-release.jks"
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$KS_PATH"
             echo "ANDROID_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PW" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
