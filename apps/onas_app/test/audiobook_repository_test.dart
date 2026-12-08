@@ -277,6 +277,37 @@ void main() {
       expect(tracker.sampleCount, 0);
       expect(tracker.lastTtfaMs, isNull);
     });
+
+    test('resolves PrefetchBudget across remote, normal local, alwaysStream, and deep-buffer RTF', () {
+      final tracker = EngineTelemetryTracker();
+      expect(
+        tracker.effectivePrefetchBudget(isRemoteMode: false),
+        PrefetchBudget.localNormal,
+      );
+      expect(
+        tracker.effectivePrefetchBudget(isRemoteMode: true),
+        PrefetchBudget.remoteDefault,
+      );
+
+      // Push local weighted avgRtf into deep-buffer [0.85, 1.30)
+      tracker.recordSynthesis(synthMs: 1000, audioMs: 1000);
+      expect(
+        tracker.effectivePrefetchBudget(isRemoteMode: false),
+        PrefetchBudget.localDeepBuffer,
+      );
+      // Remote mode ignores local RTF and keeps (18s, 2, 6)
+      expect(
+        tracker.effectivePrefetchBudget(isRemoteMode: true),
+        PrefetchBudget.remoteDefault,
+      );
+
+      // alwaysStream overrides deep-buffer back to localNormal
+      tracker.setPolicy(PlaybackSynthesisPolicy.alwaysStream);
+      expect(
+        tracker.effectivePrefetchBudget(isRemoteMode: false),
+        PrefetchBudget.localNormal,
+      );
+    });
   });
 
   group('AudioCacheManager protection & batch lookup', () {

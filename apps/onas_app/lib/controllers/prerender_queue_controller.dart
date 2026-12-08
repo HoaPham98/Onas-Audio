@@ -7,6 +7,7 @@ import '../data/audiobook_repository.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/openai_remote_tts_client.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
 
@@ -21,12 +22,14 @@ class PreRenderQueueController extends ChangeNotifier {
     SynthesisScheduler? synthesisScheduler,
     String Function()? voiceIdProvider,
     Future<String> Function()? assetRootResolver,
+    TtsProviderMode Function()? providerModeProvider,
   }) : _speech = speechService,
        _repository = repository,
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
-       _assetRootResolver = assetRootResolver {
+       _assetRootResolver = assetRootResolver,
+       _providerModeProvider = providerModeProvider {
     _scheduler =
         synthesisScheduler ??
         SynthesisScheduler(
@@ -44,6 +47,7 @@ class PreRenderQueueController extends ChangeNotifier {
   late final SynthesisScheduler _scheduler;
   final String Function() _voiceIdProvider;
   final Future<String> Function()? _assetRootResolver;
+  final TtsProviderMode Function()? _providerModeProvider;
 
   final List<Chapter> _queue = <Chapter>[];
   final Set<String> _cachedChapterIds = <String>{};
@@ -300,7 +304,14 @@ class PreRenderQueueController extends ChangeNotifier {
   Future<void> _ensureEngineReady() async {
     final ready = await _scheduler.ensureEngineReady();
     if (!ready) {
-      throw StateError('Thiếu dữ liệu giọng đọc VieNeu-TTS v3 Turbo.');
+      final isRemote =
+          (_providerModeProvider?.call() ?? TtsProviderMode.local) ==
+          TtsProviderMode.remoteOpenAi;
+      throw StateError(
+        isRemote
+            ? 'Chưa cấu hình OpenAI TTS Endpoint hoặc Model.'
+            : 'Thiếu dữ liệu giọng đọc VieNeu-TTS v3 Turbo.',
+      );
     }
   }
 }

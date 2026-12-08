@@ -294,7 +294,7 @@ class AudioCacheManager {
             createdAt: Value(now),
           ),
         );
-    await enforceLruBudget();
+    await enforceLruBudget(excludeUtteranceRowId: id);
     if (!_utteranceCachedController.isClosed) {
       _utteranceCachedController.add((
         chapterId: chapterId,
@@ -530,21 +530,41 @@ class AudioCacheManager {
     return total;
   }
 
-  Future<void> enforceLruBudget() async {
+  Future<void> enforceLruBudget({String? excludeUtteranceRowId}) async {
     var total = await totalCacheBytes();
     if (total <= maxCacheBytes) return;
 
+    final protectedChapters = _protectedChapterRefCounts.keys.toList(
+      growable: false,
+    );
+
     while (total > maxCacheBytes) {
-      final oldestUtt = await (_db.select(_db.utteranceAudioCache)
-            ..where((t) => t.pinned.equals(false))
-            ..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])
-            ..limit(1))
-          .getSingleOrNull();
-      final oldestChap = await (_db.select(_db.chapterAudioArchives)
-            ..where((t) => t.pinned.equals(false))
-            ..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])
-            ..limit(1))
-          .getSingleOrNull();
+      final uttQuery = _db.select(_db.utteranceAudioCache)
+        ..where((t) {
+          Expression<bool> cond = t.pinned.equals(false);
+          if (excludeUtteranceRowId != null) {
+            cond = cond & t.id.equals(excludeUtteranceRowId).not();
+          }
+          if (protectedChapters.isNotEmpty) {
+            cond = cond & t.chapterId.isNotIn(protectedChapters);
+          }
+          return cond;
+        })
+        ..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])
+        ..limit(1);
+      final oldestUtt = await uttQuery.getSingleOrNull();
+
+      final chapQuery = _db.select(_db.chapterAudioArchives)
+        ..where((t) {
+          Expression<bool> cond = t.pinned.equals(false);
+          if (protectedChapters.isNotEmpty) {
+            cond = cond & t.chapterId.isNotIn(protectedChapters);
+          }
+          return cond;
+        })
+        ..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])
+        ..limit(1);
+      final oldestChap = await chapQuery.getSingleOrNull();
 
       if (oldestUtt == null && oldestChap == null) break;
 

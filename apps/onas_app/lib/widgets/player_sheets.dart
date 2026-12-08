@@ -389,24 +389,28 @@ class _PlayerContextPane extends StatelessWidget {
             controller.isBuffering ||
             controller.isPrerenderingChapter) ...[
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: palette.accentSoft,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: palette.border),
-            ),
-            child: Text(
-              controller.isPrerenderingChapter
-                  ? 'Đang tạo âm thanh: ${controller.prerenderDoneCount}/${controller.prerenderTotalCount} câu (${((controller.prerenderDoneCount / controller.prerenderTotalCount) * 100).round()}%)...'
-                  : controller.isInitializingEngine
-                  ? 'Đang khởi tạo giọng đọc offline...'
-                  : controller.isBuffering
-                  ? 'Đang chuẩn bị âm thanh...'
-                  : 'Đã ghim chương offline',
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: palette.secondary),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: palette.accentSoft,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: palette.border),
+              ),
+              child: Text(
+                controller.isPrerenderingChapter
+                    ? 'Đang tạo âm thanh: ${controller.prerenderDoneCount}/${controller.prerenderTotalCount} câu (${((controller.prerenderDoneCount / controller.prerenderTotalCount) * 100).round()}%)...'
+                    : controller.isInitializingEngine
+                    ? 'Đang khởi tạo giọng đọc offline...'
+                    : controller.isBuffering
+                    ? 'Đang chuẩn bị âm thanh...'
+                    : 'Đã ghim chương offline',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: palette.secondary),
+              ),
             ),
           ),
           if (controller.isPrerenderingChapter) ...[
@@ -622,6 +626,69 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
     );
   }
 
+  void _showVoiceSheet(BuildContext context, PlayerController controller) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (ctx, _) {
+            final voices = controller.availableVoices;
+            final activeId = controller.activeVoiceSelectionId;
+            return ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      controller.isRemoteMode
+                          ? 'Giọng đọc (Online API)'
+                          : 'Giọng đọc (Offline)',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                if (voices.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Chưa có danh sách giọng đọc. Hãy vào tab Cài đặt để tải danh sách giọng từ endpoint.',
+                    ),
+                  )
+                else
+                  for (final v in voices)
+                    ListTile(
+                      minTileHeight: 48,
+                      leading: Icon(
+                        activeId == v.id
+                            ? Icons.check_circle_rounded
+                            : Icons.record_voice_over_outlined,
+                      ),
+                      title: Text(v.title),
+                      subtitle: v.subtitle != null ? Text(v.subtitle!) : null,
+                      selected: activeId == v.id,
+                      onTap: () {
+                        controller.selectVoiceOption(v.id);
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -643,27 +710,27 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (controller.playbackError != null) ...[
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Material(
-              color: colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        Icons.error_outline_rounded,
-                        color: colorScheme.onErrorContainer,
-                      ),
+          Material(
+            color: colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      color: colorScheme.onErrorContainer,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
                       child: Text(
                         controller.playbackError!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -671,20 +738,20 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: TextButton.icon(
-                        onPressed: controller.retryPlayback,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colorScheme.onErrorContainer,
-                        ),
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Thử lại'),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: TextButton.icon(
+                      onPressed: controller.retryPlayback,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onErrorContainer,
                       ),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Thử lại'),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -858,6 +925,14 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
               onTap: () => _showSleepTimerSheet(context, controller),
             ),
             _ActionDockButton(
+              key: const Key('playerVoiceButton'),
+              icon: Icons.record_voice_over_outlined,
+              label: controller.activeVoiceShortLabel,
+              semanticLabel: 'Chọn giọng đọc: ${controller.activeVoiceShortLabel}',
+              palette: palette,
+              onTap: () => _showVoiceSheet(context, controller),
+            ),
+            _ActionDockButton(
               icon: controller.isChapterPinned
                   ? Icons.push_pin_rounded
                   : Icons.push_pin_outlined,
@@ -878,6 +953,7 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
 
 class _ActionDockButton extends StatelessWidget {
   const _ActionDockButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.semanticLabel,
@@ -926,9 +1002,7 @@ class _ActionDockButton extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   label,
-                  maxLines: 2,
                   textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
                   style: OnasTheme.tabular(
                     Theme.of(context).textTheme.labelSmall ??
                         const TextStyle(fontSize: 11),

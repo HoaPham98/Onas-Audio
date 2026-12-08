@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart' show Color, ThemeMode;
 
@@ -7,6 +9,7 @@ import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
 import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/openai_remote_tts_client.dart';
 import '../src/rust/engine.dart' show ComputeBackendPreference;
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
@@ -32,6 +35,14 @@ class PersistedAppSettings {
     this.telemetryLastTtfaMs,
     this.ttsComputeBackend = ComputeBackendPreference.cpu,
     this.ttsThreads = 4,
+    this.ttsProviderMode = TtsProviderMode.local,
+    this.remoteBaseUrl = '',
+    this.remoteApiKey = '',
+    this.remoteModel = '',
+    this.remoteVoice = '',
+    this.remoteSampleRate = 24000,
+    this.remoteCachedModels = const <String>[],
+    this.remoteCachedVoices = const <RemoteVoiceOption>[],
   });
 
   final ThemeMode themeMode;
@@ -51,6 +62,24 @@ class PersistedAppSettings {
   final double? telemetryLastTtfaMs;
   final ComputeBackendPreference ttsComputeBackend;
   final int ttsThreads;
+  final TtsProviderMode ttsProviderMode;
+  final String remoteBaseUrl;
+  final String remoteApiKey;
+  final String remoteModel;
+  final String remoteVoice;
+  final int remoteSampleRate;
+  final List<String> remoteCachedModels;
+  final List<RemoteVoiceOption> remoteCachedVoices;
+
+  RemoteTtsConfig toRemoteTtsConfig() => RemoteTtsConfig(
+    baseUrl: remoteBaseUrl,
+    apiKey: remoteApiKey,
+    model: remoteModel,
+    voice: remoteVoice,
+    sampleRate: remoteSampleRate,
+    cachedModels: remoteCachedModels,
+    cachedVoices: remoteCachedVoices,
+  );
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -76,6 +105,14 @@ class AudiobookRepository {
   static const _kTelemetryLastTtfa = 'telemetryLastTtfaMs';
   static const _kTtsComputeBackend = 'ttsComputeBackend';
   static const _kTtsThreads = 'ttsThreads';
+  static const _kTtsProviderMode = 'ttsProviderMode';
+  static const _kRemoteBaseUrl = 'remoteBaseUrl';
+  static const _kRemoteApiKey = 'remoteApiKey';
+  static const _kRemoteModel = 'remoteModel';
+  static const _kRemoteVoice = 'remoteVoice';
+  static const _kRemoteSampleRate = 'remoteSampleRate';
+  static const _kRemoteCachedModelsJson = 'remoteCachedModelsJson';
+  static const _kRemoteCachedVoicesJson = 'remoteCachedVoicesJson';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -521,6 +558,21 @@ class AudiobookRepository {
     final ttsThreads = specs.clampThreads(
       rawThreads ?? specs.recommendedThreads,
     );
+    final ttsProviderMode = TtsProviderMode.values.firstWhere(
+      (m) => m.name == map[_kTtsProviderMode],
+      orElse: () => TtsProviderMode.local,
+    );
+    final rawRemoteSampleRate = int.tryParse(map[_kRemoteSampleRate] ?? '');
+    final remoteSampleRate =
+        (rawRemoteSampleRate != null && rawRemoteSampleRate >= 8000)
+        ? rawRemoteSampleRate
+        : 24000;
+    final remoteCachedModels = _decodeStringList(
+      map[_kRemoteCachedModelsJson],
+    );
+    final remoteCachedVoices = RemoteVoiceOption.listFromJsonString(
+      map[_kRemoteCachedVoicesJson] ?? '',
+    );
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -540,6 +592,14 @@ class AudiobookRepository {
       telemetryLastTtfaMs: telemetryLastTtfaMs,
       ttsComputeBackend: ttsComputeBackend,
       ttsThreads: ttsThreads,
+      ttsProviderMode: ttsProviderMode,
+      remoteBaseUrl: map[_kRemoteBaseUrl] ?? '',
+      remoteApiKey: map[_kRemoteApiKey] ?? '',
+      remoteModel: map[_kRemoteModel] ?? '',
+      remoteVoice: map[_kRemoteVoice] ?? '',
+      remoteSampleRate: remoteSampleRate,
+      remoteCachedModels: remoteCachedModels,
+      remoteCachedVoices: remoteCachedVoices,
     );
   }
 
@@ -596,6 +656,57 @@ class AudiobookRepository {
 
   Future<void> saveTtsThreads(int threads) =>
       _putSetting(_kTtsThreads, threads.toString());
+
+  Future<void> saveTtsProviderMode(TtsProviderMode mode) =>
+      _putSetting(_kTtsProviderMode, mode.name);
+
+  Future<void> saveRemoteBaseUrl(String baseUrl) =>
+      _putSetting(_kRemoteBaseUrl, baseUrl.trim());
+
+  Future<void> saveRemoteApiKey(String apiKey) =>
+      _putSetting(_kRemoteApiKey, apiKey.trim());
+
+  Future<void> saveRemoteModel(String model) =>
+      _putSetting(_kRemoteModel, model.trim());
+
+  Future<void> saveRemoteVoice(String voice) =>
+      _putSetting(_kRemoteVoice, voice.trim());
+
+  Future<void> saveRemoteSampleRate(int sampleRate) =>
+      _putSetting(_kRemoteSampleRate, sampleRate.toString());
+
+  Future<void> saveRemoteCachedModels(List<String> models) =>
+      _putSetting(_kRemoteCachedModelsJson, jsonEncode(models));
+
+  Future<void> saveRemoteCachedVoices(List<RemoteVoiceOption> voices) =>
+      _putSetting(
+        _kRemoteCachedVoicesJson,
+        RemoteVoiceOption.listToJsonString(voices),
+      );
+
+  Future<void> saveRemoteTtsConfig(RemoteTtsConfig config) async {
+    await saveRemoteBaseUrl(config.baseUrl);
+    await saveRemoteApiKey(config.apiKey);
+    await saveRemoteModel(config.model);
+    await saveRemoteVoice(config.voice);
+    await saveRemoteSampleRate(config.sampleRate);
+    await saveRemoteCachedModels(config.cachedModels);
+    await saveRemoteCachedVoices(config.cachedVoices);
+  }
+
+  static List<String> _decodeStringList(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const <String>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <String>[];
+      return decoded
+          .map((e) => e.toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      return const <String>[];
+    }
+  }
 
   Future<void> _putSetting(String key, String value) async {
     await _db

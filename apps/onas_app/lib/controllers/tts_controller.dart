@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../services/audio_player_backend.dart';
 import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/openai_remote_tts_client.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
 import '../services/tts_asset_manager.dart';
@@ -43,6 +44,12 @@ class TtsController extends ChangeNotifier {
     ComputeBackendPreference initialComputeBackend = ComputeBackendPreference.cpu,
     Future<void> Function(ComputeBackendPreference)? onComputeBackendChanged,
     Future<void> Function(int)? onThreadsChanged,
+    OpenAiRemoteTtsClient? remoteClient,
+    TtsProviderMode initialProviderMode = TtsProviderMode.local,
+    RemoteTtsConfig initialRemoteConfig = const RemoteTtsConfig(),
+    Future<void> Function(TtsProviderMode)? onProviderModeChanged,
+    Future<void> Function(RemoteTtsConfig)? onRemoteConfigChanged,
+    Future<void> Function()? onRemoteVoiceOrProviderChanged,
   }) : _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
        _assetManager = assetManager ?? TtsAssetManager(_service),
@@ -50,7 +57,13 @@ class TtsController extends ChangeNotifier {
        _deviceSpecs = deviceSpecs ?? DeviceComputeSpecs.detect(),
        _computeBackend = initialComputeBackend,
        _onComputeBackendChanged = onComputeBackendChanged,
-       _onThreadsChanged = onThreadsChanged {
+       _onThreadsChanged = onThreadsChanged,
+       _remoteClient = remoteClient,
+       _providerMode = initialProviderMode,
+       _remoteConfig = initialRemoteConfig,
+       _onProviderModeChanged = onProviderModeChanged,
+       _onRemoteConfigChanged = onRemoteConfigChanged,
+       _onRemoteVoiceOrProviderChanged = onRemoteVoiceOrProviderChanged {
     _threads = _deviceSpecs.clampThreads(
       initialThreads ?? _deviceSpecs.recommendedThreads,
     );
@@ -63,6 +76,11 @@ class TtsController extends ChangeNotifier {
     _synthesisScheduler.configureComputeProviders(
       threadsProvider: () => _threads,
       backendProvider: () => _computeBackend,
+    );
+    _synthesisScheduler.configureRemoteProvider(
+      remoteClient: _remoteClient,
+      providerModeProvider: () => _providerMode,
+      remoteConfigProvider: () => _remoteConfig,
     );
     _previewSub = _audioPlayer?.positionStream.listen((snap) {
       final playing = snap.isPlaying && !snap.isCompleted;
@@ -81,14 +99,32 @@ class TtsController extends ChangeNotifier {
   final Future<void> Function(ComputeBackendPreference)?
   _onComputeBackendChanged;
   final Future<void> Function(int)? _onThreadsChanged;
+  final Future<void> Function(TtsProviderMode)? _onProviderModeChanged;
+  final Future<void> Function(RemoteTtsConfig)? _onRemoteConfigChanged;
+  final Future<void> Function()? _onRemoteVoiceOrProviderChanged;
   late final SynthesisScheduler _synthesisScheduler;
+  OpenAiRemoteTtsClient? _remoteClient;
   AudioPlayerEngine _audioPlayerEngine;
   ComputeBackendPreference _computeBackend;
+  TtsProviderMode _providerMode;
+  RemoteTtsConfig _remoteConfig;
+  bool _isFetchingRemoteCatalog = false;
+  String? _remoteDiscoveryError;
+  String? _remoteStatusMessage;
+  VoidCallback? _activeRemotePreviewCancel;
 
+  OpenAiRemoteTtsClient get remoteClient =>
+      _remoteClient ??= OpenAiRemoteTtsClient();
   TtsAssetManager get assetManager => _assetManager;
   EngineTelemetryTracker get telemetryTracker => _telemetryTracker;
   DeviceComputeSpecs get deviceSpecs => _deviceSpecs;
   ComputeBackendPreference get computeBackend => _computeBackend;
+  TtsProviderMode get providerMode => _providerMode;
+  RemoteTtsConfig get remoteConfig => _remoteConfig;
+  bool get isRemoteMode => _providerMode == TtsProviderMode.remoteOpenAi;
+  bool get isFetchingRemoteCatalog => _isFetchingRemoteCatalog;
+  String? get remoteDiscoveryError => _remoteDiscoveryError;
+  String? get remoteStatusMessage => _remoteStatusMessage;
 
   StreamSubscription<EngineStatus>? _statusSub;
   StreamSubscription<StreamingMetricsEvent>? _metricsSub;
@@ -138,9 +174,13 @@ class TtsController extends ChangeNotifier {
       _engineStatus.phase == EnginePhase.stopping;
 
   bool get canInitialize => (_assetStatus?.allReady ?? false) && !isBusy;
-  bool get canSpeak => _engineStatus.phase == EnginePhase.ready;
+  bool get canSpeak => isRemoteMode
+      ? _remoteConfig.isConfigured && !isBusy
+      : _engineStatus.phase == EnginePhase.ready;
   bool get canStop =>
-      _engineStatus.phase == EnginePhase.synthesizing || _isPreviewPlaying;
+      _engineStatus.phase == EnginePhase.synthesizing ||
+      _isPreviewPlaying ||
+      _activeRemotePreviewCancel != null;
 
   Future<void> bootstrap() async {
     if (_bootstrapped) return;
@@ -167,13 +207,108 @@ class TtsController extends ChangeNotifier {
   }
 
   /// Automatically initializes the offline TTS engine in the background when
-  /// all required model assets are already present on disk. Never triggers an
-  /// automatic network download when assets are missing.
+  /// [TtsProviderMode.local] is active and all required model assets are already
+  /// present on disk. Skips local initialization completely in remote mode.
   Future<void> autoInitializeIfReady() async {
+    if (isRemoteMode) {
+      _appendLog('Remote OpenAI mode active: skipped local GGUF auto-init.');
+      return;
+    }
     await bootstrap();
     if ((_assetStatus?.allReady ?? false) &&
         _engineStatus.phase == EnginePhase.uninitialized) {
       await initializeEngine(_assetRoot);
+    }
+  }
+
+  Future<void> setProviderMode(TtsProviderMode mode) async {
+    if (_providerMode == mode) return;
+    await stop();
+    _providerMode = mode;
+    final player = _audioPlayer;
+    if (player is SwitchableAudioPlayerBackend) {
+      await player.setPreferSoLoudOverride(isRemoteMode);
+    }
+    notifyListeners();
+    await _onProviderModeChanged?.call(mode);
+    await _onRemoteVoiceOrProviderChanged?.call();
+  }
+
+  Future<void> updateRemoteConfig(
+    RemoteTtsConfig config, {
+    bool notifyVoiceChange = false,
+  }) async {
+    _remoteConfig = config;
+    _remoteDiscoveryError = null;
+    notifyListeners();
+    await _onRemoteConfigChanged?.call(config);
+    if (notifyVoiceChange) {
+      await _onRemoteVoiceOrProviderChanged?.call();
+    }
+  }
+
+  Future<bool> fetchRemoteCatalog() async {
+    if (OpenAiEndpointUrls.tryResolve(_remoteConfig.baseUrl) == null) {
+      _remoteDiscoveryError = 'URL endpoint không hợp lệ.';
+      _remoteStatusMessage = null;
+      notifyListeners();
+      return false;
+    }
+
+    _isFetchingRemoteCatalog = true;
+    _remoteDiscoveryError = null;
+    _remoteStatusMessage = null;
+    notifyListeners();
+
+    try {
+      final client = remoteClient;
+      final models = await client.fetchModels(_remoteConfig);
+      final catalog = await client.fetchVoices(_remoteConfig);
+
+      final currentModel = _remoteConfig.model.trim();
+      final nextModel =
+          (currentModel.isNotEmpty &&
+              (models.isEmpty || models.contains(currentModel)))
+          ? currentModel
+          : (models.isNotEmpty ? models.first : currentModel);
+
+      final currentVoice = _remoteConfig.voice.trim();
+      final hasCurrentVoice =
+          currentVoice.isNotEmpty &&
+          (catalog.voices.isEmpty ||
+              catalog.voices.any((v) => v.id == currentVoice));
+      final nextVoice = hasCurrentVoice
+          ? currentVoice
+          : ((catalog.defaultVoiceId != null &&
+                    catalog.defaultVoiceId!.isNotEmpty)
+                ? catalog.defaultVoiceId!
+                : (catalog.voices.isNotEmpty
+                      ? catalog.voices.first.id
+                      : currentVoice));
+
+      _remoteConfig = _remoteConfig.copyWith(
+        model: nextModel,
+        voice: nextVoice,
+        cachedModels: models,
+        cachedVoices: catalog.voices,
+      );
+      _remoteStatusMessage =
+          'Đã tải ${models.length} model và ${catalog.voices.length} giọng đọc.';
+      _appendLog(_remoteStatusMessage!);
+      await _onRemoteConfigChanged?.call(_remoteConfig);
+      await _onRemoteVoiceOrProviderChanged?.call();
+      return true;
+    } on RemoteTtsException catch (err) {
+      _remoteDiscoveryError = err.message;
+      _appendLog('Remote discovery failed: ${err.message}');
+      return false;
+    } catch (err) {
+      _remoteDiscoveryError = 'Lỗi kết nối endpoint: $err';
+      _appendLog('Remote discovery error: $err');
+      return false;
+    } finally {
+      _isFetchingRemoteCatalog = false;
+      notifyListeners();
     }
   }
 
@@ -286,6 +421,10 @@ class TtsController extends ChangeNotifier {
   }
 
   Future<void> speak(String text) async {
+    if (isRemoteMode) {
+      await _speakRemote(text);
+      return;
+    }
     _metrics = null;
     notifyListeners();
     try {
@@ -328,8 +467,75 @@ class TtsController extends ChangeNotifier {
     }
   }
 
+  Future<void> _speakRemote(String text) async {
+    await stop();
+    if (!_remoteConfig.isConfigured) {
+      _appendLog('Remote TTS chưa được cấu hình endpoint/model.');
+      notifyListeners();
+      return;
+    }
+    final player = _audioPlayer;
+    if (player == null) return;
+
+    try {
+      final sw = Stopwatch()..start();
+      final stream = await remoteClient.streamSpeechPcm(
+        config: _remoteConfig,
+        text: text,
+      );
+      _activeRemotePreviewCancel = stream.cancel;
+      _isPreviewPlaying = true;
+      notifyListeners();
+
+      await player.setQueue(
+        [
+          AudioQueueItem(
+            tag: const PlaybackSegmentTag(segmentId: 'tts_remote_preview'),
+            pcmStream: PcmAudioStreamSpec(
+              pcmStream: stream.pcmChunks,
+              sampleRate: stream.sampleRate,
+              channels: stream.channels,
+              onCancel: () {
+                _activeRemotePreviewCancel = null;
+                stream.cancel();
+              },
+              onStreamComplete: (totalBytes) {
+                sw.stop();
+                _activeRemotePreviewCancel = null;
+                final bytesPerSec = stream.sampleRate * stream.channels * 2;
+                final durSec = bytesPerSec > 0 ? totalBytes / bytesPerSec : 0.0;
+                _appendLog(
+                  'Remote preview streamed: ${durSec.toStringAsFixed(2)}s '
+                  'in ${sw.elapsedMilliseconds}ms',
+                );
+                notifyListeners();
+              },
+              onError: (err) {
+                _activeRemotePreviewCancel = null;
+                _isPreviewPlaying = false;
+                _appendLog('Remote preview error: $err');
+                notifyListeners();
+              },
+            ),
+          ),
+        ],
+        initialIndex: 0,
+        initialPositionMs: 0,
+        autoPlay: true,
+      );
+    } catch (err) {
+      _activeRemotePreviewCancel = null;
+      _isPreviewPlaying = false;
+      _appendLog('Remote speak failed: $err');
+      notifyListeners();
+    }
+  }
+
   Future<void> stop() async {
     try {
+      final remoteCancel = _activeRemotePreviewCancel;
+      _activeRemotePreviewCancel = null;
+      remoteCancel?.call();
       _synthesisScheduler.cancelOwner('preview');
       await _audioPlayer?.stop();
       _isPreviewPlaying = false;

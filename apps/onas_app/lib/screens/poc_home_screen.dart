@@ -84,13 +84,19 @@ class _PocHomeBodyState extends State<PocHomeBody> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(phase: status.phase),
-                const SizedBox(height: 16),
-                _AssetsCard(
-                  assetRootCtrl: _assetRootCtrl,
-                  controller: ctrl,
-                  isWide: isWide,
+                _Header(
+                  phase: status.phase,
+                  isRemoteMode: ctrl.isRemoteMode,
+                  remoteConfigured: ctrl.remoteConfig.isConfigured,
                 ),
+                if (!ctrl.isRemoteMode) ...[
+                  const SizedBox(height: 16),
+                  _AssetsCard(
+                    assetRootCtrl: _assetRootCtrl,
+                    controller: ctrl,
+                    isWide: isWide,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _SynthesisCard(
                   textCtrl: _textCtrl,
@@ -112,21 +118,31 @@ class _PocHomeBodyState extends State<PocHomeBody> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.phase});
+  const _Header({
+    required this.phase,
+    required this.isRemoteMode,
+    required this.remoteConfigured,
+  });
 
   final EnginePhase phase;
+  final bool isRemoteMode;
+  final bool remoteConfigured;
 
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
-    final (label, color, icon) = switch (phase) {
-      EnginePhase.ready => ('READY', palette.success, Icons.check_circle_outline),
-      EnginePhase.synthesizing => ('SYNTHESIZING', palette.info, Icons.graphic_eq),
-      EnginePhase.initializing => ('INITIALIZING', palette.info, Icons.hourglass_top),
-      EnginePhase.stopping => ('STOPPING', palette.warning, Icons.pause_circle_outline),
-      EnginePhase.error => ('ERROR', palette.errorText, Icons.error_outline),
-      EnginePhase.uninitialized => ('UNINITIALIZED', palette.primary, Icons.circle_outlined),
-    };
+    final (label, color, icon) = isRemoteMode
+        ? (remoteConfigured
+              ? ('ONLINE READY', palette.success, Icons.cloud_done_outlined)
+              : ('UNCONFIGURED', palette.warning, Icons.cloud_off_outlined))
+        : switch (phase) {
+            EnginePhase.ready => ('READY', palette.success, Icons.check_circle_outline),
+            EnginePhase.synthesizing => ('SYNTHESIZING', palette.info, Icons.graphic_eq),
+            EnginePhase.initializing => ('INITIALIZING', palette.info, Icons.hourglass_top),
+            EnginePhase.stopping => ('STOPPING', palette.warning, Icons.pause_circle_outline),
+            EnginePhase.error => ('ERROR', palette.errorText, Icons.error_outline),
+            EnginePhase.uninitialized => ('UNINITIALIZED', palette.primary, Icons.circle_outlined),
+          };
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -140,14 +156,18 @@ class _Header extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                'Onas Audio — VieNeu-TTS v3 Turbo',
+                isRemoteMode
+                    ? 'Onas Audio — OpenAI Remote TTS'
+                    : 'Onas Audio — VieNeu-TTS v3 Turbo',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             Text(
-              'Flutter Native Assets + onas-core (Rust) + audio.cpp Q8_0 · Giọng Ngọc Huyền (PR #234)',
+              isRemoteMode
+                  ? 'Streaming raw PCM qua SoLoud · Tiết kiệm RAM cho thiết bị yếu'
+                  : 'Flutter Native Assets + onas-core (Rust) + audio.cpp Q8_0 · Giọng Ngọc Huyền (PR #234)',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: palette.primary,
               ),
@@ -157,15 +177,29 @@ class _Header extends StatelessWidget {
         Semantics(
           container: true,
           liveRegion: true,
-          label: 'Engine status: $label',
+          label: 'Trạng thái engine: $label',
           child: ExcludeSemantics(
-            child: Chip(
-              avatar: Icon(icon, size: 16, color: color),
-              label: Text(
-                label,
-                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: color.withValues(alpha: 0.5)),
               ),
-              side: BorderSide(color: color.withValues(alpha: 0.5)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      softWrap: true,
+                      style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

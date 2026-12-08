@@ -5,6 +5,7 @@ import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
 import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/openai_remote_tts_client.dart';
 import '../services/speech_service.dart';
 import '../services/tts_asset_manager.dart';
 import '../theme/onas_theme.dart';
@@ -44,10 +45,31 @@ class VoicesEngineScreen extends StatelessWidget {
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
-        const SizedBox(height: 12),
-        _EngineTelemetryCard(
-          ttsController: ttsController,
-          palette: palette,
+        const SizedBox(height: 8),
+        ListenableBuilder(
+          listenable: ttsController,
+          builder: (context, _) {
+            if (ttsController.isRemoteMode) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _TtsProviderCard(
+                    ttsController: ttsController,
+                    palette: palette,
+                  ),
+                  const SizedBox(height: 8),
+                  _RemoteOpenAiConfigCard(
+                    ttsController: ttsController,
+                    palette: palette,
+                  ),
+                ],
+              );
+            }
+            return _EngineTelemetryCard(
+              ttsController: ttsController,
+              palette: palette,
+            );
+          },
         ),
         if (preRenderQueueController != null) ...[
           const SizedBox(height: 8),
@@ -179,24 +201,43 @@ class VoicesEngineScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 ListenableBuilder(
-                  listenable: playerController,
+                  listenable: Listenable.merge([playerController, ttsController]),
                   builder: (context, _) {
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: AudioPlayerEngine.values
-                          .map(
-                            (engine) => ChoiceChip(
-                              label: Text(engine.label),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              selected:
-                                  playerController.audioPlayerEngine == engine,
-                              onSelected: (_) => playerController
-                                  .setAudioPlayerEngine(engine),
-                            ),
-                          )
-                          .toList(),
+                    final isRemote = ttsController.isRemoteMode;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: AudioPlayerEngine.values
+                              .map(
+                                (engine) => ChoiceChip(
+                                  label: Text(engine.label),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  selected: isRemote
+                                      ? engine == AudioPlayerEngine.soloud
+                                      : playerController.audioPlayerEngine ==
+                                            engine,
+                                  onSelected: isRemote
+                                      ? null
+                                      : (_) => playerController
+                                            .setAudioPlayerEngine(engine),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        if (isRemote) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Chế độ Online tự động dùng SoLoud để phát PCM streaming trực tiếp.',
+                            key: const Key('remoteSoloudRoutingHint'),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.primary),
+                          ),
+                        ],
+                      ],
                     );
                   },
                 ),
@@ -204,11 +245,500 @@ class VoicesEngineScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        _OfflineAssetDownloadCard(ttsController: ttsController),
+        ListenableBuilder(
+          listenable: ttsController,
+          builder: (context, _) {
+            if (ttsController.isRemoteMode) {
+              return const SizedBox.shrink();
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                _OfflineAssetDownloadCard(ttsController: ttsController),
+              ],
+            );
+          },
+        ),
         const SizedBox(height: 16),
         PocHomeBody(controller: ttsController),
       ],
+    );
+  }
+}
+
+class _TtsProviderSelector extends StatelessWidget {
+  const _TtsProviderSelector({
+    required this.ttsController,
+    required this.palette,
+  });
+
+  final TtsController ttsController;
+  final OnasPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = ttsController.providerMode;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useWrap =
+            constraints.maxWidth < 400 ||
+            MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+        if (useWrap) {
+          return Wrap(
+            key: const Key('ttsProviderModeToggle'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final opt in TtsProviderMode.values)
+                ChoiceChip(
+                  label: Text(opt.label),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selected: mode == opt,
+                  onSelected: (_) => ttsController.setProviderMode(opt),
+                ),
+            ],
+          );
+        }
+        return SegmentedButton<TtsProviderMode>(
+          key: const Key('ttsProviderModeToggle'),
+          segments: const [
+            ButtonSegment(
+              value: TtsProviderMode.local,
+              icon: Icon(Icons.memory_rounded),
+              label: Text('Offline (Local)'),
+            ),
+            ButtonSegment(
+              value: TtsProviderMode.remoteOpenAi,
+              icon: Icon(Icons.cloud_outlined),
+              label: Text('Online (OpenAI API)'),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (selected) {
+            if (selected.isNotEmpty) {
+              ttsController.setProviderMode(selected.first);
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+class _TtsProviderCard extends StatelessWidget {
+  const _TtsProviderCard({
+    required this.ttsController,
+    required this.palette,
+  });
+
+  final TtsController ttsController;
+  final OnasPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('ttsProviderCard'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'NGUỒN TỔNG HỢP GIỌNG ĐỌC (TTS)',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: palette.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _TtsProviderSelector(
+              ttsController: ttsController,
+              palette: palette,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Streaming raw PCM qua SoLoud · Không nạp model offline vào RAM (phù hợp máy yếu).',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.primary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoteOpenAiConfigCard extends StatefulWidget {
+  const _RemoteOpenAiConfigCard({
+    required this.ttsController,
+    required this.palette,
+  });
+
+  final TtsController ttsController;
+  final OnasPalette palette;
+
+  @override
+  State<_RemoteOpenAiConfigCard> createState() =>
+      _RemoteOpenAiConfigCardState();
+}
+
+class _RemoteOpenAiConfigCardState extends State<_RemoteOpenAiConfigCard> {
+  late final TextEditingController _baseUrlCtrl;
+  late final TextEditingController _apiKeyCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _voiceCtrl;
+  bool _obscureApiKey = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = widget.ttsController.remoteConfig;
+    _baseUrlCtrl = TextEditingController(text: cfg.baseUrl);
+    _apiKeyCtrl = TextEditingController(text: cfg.apiKey);
+    _modelCtrl = TextEditingController(text: cfg.model);
+    _voiceCtrl = TextEditingController(text: cfg.voice);
+    widget.ttsController.addListener(_syncFromController);
+  }
+
+  void _syncFromController() {
+    final cfg = widget.ttsController.remoteConfig;
+    if (_baseUrlCtrl.text != cfg.baseUrl && cfg.baseUrl.isNotEmpty) {
+      _baseUrlCtrl.text = cfg.baseUrl;
+    }
+    if (_modelCtrl.text != cfg.model) {
+      _modelCtrl.text = cfg.model;
+    }
+    if (_voiceCtrl.text != cfg.voice) {
+      _voiceCtrl.text = cfg.voice;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.ttsController.removeListener(_syncFromController);
+    _baseUrlCtrl.dispose();
+    _apiKeyCtrl.dispose();
+    _modelCtrl.dispose();
+    _voiceCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final ctrl = widget.ttsController;
+
+    return Card(
+      key: const Key('remoteOpenAiConfigCard'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: ListenableBuilder(
+          listenable: ctrl,
+          builder: (context, _) {
+            final cfg = ctrl.remoteConfig;
+            final isFetching = ctrl.isFetchingRemoteCatalog;
+            final models = cfg.cachedModels;
+            final voices = cfg.cachedVoices;
+            final selectedModel = models.contains(cfg.model) ? cfg.model : null;
+            final selectedVoice = voices.any((v) => v.id == cfg.voice)
+                ? cfg.voice
+                : null;
+            final errText = ctrl.remoteDiscoveryError;
+            final statusMsg = ctrl.remoteStatusMessage;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'CẤU HÌNH ENDPOINT OPENAI-COMPATIBLE',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('remoteBaseUrlField'),
+                  controller: _baseUrlCtrl,
+                  enabled: !isFetching,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL (ví dụ https://api.example.com)',
+                    hintText: 'https://api.example.com',
+                    isDense: true,
+                    constraints: BoxConstraints(minHeight: 48),
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (val) => ctrl.updateRemoteConfig(
+                    cfg.copyWith(baseUrl: val.trim()),
+                    notifyVoiceChange: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('remoteApiKeyField'),
+                  controller: _apiKeyCtrl,
+                  enabled: !isFetching,
+                  obscureText: _obscureApiKey,
+                  decoration: InputDecoration(
+                    labelText: 'API Key (tùy chọn)',
+                    hintText: 'Để trống nếu server không yêu cầu',
+                    isDense: true,
+                    constraints: const BoxConstraints(minHeight: 48),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      key: const Key('toggleApiKeyVisibilityBtn'),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      tooltip: _obscureApiKey ? 'Hiện API Key' : 'Ẩn API Key',
+                      onPressed: () =>
+                          setState(() => _obscureApiKey = !_obscureApiKey),
+                      icon: Icon(
+                        _obscureApiKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  onChanged: (val) => ctrl.updateRemoteConfig(
+                    cfg.copyWith(apiKey: val.trim()),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Semantics(
+                  label: 'Tần số mẫu PCM',
+                  child: DropdownButtonFormField<int>(
+                    key: const Key('remoteSampleRateDropdown'),
+                    initialValue: kRemoteTtsSampleRates.contains(cfg.sampleRate)
+                        ? cfg.sampleRate
+                        : 24000,
+                    isExpanded: true,
+                    itemHeight: null,
+                    decoration: const InputDecoration(
+                      labelText: 'Tần số mẫu PCM (Sample Rate)',
+                      isDense: true,
+                      constraints: BoxConstraints(minHeight: 48),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: kRemoteTtsSampleRates
+                        .map(
+                          (rate) => DropdownMenuItem<int>(
+                            value: rate,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  rate == 24000
+                                      ? '$rate Hz (Mặc định chuẩn OpenAI)'
+                                      : '$rate Hz',
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: isFetching
+                        ? null
+                        : (rate) {
+                            if (rate != null) {
+                              ctrl.updateRemoteConfig(
+                                cfg.copyWith(sampleRate: rate),
+                              );
+                            }
+                          },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const Key('fetchRemoteCatalogBtn'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: isFetching ? null : ctrl.fetchRemoteCatalog,
+                  icon: isFetching
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded),
+                  label: Text(
+                    isFetching
+                        ? 'Đang tải Model & Giọng...'
+                        : 'Kiểm tra & Tải Model / Giọng',
+                  ),
+                ),
+                if (errText != null || statusMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            errText != null
+                                ? Icons.error_outline_rounded
+                                : Icons.check_circle_outline_rounded,
+                            size: 18,
+                            color: errText != null
+                                ? palette.errorText
+                                : palette.success,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            errText ?? statusMsg!,
+                            key: const Key('remoteCatalogStatusText'),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: errText != null
+                                      ? palette.errorText
+                                      : palette.success,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (models.isNotEmpty)
+                  Semantics(
+                    label: 'Model TTS',
+                    child: DropdownButtonFormField<String>(
+                      key: const Key('remoteModelDropdown'),
+                      initialValue: selectedModel,
+                      hint: const Text('Chọn model TTS'),
+                      isExpanded: true,
+                      itemHeight: null,
+                      decoration: const InputDecoration(
+                        labelText: 'Model TTS',
+                        isDense: true,
+                        constraints: BoxConstraints(minHeight: 48),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: models
+                          .map(
+                            (m) => DropdownMenuItem<String>(
+                              value: m,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(m),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: isFetching
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                ctrl.updateRemoteConfig(
+                                  cfg.copyWith(model: val),
+                                  notifyVoiceChange: true,
+                                );
+                              }
+                            },
+                    ),
+                  )
+                else
+                  TextField(
+                    key: const Key('remoteModelField'),
+                    controller: _modelCtrl,
+                    enabled: !isFetching,
+                    decoration: const InputDecoration(
+                      labelText: 'Model TTS (nhập tay hoặc bấm Tải)',
+                      hintText: 'vieneu-v3-turbo / tts-1',
+                      isDense: true,
+                      constraints: BoxConstraints(minHeight: 48),
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) => ctrl.updateRemoteConfig(
+                      cfg.copyWith(model: val.trim()),
+                      notifyVoiceChange: true,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (voices.isNotEmpty)
+                  Semantics(
+                    label: 'Giọng đọc',
+                    child: DropdownButtonFormField<String>(
+                      key: const Key('remoteVoiceDropdown'),
+                      initialValue: selectedVoice,
+                      hint: const Text('Chọn giọng đọc'),
+                      isExpanded: true,
+                      itemHeight: null,
+                      decoration: const InputDecoration(
+                        labelText: 'Giọng đọc (Voice)',
+                        isDense: true,
+                        constraints: BoxConstraints(minHeight: 48),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: voices
+                          .map(
+                            (v) => DropdownMenuItem<String>(
+                              value: v.id,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(v.displayLabel),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: isFetching
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                ctrl.updateRemoteConfig(
+                                  cfg.copyWith(voice: val),
+                                  notifyVoiceChange: true,
+                                );
+                              }
+                            },
+                    ),
+                  )
+                else
+                  TextField(
+                    key: const Key('remoteVoiceField'),
+                    controller: _voiceCtrl,
+                    enabled: !isFetching,
+                    decoration: const InputDecoration(
+                      labelText: 'Giọng đọc (Voice ID, tùy chọn)',
+                      hintText: 'ngoc_huyen / alloy',
+                      isDense: true,
+                      constraints: BoxConstraints(minHeight: 48),
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) => ctrl.updateRemoteConfig(
+                      cfg.copyWith(voice: val.trim()),
+                      notifyVoiceChange: true,
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -482,6 +1012,11 @@ class _EngineTelemetryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
+                _TtsProviderSelector(
+                  ttsController: ttsController,
+                  palette: palette,
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 10,
                   runSpacing: 6,
@@ -565,7 +1100,7 @@ class _EngineTelemetryCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Semantics(
                   header: true,
                   child: Text(
@@ -636,7 +1171,7 @@ class _EngineTelemetryCard extends StatelessWidget {
                             },
                     ),
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: Wrap(
@@ -682,7 +1217,7 @@ class _EngineTelemetryCard extends StatelessWidget {
                   palette: palette,
                   onCommitted: ttsController.setThreads,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final textScale = MediaQuery.textScalerOf(
@@ -735,7 +1270,7 @@ class _EngineTelemetryCard extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
                 Semantics(
                   header: true,
                   child: Text(

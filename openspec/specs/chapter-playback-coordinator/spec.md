@@ -6,11 +6,15 @@ Orchestrates sequential audiobook playback across chapters and pre-packed speech
 ## Requirements
 
 ### Requirement: Automatic engine readiness and sequential chapter playback
-The playback coordinator SHALL automatically initialize the local TTS engine when Play is triggered while uninitialized, play speakable chapter utterances in order, and advance automatically to the next chapter upon completion.
+The playback coordinator SHALL automatically ensure readiness for the active TTS provider when Play is triggered—initializing the local VieNeu-TTS engine when `TtsProviderMode.local` is active or validating the remote endpoint and model configuration when `TtsProviderMode.remoteOpenAi` is active—play speakable chapter utterances in order, and advance automatically to the next chapter upon completion.
 
 #### Scenario: Pressing Play from cold engine state
-- **WHEN** the user activates Play on an unloaded TTS engine
+- **WHEN** the user activates Play in `local` mode on an unloaded TTS engine
 - **THEN** the coordinator initializes the local engine using the active asset configuration and starts streaming the current sentence without requiring manual initialization
+
+#### Scenario: Pressing Play in remote mode without valid endpoint configuration
+- **WHEN** the user activates Play in `remoteOpenAi` mode while Base URL or model is unconfigured
+- **THEN** the coordinator surfaces an actionable configuration prompt directing the user to `Engine & Cài đặt` instead of initializing local GGUF assets or failing with an unhandled network exception
 
 #### Scenario: Advancing automatically across chapter boundaries
 - **WHEN** playback completes the final utterance of the current chapter and another chapter follows
@@ -38,11 +42,11 @@ The player SHALL support `±15s` seeking and scrub-bar jumps across utterances (
 - **THEN** playback stops automatically once the final utterance of the active chapter finishes instead of advancing to the next chapter
 
 ### Requirement: Adaptive streaming vs pre-render by weighted avgRTF
-The coordinator SHALL record synthesis elapsed and audio durations into the shared telemetry tracker to compute weighted `avgRTF`, and under `Auto` synthesis policy SHALL stream with `N = 2` lookahead when `avgRTF < 0.85` (or unmeasured), deepen lookahead to `N = 4` when `0.85 <= avgRTF < 1.30`, and pre-render the chapter archive before starting playback when `avgRTF >= 1.30` unless the user overrides the policy.
+The coordinator SHALL record synthesis elapsed and audio durations into the shared telemetry tracker to compute weighted `avgRTF`, and under `Auto` synthesis policy SHALL stream with hybrid lookahead `20s / [2, 6]` (`targetRealSeconds / [minUtterances, maxUtterances]`) when `avgRTF < 0.85` (or unmeasured), deepen lookahead to `40s / [4, 8]` when `0.85 <= avgRTF < 1.30`, and pre-render the chapter archive before starting playback when `avgRTF >= 1.30` unless overridden.
 
 #### Scenario: Deep-buffer and auto pre-render thresholds
 - **WHEN** cumulative `avgRTF` rises into `[0.85, 1.30)` or `>= 1.30` under `Auto` policy for an uncached chapter
-- **THEN** the coordinator switches lookahead to `4` utterances in `[0.85, 1.30)` and pre-renders the full chapter archive before starting playback when `avgRTF >= 1.30`
+- **THEN** the coordinator switches hybrid lookahead to `40s / [4, 8]` in `[0.85, 1.30)` and pre-renders the full chapter archive before starting playback when `avgRTF >= 1.30`
 
 ### Requirement: Pauseable multi-chapter pre-render queue
 The system SHALL support queueing one or more chapters (e.g., next `N` chapters or an entire book) to render into pinned `chapter.wav` archives with per-chapter progress reporting, pause/resume/cancel controls, and persistence of completed chapters across app restarts.
@@ -79,3 +83,21 @@ When slow-device pre-render mode is active (`avgRTF >= 1.30` under `Auto` or man
 #### Scenario: Slow-device playback starts on a partially pre-rendered chapter
 - **WHEN** playback begins in pre-render mode on a chapter with `14` utterances already cached and utterance `15` currently synthesizing in the background
 - **THEN** pre-playback preparation begins progress at `14` completed utterances, joins utterance `15` at `high` priority via deduplication, synthesizes only remaining uncached utterances, and begins playback once the chapter archive finishes assembling
+
+### Requirement: Live tee-streaming playback and cache parity in remote OpenAI mode
+When `TtsProviderMode.remoteOpenAi` is active and the target starting utterance is uncached, `ChapterPlaybackCoordinator` SHALL stream live `s16le` PCM chunks directly into `SoLoudPlayerBackend` while tee-recording the utterance into `AudioCacheManager` under the namespaced remote `voiceId`, and SHALL synthesize lookahead prefetch (`N = 2`) and `PreRenderQueueController` chapters into `.wav` caches using the same remote client and `AudioCacheManager` pipeline.
+
+#### Scenario: Playing an uncached remote chapter from the first sentence
+- **WHEN** playback begins on an uncached chapter in `remoteOpenAi` mode
+- **THEN** the first utterance streams PCM directly into `SoLoudPlayerBackend` for immediate playback while writing `.wav.tmp` -> `.wav` to `AudioCacheManager` in parallel, and subsequent lookahead utterances are fetched into `.wav` cache and appended gaplessly to the playback queue
+
+#### Scenario: Replaying, seeking, and pre-rendering cached remote chapters
+- **WHEN** utterances or assembled `chapter.wav` archives are already cached for the active remote `voiceId`
+- **THEN** replay, `±15s` seek, chapter archive assembly, pinning, and `PreRenderQueueController` offline queueing operate directly from disk without invoking remote TTS API requests
+
+### Requirement: Dynamic provider-scoped voice selection in PlayerController
+`PlayerController` and the player voice selection sheet SHALL surface the active provider's voice list—`kOnasVoicePresets` in `local` mode and discovered remote voices (showing `label` or `name`/`id`) in `remoteOpenAi` mode—and resolve the matching cache `voiceId` consistently across playback, pinning, and pre-rendering.
+
+#### Scenario: Selecting a remote voice inside the Reader player sheet
+- **WHEN** the user opens the voice selector in `FullPlayerView` while `remoteOpenAi` mode is active and picks a discovered remote voice
+- **THEN** `PlayerController` persists the selected remote voice to `AppSettings`, switches the active remote `voiceId`, refreshes chapter pin status, and restarts active playback with the newly selected voice

@@ -8,6 +8,7 @@ import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/openai_remote_tts_client.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
 import 'chapter_playback_coordinator.dart';
@@ -43,11 +44,18 @@ class PlayerController extends ChangeNotifier {
     Future<String> Function()? assetRootResolver,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
+    OpenAiRemoteTtsClient? remoteClient,
+    TtsProviderMode Function()? providerModeProvider,
+    RemoteTtsConfig Function()? remoteConfigProvider,
+    Future<void> Function(String voiceId)? onRemoteVoiceChanged,
   }) : _cacheManager = cacheManager,
        _audioPlayer = audioPlayer,
        _audioPlayerEngine = initialAudioEngine,
        _onAudioEngineChanged = onAudioEngineChanged,
        _telemetryTracker = telemetryTracker,
+       _providerModeProvider = providerModeProvider,
+       _remoteConfigProvider = remoteConfigProvider,
+       _onRemoteVoiceChanged = onRemoteVoiceChanged,
        _speed = initialSpeed.clamp(0.8, 2.0),
        _selectedVoice =
            (initialVoice != null && kOnasVoicePresets.contains(initialVoice))
@@ -63,10 +71,13 @@ class PlayerController extends ChangeNotifier {
         audioPlayer: audioPlayer ?? JustAudioPlayerBackend(),
         repository: _repository,
         cacheManager: cacheManager,
-        voiceIdProvider: () => voiceIdForPreset(_selectedVoice),
+        voiceIdProvider: () => effectiveVoiceId,
         assetRootResolver: assetRootResolver,
         telemetryTracker: _telemetryTracker,
         synthesisScheduler: synthesisScheduler,
+        remoteClient: remoteClient,
+        providerModeProvider: _providerModeProvider,
+        remoteConfigProvider: _remoteConfigProvider,
         nextChapterIdProvider: () {
           final book = _activeBook;
           if (book == null || _chapterIndex + 1 >= book.chapters.length) {
@@ -96,6 +107,9 @@ class PlayerController extends ChangeNotifier {
   final AudioPlayerBackend? _audioPlayer;
   final Future<void> Function(AudioPlayerEngine)? _onAudioEngineChanged;
   final EngineTelemetryTracker? _telemetryTracker;
+  final TtsProviderMode Function()? _providerModeProvider;
+  final RemoteTtsConfig Function()? _remoteConfigProvider;
+  final Future<void> Function(String voiceId)? _onRemoteVoiceChanged;
   ChapterPlaybackCoordinator? _coordinator;
 
   Audiobook? _activeBook;
@@ -141,7 +155,62 @@ class PlayerController extends ChangeNotifier {
   int get prerenderTotalCount => _prerenderTotalCount;
   bool get isPrerenderingChapter => _prerenderTotalCount > 0;
   EngineTelemetryTracker? get telemetryTracker => _telemetryTracker;
+  bool get isRemoteMode =>
+      (_providerModeProvider?.call() ?? TtsProviderMode.local) ==
+      TtsProviderMode.remoteOpenAi;
+  String get effectiveVoiceId {
+    if (isRemoteMode) {
+      final cfg = _remoteConfigProvider?.call();
+      if (cfg != null) return cfg.namespacedVoiceId;
+    }
+    return voiceIdForPreset(_selectedVoice);
+  }
+
+  List<({String id, String title, String? subtitle})> get availableVoices {
+    if (isRemoteMode) {
+      final cfg = _remoteConfigProvider?.call();
+      final cached = cfg?.cachedVoices ?? const <RemoteVoiceOption>[];
+      if (cached.isNotEmpty) {
+        return [
+          for (final v in cached)
+            (
+              id: v.id,
+              title: v.shortName,
+              subtitle: (v.label != null && v.label != v.shortName)
+                  ? v.label
+                  : null,
+            ),
+        ];
+      }
+      final current = cfg?.voice.trim() ?? '';
+      if (current.isNotEmpty) {
+        return [(id: current, title: current, subtitle: null)];
+      }
+      return const [];
+    }
+    return [for (final p in kOnasVoicePresets) (id: p, title: p, subtitle: null)];
+  }
+
+  String get activeVoiceSelectionId {
+    if (isRemoteMode) {
+      return _remoteConfigProvider?.call().effectiveVoice ?? '';
+    }
+    return _selectedVoice;
+  }
+
+  String get activeVoiceShortLabel {
+    if (isRemoteMode) {
+      final cfg = _remoteConfigProvider?.call();
+      final activeId = cfg?.voice.trim() ?? '';
+      final match = cfg?.cachedVoices.where((v) => v.id == activeId).firstOrNull;
+      if (match != null) return match.shortName;
+      return activeId.isNotEmpty ? activeId : 'Giọng API';
+    }
+    return _selectedVoice.split('(').first.trim();
+  }
+
   bool get shouldShowSlowDeviceBanner =>
+      !isRemoteMode &&
       (_telemetryTracker?.shouldPrerenderChapter ?? false) &&
       _telemetryTracker?.policy == PlaybackSynthesisPolicy.auto;
   bool get hasPreviousChapter => _chapterIndex > 0;
@@ -432,6 +501,36 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  Future<void> selectVoiceOption(String voiceIdOrPreset) async {
+    if (!isRemoteMode) {
+      setVoice(voiceIdOrPreset);
+      return;
+    }
+    final current = _remoteConfigProvider?.call().voice.trim() ?? '';
+    if (current == voiceIdOrPreset.trim()) return;
+    await _onRemoteVoiceChanged?.call(voiceIdOrPreset.trim());
+    notifyListeners();
+    await _refreshChapterPinState();
+    if (_isPlaying) {
+      await _startCoordinatorPlayback();
+    }
+  }
+
+  Future<void> onProviderOrRemoteConfigChanged() async {
+    final wasPlaying = _isPlaying;
+    _isPlaying = false;
+    _isInitializingEngine = false;
+    _isBuffering = false;
+    _playbackError = null;
+    notifyListeners();
+    if (wasPlaying || (_coordinator?.isRunning ?? false)) {
+      try {
+        await _coordinator?.stop();
+      } catch (_) {}
+    }
+    await _refreshChapterPinState();
+  }
+
   Future<void> setAudioPlayerEngine(AudioPlayerEngine engine) async {
     if (_audioPlayerEngine == engine) return;
     _audioPlayerEngine = engine;
@@ -512,7 +611,7 @@ class PlayerController extends ChangeNotifier {
     final nextPinned = !_isChapterPinned;
     await cache.setChapterPinned(
       chapterId: chapter.id,
-      voiceId: voiceIdForPreset(_selectedVoice),
+      voiceId: effectiveVoiceId,
       packingSignature: const UtterancePackingConfig().signature,
       pinned: nextPinned,
     );
@@ -529,7 +628,7 @@ class PlayerController extends ChangeNotifier {
     if (utterances.isEmpty) return;
     final pinned = await cache.isChapterPinned(
       chapterId: chapter.id,
-      voiceId: voiceIdForPreset(_selectedVoice),
+      voiceId: effectiveVoiceId,
       packingSignature: const UtterancePackingConfig().signature,
     );
     if (_isChapterPinned != pinned) {

@@ -11,6 +11,53 @@ enum PlaybackSynthesisPolicy {
   final String label;
 }
 
+/// Hybrid lookahead budget bounding prefetch by real playback seconds and
+/// utterance counts.
+@immutable
+class PrefetchBudget {
+  const PrefetchBudget({
+    required this.targetRealSeconds,
+    required this.minUtterances,
+    required this.maxUtterances,
+  });
+
+  final int targetRealSeconds;
+  final int minUtterances;
+  final int maxUtterances;
+
+  int get targetRealMs => targetRealSeconds * 1000;
+
+  static const PrefetchBudget remoteDefault = PrefetchBudget(
+    targetRealSeconds: 18,
+    minUtterances: 2,
+    maxUtterances: 6,
+  );
+
+  static const PrefetchBudget localNormal = PrefetchBudget(
+    targetRealSeconds: 20,
+    minUtterances: 2,
+    maxUtterances: 6,
+  );
+
+  static const PrefetchBudget localDeepBuffer = PrefetchBudget(
+    targetRealSeconds: 40,
+    minUtterances: 4,
+    maxUtterances: 8,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PrefetchBudget &&
+          targetRealSeconds == other.targetRealSeconds &&
+          minUtterances == other.minUtterances &&
+          maxUtterances == other.maxUtterances;
+
+  @override
+  int get hashCode =>
+      Object.hash(targetRealSeconds, minUtterances, maxUtterances);
+}
+
 /// Shared cumulative telemetry tracker for compute backend and weighted `avgRTF`
 /// across both live test synthesis (`TtsController`) and audiobook playback
 /// (`ChapterPlaybackCoordinator`).
@@ -65,17 +112,25 @@ class EngineTelemetryTracker extends ChangeNotifier {
   double? get avgRtf =>
       _totalAudioMs > 0 ? (_totalSynthMs / _totalAudioMs) : null;
 
-  /// Adaptive lookahead window size for streaming chapters.
-  int get effectiveLookaheadCount {
-    if (_policy == PlaybackSynthesisPolicy.alwaysStream) return 2;
+  /// Resolves the hybrid time-budgeted lookahead window for the active provider
+  /// mode and weighted `avgRtf`.
+  PrefetchBudget effectivePrefetchBudget({required bool isRemoteMode}) {
+    if (isRemoteMode) return PrefetchBudget.remoteDefault;
+    if (_policy == PlaybackSynthesisPolicy.alwaysStream) {
+      return PrefetchBudget.localNormal;
+    }
     final rtf = avgRtf;
     if (rtf != null &&
         rtf >= deepBufferThresholdRtf &&
         rtf < prerenderThresholdRtf) {
-      return 4;
+      return PrefetchBudget.localDeepBuffer;
     }
-    return 2;
+    return PrefetchBudget.localNormal;
   }
+
+  /// Adaptive lookahead window size for streaming chapters.
+  int get effectiveLookaheadCount =>
+      effectivePrefetchBudget(isRemoteMode: false).minUtterances;
 
   /// Whether uncached chapters should be pre-rendered to a chapter archive before
   /// starting playback.

@@ -708,7 +708,7 @@ void main() {
         await File(path).writeAsBytes(List<int>.filled(48, 4));
         return rust_api.WavCacheInfo(
           filePath: path,
-          durationMs: BigInt.from(1500),
+          durationMs: BigInt.from(10000),
           sizeBytes: BigInt.from(48),
         );
       });
@@ -1625,4 +1625,226 @@ void main() {
       player.dispose();
     },
   );
+
+  group('Hybrid time-budgeted lookahead', () {
+    Future<void> seedSpeakableChapter(
+      String chapterId,
+      int orderIndex,
+      int count, {
+      String prefix = 'Utterance',
+    }) async {
+      final sig = const UtterancePackingConfig().signature;
+      await db.into(db.chapters).insert(
+            ChaptersCompanion.insert(
+              id: chapterId,
+              bookId: 'b1',
+              orderIndex: orderIndex,
+              title: 'Ch $chapterId',
+            ),
+          );
+      await db.into(db.paragraphs).insert(
+            ParagraphsCompanion.insert(
+              id: 'p_$chapterId',
+              chapterId: chapterId,
+              orderIndex: 0,
+              kind: 'body',
+            ),
+          );
+      for (var i = 0; i < count; i++) {
+        await db.into(db.sentences).insert(
+              SentencesCompanion.insert(
+                id: 's_${chapterId}_$i',
+                chapterId: chapterId,
+                paragraphId: 'p_$chapterId',
+                orderIndex: i,
+                displayText: '$prefix $i.',
+              ),
+            );
+        await db.into(db.ttsUtterances).insert(
+              TtsUtterancesCompanion.insert(
+                id: '${chapterId}_u_$i',
+                chapterId: chapterId,
+                orderIndex: i,
+                firstSentenceOrder: i,
+                lastSentenceOrder: i,
+                configSignature: sig,
+                speechText: '$prefix $i.',
+                pauseMs: const Value(200),
+                isSpeakable: const Value(true),
+              ),
+            );
+      }
+    }
+
+    test('short dialogue utterances expand lookahead up to maxUtterances=6', () async {
+      await seedSpeakableChapter('c_short_dlg', 10, 10, prefix: 'Short');
+      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      final synthCalls = <String>[];
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final text = inv.namedArguments[#text] as String;
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        synthCalls.add(text);
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(44, 1));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(2000),
+          sizeBytes: BigInt.from(44),
+        );
+      });
+
+      final coordinator = ChapterPlaybackCoordinator(
+        speechService: mockSpeech,
+        audioPlayer: fakePlayer,
+        repository: repo,
+        cacheManager: cache,
+      );
+      await coordinator.startChapterPlayback(
+        bookId: 'b1',
+        chapterId: 'c_short_dlg',
+        startSentenceOrder: 0,
+        speed: 1.0,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      // U0 + maxUtterances=6 lookahead [U1..U6] (12s < 20s, capped at 6)
+      expect(synthCalls, [
+        'Short 0.',
+        'Short 1.',
+        'Short 2.',
+        'Short 3.',
+        'Short 4.',
+        'Short 5.',
+        'Short 6.',
+      ]);
+      await coordinator.dispose();
+    });
+
+    test('long prose stops after minUtterances=2 and setSpeed wakes prefetch when headroom drops', () async {
+      await seedSpeakableChapter('c_prose', 11, 6, prefix: 'Prose');
+      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      final synthCalls = <String>[];
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final text = inv.namedArguments[#text] as String;
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        synthCalls.add(text);
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(44, 2));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(11000),
+          sizeBytes: BigInt.from(44),
+        );
+      });
+
+      final coordinator = ChapterPlaybackCoordinator(
+        speechService: mockSpeech,
+        audioPlayer: fakePlayer,
+        repository: repo,
+        cacheManager: cache,
+      );
+      await coordinator.startChapterPlayback(
+        bookId: 'b1',
+        chapterId: 'c_prose',
+        startSentenceOrder: 0,
+        speed: 1.0,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      // U1+U2 = 22s >= 20s -> stops after minUtterances=2
+      expect(synthCalls, ['Prose 0.', 'Prose 1.', 'Prose 2.']);
+
+      // Increasing speed to 1.8x reduces 22s -> 12.2s < 20s, waking prefetch for U3 & U4 (44s / 1.8 = 24.4s >= 20s)
+      await coordinator.setSpeed(1.8);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(synthCalls, [
+        'Prose 0.',
+        'Prose 1.',
+        'Prose 2.',
+        'Prose 3.',
+        'Prose 4.',
+      ]);
+      await coordinator.dispose();
+    });
+
+    test('deep-buffer avgRtf widens budget to (40s, 4, 8) while respecting sleep timer warmup suppression', () async {
+      await seedSpeakableChapter('c_deep', 12, 10, prefix: 'Deep');
+      await seedSpeakableChapter('c_deep_next', 13, 2, prefix: 'NextCh');
+      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      final synthCalls = <String>[];
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final text = inv.namedArguments[#text] as String;
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        synthCalls.add(text);
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(44, 3));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(3000),
+          sizeBytes: BigInt.from(44),
+        );
+      });
+
+      final tracker = EngineTelemetryTracker(
+        initialTotalSynthMs: 1000000,
+        initialTotalAudioMs: 1000000,
+        initialSampleCount: 500,
+      );
+      final coordinator = ChapterPlaybackCoordinator(
+        speechService: mockSpeech,
+        audioPlayer: fakePlayer,
+        repository: repo,
+        cacheManager: cache,
+        telemetryTracker: tracker,
+        nextChapterIdProvider: () => 'c_deep_next',
+        shouldPrefetchNextChapter: () => false,
+      );
+      expect(coordinator.effectivePrefetchBudget, PrefetchBudget.localDeepBuffer);
+
+      await coordinator.startChapterPlayback(
+        bookId: 'b1',
+        chapterId: 'c_deep',
+        startSentenceOrder: 0,
+        speed: 1.0,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 140));
+
+      // U0 + maxUtterances=8 lookahead [U1..U8] (24s < 40s, capped at 8)
+      expect(synthCalls, [
+        'Deep 0.',
+        'Deep 1.',
+        'Deep 2.',
+        'Deep 3.',
+        'Deep 4.',
+        'Deep 5.',
+        'Deep 6.',
+        'Deep 7.',
+        'Deep 8.',
+      ]);
+
+      // Advance near end of chapter (U8) -> next-chapter warmup remains suppressed
+      fakePlayer.emitPosition(segmentIndex: 8, positionMs: 100);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(synthCalls.any((t) => t.startsWith('NextCh')), isFalse);
+      await coordinator.dispose();
+    });
+  });
 }

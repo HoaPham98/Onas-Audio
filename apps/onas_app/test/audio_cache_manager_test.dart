@@ -287,4 +287,96 @@ void main() {
     expect(await testCache.totalCacheBytes(), 0);
     expect(Directory(p.join(tempDir.path, 'b1')).existsSync(), isFalse);
   });
+
+  test(
+    'recordUtteranceCache does not evict newly recorded row or protected chapter when over budget',
+    () async {
+      final p0 = await cache.buildUtteranceWavPath(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u0',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      await File(p0).writeAsBytes(List<int>.filled(300, 1));
+      await cache.recordUtteranceCache(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u0',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+        filePath: p0,
+        durationMs: 1000,
+        sizeBytes: 300,
+        pinned: true,
+        accessedAt: DateTime(2026, 1, 1),
+      );
+
+      final p1 = await cache.buildUtteranceWavPath(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u1',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      await File(p1).writeAsBytes(List<int>.filled(100, 2));
+      await cache.recordUtteranceCache(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u1',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+        filePath: p1,
+        durationMs: 1000,
+        sizeBytes: 100,
+        pinned: false,
+        accessedAt: DateTime(2026, 1, 2),
+      );
+
+      final hit1 = await cache.lookupUtteranceCache(
+        utteranceId: 'u1',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      expect(hit1, isNotNull);
+      expect(File(p1).existsSync(), isTrue);
+
+      cache.protectChapterUtterances('c1');
+      final p2 = await cache.buildUtteranceWavPath(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u2',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      await File(p2).writeAsBytes(List<int>.filled(100, 3));
+      await cache.recordUtteranceCache(
+        bookId: 'b1',
+        chapterId: 'c1',
+        utteranceId: 'u2',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+        filePath: p2,
+        durationMs: 1000,
+        sizeBytes: 100,
+        pinned: false,
+        accessedAt: DateTime(2026, 1, 3),
+      );
+
+      final hit1After = await cache.lookupUtteranceCache(
+        utteranceId: 'u1',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      final hit2After = await cache.lookupUtteranceCache(
+        utteranceId: 'u2',
+        voiceId: 'ngoc_huyen',
+        packingSignature: 'sig1',
+      );
+      expect(hit1After, isNotNull);
+      expect(hit2After, isNotNull);
+      expect(File(p1).existsSync(), isTrue);
+      expect(File(p2).existsSync(), isTrue);
+    },
+  );
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show VoidCallback, debugPrint;
 import 'package:flutter_soloud/flutter_soloud.dart' as soloud;
 
 import 'audio_player_backend.dart';
@@ -34,6 +35,12 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
       StreamController<PlaybackPositionSnapshot>.broadcast();
 
   StreamSubscription<soloud.StreamSoundEvent>? _eventSub;
+  StreamSubscription<Uint8List>? _activeStreamSub;
+  VoidCallback? _activeStreamCancel;
+  bool _isCurrentStreamSource = false;
+  bool _activeStreamEnded = false;
+  int _activeStreamTotalBytes = 0;
+  int? _oddByteRemainder;
   Timer? _pollTimer;
   soloud.SoundHandle? _activeHandle;
   int? _currentIndex;
@@ -70,6 +77,21 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     if (inflight != null) return inflight;
 
     final item = _queue[index];
+    final streamSpec = item.pcmStream;
+    if (streamSpec != null) {
+      final source = _soloud.setBufferStream(
+        bufferingType: soloud.BufferingType.preserved,
+        bufferingTimeNeeds: 0.25,
+        sampleRate: streamSpec.sampleRate,
+        channels: streamSpec.channels == 2
+            ? soloud.Channels.stereo
+            : soloud.Channels.mono,
+        format: soloud.BufferType.s16le,
+      );
+      _loadedSources[index] = source;
+      return Future<soloud.AudioSource>.value(source);
+    }
+
     final mode = item.tag.isArchive
         ? soloud.LoadMode.disk
         : soloud.LoadMode.memory;
@@ -99,6 +121,7 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     final nextIdx = currentIndex + 1;
     if (nextIdx >= 0 &&
         nextIdx < _queue.length &&
+        !_queue[nextIdx].isPcmStream &&
         !_loadedSources.containsKey(nextIdx) &&
         !_loadingSources.containsKey(nextIdx)) {
       unawaited(
@@ -161,13 +184,23 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     _isPaused = !autoPlay;
     _isPlaying = autoPlay;
 
-    final durMs = _soloud.getLength(source).inMilliseconds;
+    final item = _queue[index];
+    final streamSpec = item.pcmStream;
+    _isCurrentStreamSource = streamSpec != null;
+    _activeStreamEnded = streamSpec == null;
+    _activeStreamTotalBytes = 0;
+    _oddByteRemainder = null;
+    _activeStreamCancel = streamSpec?.onCancel;
+
+    final durMs = streamSpec != null
+        ? 0
+        : _soloud.getLength(source).inMilliseconds;
     _lastDurationMs = durMs < 0 ? 0 : durMs;
     final safePosMs = initialPositionMs < 0
         ? 0
         : (_lastDurationMs > 0
               ? initialPositionMs.clamp(0, _lastDurationMs - 1)
-              : initialPositionMs);
+              : (streamSpec != null ? 0 : initialPositionMs));
     _lastPositionMs = safePosMs;
 
     _applySpeedFilter(source);
@@ -175,7 +208,7 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     final handle = _soloud.play(source, paused: true);
     _activeHandle = handle;
 
-    if (safePosMs > 0) {
+    if (safePosMs > 0 && streamSpec == null) {
       _soloud.seek(handle, Duration(milliseconds: safePosMs));
     }
     _applySpeedFilter(source, handle: handle);
@@ -187,7 +220,8 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
           event.handle == handle &&
           _activeHandle == handle &&
           _isPlaying &&
-          !_isPaused) {
+          !_isPaused &&
+          (!_isCurrentStreamSource || _activeStreamEnded)) {
         unawaited(_onVoiceEndedNaturally(index, gen));
       }
     });
@@ -196,9 +230,109 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
       _soloud.setPause(handle, false);
     }
 
+    if (streamSpec != null) {
+      _attachPcmStreamSubscription(
+        spec: streamSpec,
+        source: source,
+        handle: handle,
+        index: index,
+        gen: gen,
+      );
+    }
+
     _startPollTimer(gen);
     _emitSnapshot();
     _preloadNext(index);
+  }
+
+  void _attachPcmStreamSubscription({
+    required PcmAudioStreamSpec spec,
+    required soloud.AudioSource source,
+    required soloud.SoundHandle handle,
+    required int index,
+    required int gen,
+  }) {
+    final bytesPerSec = spec.sampleRate * spec.channels * 2;
+    _activeStreamSub = spec.pcmStream.listen(
+      (chunk) {
+        if (_disposed || gen != _queueGeneration || !_soloud.isInitialized) {
+          return;
+        }
+        final aligned = _alignPcm16(chunk, _oddByteRemainder);
+        _oddByteRemainder = aligned.nextRemainder;
+        if (aligned.bytes.isEmpty) return;
+
+        try {
+          _soloud.addAudioDataStream(source, aligned.bytes);
+        } catch (err) {
+          debugPrint('[SoLoudPlayerBackend] addAudioDataStream error: $err');
+          return;
+        }
+        _activeStreamTotalBytes += aligned.bytes.length;
+        if (bytesPerSec > 0) {
+          _lastDurationMs = (_activeStreamTotalBytes * 1000) ~/ bytesPerSec;
+        }
+      },
+      onError: (Object err) {
+        _activeStreamEnded = true;
+        _oddByteRemainder = null;
+        if (_soloud.isInitialized) {
+          try {
+            _soloud.setDataIsEnded(source);
+          } catch (_) {}
+        }
+        spec.onError?.call(err);
+      },
+      onDone: () {
+        if (_disposed || gen != _queueGeneration) return;
+        _activeStreamEnded = true;
+        _oddByteRemainder = null;
+        if (_soloud.isInitialized) {
+          try {
+            _soloud.setDataIsEnded(source);
+          } catch (_) {}
+        }
+        spec.onStreamComplete?.call(_activeStreamTotalBytes);
+        if (_soloud.isInitialized &&
+            _activeHandle == handle &&
+            !_soloud.getIsValidVoiceHandle(handle) &&
+            _isPlaying &&
+            !_isPaused) {
+          unawaited(_onVoiceEndedNaturally(index, gen));
+        }
+      },
+      cancelOnError: true,
+    );
+  }
+
+  static ({Uint8List bytes, int? nextRemainder}) _alignPcm16(
+    Uint8List chunk,
+    int? pendingByte,
+  ) {
+    if (chunk.isEmpty) {
+      return (bytes: Uint8List(0), nextRemainder: pendingByte);
+    }
+    final total = (pendingByte != null ? 1 : 0) + chunk.length;
+    if (total < 2) {
+      return (bytes: Uint8List(0), nextRemainder: pendingByte ?? chunk.first);
+    }
+    final hasOdd = total.isOdd;
+    final emitLen = hasOdd ? total - 1 : total;
+    if (pendingByte == null && !hasOdd) {
+      return (bytes: chunk, nextRemainder: null);
+    }
+    final out = Uint8List(emitLen);
+    var offset = 0;
+    if (pendingByte != null) {
+      out[0] = pendingByte;
+      offset = 1;
+    }
+    final copyLen = emitLen - offset;
+    out.setRange(offset, emitLen, chunk, 0);
+    return (
+      bytes: out,
+      nextRemainder: hasOdd ? chunk[copyLen] : null,
+    );
   }
 
   Future<void> _onVoiceEndedNaturally(int finishedIndex, int gen) async {
@@ -243,7 +377,10 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
       if (handle == null || idx == null) return;
 
       if (!_soloud.getIsValidVoiceHandle(handle)) {
-        if (_isPlaying && !_isPaused && !_isCompleted) {
+        if (_isPlaying &&
+            !_isPaused &&
+            !_isCompleted &&
+            (!_isCurrentStreamSource || _activeStreamEnded)) {
           unawaited(_onVoiceEndedNaturally(idx, gen));
         }
         return;
@@ -279,12 +416,33 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     _pollTimer = null;
     await _eventSub?.cancel();
     _eventSub = null;
+
+    final streamSub = _activeStreamSub;
+    _activeStreamSub = null;
+    final streamCancel = _activeStreamCancel;
+    _activeStreamCancel = null;
+    final wasStreamSource = _isCurrentStreamSource;
+    final prevIdx = _currentIndex;
+    _isCurrentStreamSource = false;
+    _activeStreamEnded = false;
+    _activeStreamTotalBytes = 0;
+    _oddByteRemainder = null;
+    if (streamSub != null) {
+      try {
+        await streamSub.cancel();
+      } catch (_) {}
+    }
+    streamCancel?.call();
+
     final handle = _activeHandle;
     _activeHandle = null;
     if (handle != null && _soloud.isInitialized) {
       try {
         await _soloud.stop(handle);
       } catch (_) {}
+    }
+    if (wasStreamSource && prevIdx != null) {
+      await _disposeSourceAt(prevIdx);
     }
   }
 

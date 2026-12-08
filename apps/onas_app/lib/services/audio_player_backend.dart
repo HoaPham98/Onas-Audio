@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:just_audio/just_audio.dart';
 
 import 'soloud_player_backend.dart';
@@ -34,12 +36,38 @@ class PlaybackSegmentTag {
   final bool isArchive;
 }
 
-/// Local audio file queue entry backed directly by filesystem paths (no HTTP proxy).
+/// Specification for a live chunked `s16le` PCM stream played directly via SoLoud.
+class PcmAudioStreamSpec {
+  const PcmAudioStreamSpec({
+    required this.pcmStream,
+    required this.sampleRate,
+    this.channels = 1,
+    this.onCancel,
+    this.onError,
+    this.onStreamComplete,
+  });
+
+  final Stream<Uint8List> pcmStream;
+  final int sampleRate;
+  final int channels;
+  final VoidCallback? onCancel;
+  final void Function(Object error)? onError;
+  final void Function(int totalPcmBytes)? onStreamComplete;
+}
+
+/// Audio queue entry backed by a local filesystem path or a live PCM stream.
 class AudioQueueItem {
-  const AudioQueueItem({required this.filePath, required this.tag});
+  const AudioQueueItem({
+    this.filePath = '',
+    required this.tag,
+    this.pcmStream,
+  });
 
   final String filePath;
   final PlaybackSegmentTag tag;
+  final PcmAudioStreamSpec? pcmStream;
+
+  bool get isPcmStream => pcmStream != null;
 }
 
 /// Real-time playback state and intra-segment clock snapshot.
@@ -191,6 +219,12 @@ class JustAudioPlayerBackend implements AudioPlayerBackend {
     _lastCompleted = false;
     _isPaused = !autoPlay;
 
+    if (items.any((item) => item.isPcmStream)) {
+      throw UnsupportedError(
+        'JustAudioPlayerBackend does not support live PCM streams; use SoLoudPlayerBackend.',
+      );
+    }
+
     final sources = items
         .map((item) => AudioSource.file(item.filePath, tag: item.tag))
         .toList(growable: false);
@@ -208,6 +242,11 @@ class JustAudioPlayerBackend implements AudioPlayerBackend {
   @override
   Future<void> appendQueueItem(AudioQueueItem item) async {
     if (_disposed) return;
+    if (item.isPcmStream) {
+      throw UnsupportedError(
+        'JustAudioPlayerBackend does not support live PCM streams; use SoLoudPlayerBackend.',
+      );
+    }
     final player = _ensurePlayer();
     final wasCompleted =
         _lastCompleted || player.processingState == ProcessingState.completed;
@@ -308,6 +347,7 @@ class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
       StreamController<PlaybackPositionSnapshot>.broadcast();
 
   AudioPlayerEngine _engine;
+  bool _preferSoLoudOverride = false;
   AudioPlayerBackend? _active;
   StreamSubscription<PlaybackPositionSnapshot>? _innerSub;
   PlaybackPositionSnapshot _snapshot = PlaybackPositionSnapshot.empty;
@@ -315,6 +355,9 @@ class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
   bool _disposed = false;
 
   AudioPlayerEngine get engine => _engine;
+  bool get preferSoLoudOverride => _preferSoLoudOverride;
+  AudioPlayerEngine get effectiveEngine =>
+      _preferSoLoudOverride ? AudioPlayerEngine.soloud : _engine;
   bool get isActiveBackendInitialized => _active != null;
 
   @override
@@ -325,7 +368,7 @@ class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
 
   Future<AudioPlayerBackend> _ensureBackend() async {
     if (_active != null) return _active!;
-    final backend = _backendFactory(_engine);
+    final backend = _backendFactory(effectiveEngine);
     _active = backend;
     _innerSub = backend.positionStream.listen((snap) {
       if (_disposed || _controller.isClosed) return;
@@ -338,10 +381,15 @@ class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
     return backend;
   }
 
-  /// Switches to [nextEngine], stopping and disposing any active outgoing
-  /// backend without eagerly initializing the new one.
-  Future<void> switchEngine(AudioPlayerEngine nextEngine) async {
-    if (_disposed || nextEngine == _engine) return;
+  /// Enables or disables automatic routing to [AudioPlayerEngine.soloud]
+  /// (e.g. for remote PCM streaming) without mutating the saved local [engine].
+  Future<void> setPreferSoLoudOverride(bool preferSoLoud) async {
+    if (_disposed || _preferSoLoudOverride == preferSoLoud) return;
+    final previousEffective = effectiveEngine;
+    _preferSoLoudOverride = preferSoLoud;
+    final nextEffective = effectiveEngine;
+    if (previousEffective == nextEffective) return;
+
     await _innerSub?.cancel();
     _innerSub = null;
     final outgoing = _active;
@@ -350,7 +398,29 @@ class SwitchableAudioPlayerBackend implements AudioPlayerBackend {
       await outgoing.stop();
       await outgoing.dispose();
     }
+    _snapshot = PlaybackPositionSnapshot.empty;
+    if (!_controller.isClosed) {
+      _controller.add(_snapshot);
+    }
+  }
+
+  /// Switches to [nextEngine], stopping and disposing any active outgoing
+  /// backend without eagerly initializing the new one.
+  Future<void> switchEngine(AudioPlayerEngine nextEngine) async {
+    if (_disposed || nextEngine == _engine) return;
+    final previousEffective = effectiveEngine;
     _engine = nextEngine;
+    if (previousEffective == effectiveEngine) {
+      return;
+    }
+    await _innerSub?.cancel();
+    _innerSub = null;
+    final outgoing = _active;
+    _active = null;
+    if (outgoing != null) {
+      await outgoing.stop();
+      await outgoing.dispose();
+    }
     _snapshot = PlaybackPositionSnapshot.empty;
     if (!_controller.isClosed) {
       _controller.add(_snapshot);

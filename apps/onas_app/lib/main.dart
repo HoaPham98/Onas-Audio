@@ -21,6 +21,7 @@ import 'services/desktop_media_controls_bridge.dart';
 import 'services/device_compute_specs.dart';
 import 'services/engine_telemetry_tracker.dart';
 import 'services/onas_audio_handler.dart';
+import 'services/openai_remote_tts_client.dart';
 import 'services/speech_service.dart';
 import 'services/synthesis_scheduler.dart';
 import 'services/tts_asset_manager.dart';
@@ -56,14 +57,19 @@ Future<void> main() async {
         );
 
   final speechService = FrbSpeechEngineService();
+  final remoteClient = OpenAiRemoteTtsClient();
   final assetManager = TtsAssetManager(speechService);
   final cacheManager = AudioCacheManager(db);
+  final isRemoteInitial =
+      settings.ttsProviderMode == TtsProviderMode.remoteOpenAi;
   final playerAudioBackend = SwitchableAudioPlayerBackend(
     initialEngine: settings.audioPlayerEngine,
   );
+  await playerAudioBackend.setPreferSoLoudOverride(isRemoteInitial);
   final ttsAudioBackend = SwitchableAudioPlayerBackend(
     initialEngine: settings.audioPlayerEngine,
   );
+  await ttsAudioBackend.setPreferSoLoudOverride(isRemoteInitial);
   final telemetryTracker = EngineTelemetryTracker(
     initialPolicy: settings.synthesisPolicy,
     initialTotalSynthMs: settings.telemetryTotalSynthMs,
@@ -73,6 +79,8 @@ Future<void> main() async {
     onPolicyChanged: repo.saveSynthesisPolicy,
     onTotalsChanged: repo.saveTelemetryTotals,
   );
+  late final TtsController ttsController;
+  late final PlayerController playerController;
   final synthesisScheduler = SynthesisScheduler(
     speechService: speechService,
     cacheManager: cacheManager,
@@ -80,8 +88,11 @@ Future<void> main() async {
     assetRootResolver: assetManager.resolveAssetRoot,
     threadsProvider: () => settings.ttsThreads,
     backendProvider: () => settings.ttsComputeBackend,
+    remoteClient: remoteClient,
+    providerModeProvider: () => ttsController.providerMode,
+    remoteConfigProvider: () => ttsController.remoteConfig,
   );
-  final ttsController = TtsController(
+  ttsController = TtsController(
     speechService,
     audioPlayer: ttsAudioBackend,
     initialAudioEngine: settings.audioPlayerEngine,
@@ -93,12 +104,24 @@ Future<void> main() async {
     initialComputeBackend: settings.ttsComputeBackend,
     onComputeBackendChanged: repo.saveTtsComputeBackend,
     onThreadsChanged: repo.saveTtsThreads,
+    remoteClient: remoteClient,
+    initialProviderMode: settings.ttsProviderMode,
+    initialRemoteConfig: settings.toRemoteTtsConfig(),
+    onProviderModeChanged: (mode) async {
+      await repo.saveTtsProviderMode(mode);
+      await playerAudioBackend.setPreferSoLoudOverride(
+        mode == TtsProviderMode.remoteOpenAi,
+      );
+    },
+    onRemoteConfigChanged: repo.saveRemoteTtsConfig,
+    onRemoteVoiceOrProviderChanged: () =>
+        playerController.onProviderOrRemoteConfigChanged(),
   );
   final libraryController = LibraryController(
     initialBooks: books,
     repository: repo,
   );
-  final playerController = PlayerController(
+  playerController = PlayerController(
     initialBook: activeBook,
     repository: repo,
     speechService: speechService,
@@ -111,6 +134,13 @@ Future<void> main() async {
     assetRootResolver: assetManager.resolveAssetRoot,
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
+    remoteClient: remoteClient,
+    providerModeProvider: () => ttsController.providerMode,
+    remoteConfigProvider: () => ttsController.remoteConfig,
+    onRemoteVoiceChanged: (voiceId) async {
+      final updated = ttsController.remoteConfig.copyWith(voice: voiceId);
+      await ttsController.updateRemoteConfig(updated);
+    },
   );
   final preRenderQueueController = PreRenderQueueController(
     speechService: speechService,
@@ -118,9 +148,9 @@ Future<void> main() async {
     cacheManager: cacheManager,
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
-    voiceIdProvider: () =>
-        PlayerController.voiceIdForPreset(playerController.selectedVoice),
+    voiceIdProvider: () => playerController.effectiveVoiceId,
     assetRootResolver: assetManager.resolveAssetRoot,
+    providerModeProvider: () => ttsController.providerMode,
   );
   final themeController = ThemeController(
     initialMode: settings.themeMode,
