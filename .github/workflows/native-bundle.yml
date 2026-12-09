@@ -161,17 +161,36 @@ jobs:
           fi
           echo "ndk-path=${NDK}" >> "$GITHUB_OUTPUT"
 
+      - name: Cache Vulkan glslc 1.4.309.0 (Android arm64)
+        if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/vulkan-glslc-1.4.309.0
+          key: vulkan-glslc-linux-1.4.309.0
+
       - name: Build audiocpp (Android arm64 Vulkan)
         if: matrix.target == 'android-arm64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: bash
         run: |
           sudo apt-get update && sudo apt-get install -y ninja-build
           NDK="${{ steps.setup-ndk.outputs.ndk-path }}"
-          GLSLC="${NDK}/shader-tools/linux-x86_64/glslc"
+          GLSLC="${HOME}/.cache/vulkan-glslc-1.4.309.0/glslc"
           if [ ! -x "$GLSLC" ]; then
-            sudo apt-get install -y glslc
-            GLSLC=$(command -v glslc)
+            mkdir -p "${HOME}/.cache/vulkan-glslc-1.4.309.0"
+            if curl -fsSL "https://sdk.lunarg.com/sdk/download/1.4.309.0/linux/vulkansdk-linux-x86_64-1.4.309.0.tar.xz" -o vulkansdk.tar.xz && \
+               tar -xf vulkansdk.tar.xz --strip-components=3 -C "${HOME}/.cache/vulkan-glslc-1.4.309.0" "1.4.309.0/x86_64/bin/glslc"; then
+              chmod +x "$GLSLC"
+              rm -f vulkansdk.tar.xz
+            else
+              rm -f vulkansdk.tar.xz
+              GLSLC="${NDK}/shader-tools/linux-x86_64/glslc"
+              if [ ! -x "$GLSLC" ]; then
+                sudo apt-get install -y glslc
+                GLSLC=$(command -v glslc)
+              fi
+            fi
           fi
+          "$GLSLC" --version
           git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-headers || \
             git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-headers
           git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git spirv-headers

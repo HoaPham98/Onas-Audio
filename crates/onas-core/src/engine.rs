@@ -1,6 +1,7 @@
 use crate::ffi;
 use crate::g2p::G2pFrontend;
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
+use std::env;
 use std::ffi::CStr;
 use std::fs;
 use std::os::raw::{c_int, c_void};
@@ -608,6 +609,10 @@ fn init_session_on_worker(
 
         let (chosen_backend, fallback_reason, session) =
             match create_session_for_preference(backend_pref, |backend_name| {
+                configure_gpu_backend_env(backend_name);
+                let session_opts = build_session_options(backend_name);
+                let c_opts = create_audiocpp_options(&session_opts)?;
+
                 let c_backend = ffi::c_string(backend_name)?;
                 let backend_cfg = ffi::audiocpp_backend_config {
                     backend: c_backend.as_ptr(),
@@ -620,9 +625,12 @@ fn init_session_on_worker(
                     c_task.as_ptr(),
                     c_mode.as_ptr(),
                     &backend_cfg,
-                    ptr::null(),
+                    c_opts.cast_const(),
                     &mut candidate,
                 );
+                if !c_opts.is_null() {
+                    ffi::audiocpp_options_free(c_opts);
+                }
                 if st != ffi::AUDIOCPP_OK {
                     return Err(ffi::last_error_string(st));
                 }
@@ -912,6 +920,62 @@ fn run_synthesize_to_wav(
     ))
 }
 
+/// Routes `vieneu_v3_turbo`'s tiny per-frame Code Predictor graphs onto CPU when
+/// running a GPU session (`"vulkan"` / `"metal"`), eliminating host-device transfers
+/// and small-graph dispatch overhead while keeping heavy prefill/decode on GPU.
+fn build_session_options(backend_name: &str) -> Vec<(&'static str, &'static str)> {
+    if backend_name != "cpu" {
+        vec![("vieneu_v3_turbo.code_predictor_backend", "cpu")]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Allocates and populates an `audiocpp_options` handle from key-value pairs.
+/// Returns `Ok(ptr::null_mut())` when `options` is empty.
+unsafe fn create_audiocpp_options(
+    options: &[(&str, &str)],
+) -> Result<*mut ffi::audiocpp_options, String> {
+    if options.is_empty() {
+        return Ok(ptr::null_mut());
+    }
+    let handle = ffi::audiocpp_options_create();
+    if handle.is_null() {
+        return Err("Failed to allocate audiocpp_options".to_string());
+    }
+    for &(key, value) in options {
+        let (Ok(c_key), Ok(c_val)) = (ffi::c_string(key), ffi::c_string(value)) else {
+            ffi::audiocpp_options_free(handle);
+            return Err(format!("Invalid UTF-8/NUL in session option '{key}'"));
+        };
+        let st = ffi::audiocpp_options_set(handle, c_key.as_ptr(), c_val.as_ptr());
+        if st != ffi::AUDIOCPP_OK {
+            let err = ffi::last_error_string(st);
+            ffi::audiocpp_options_free(handle);
+            return Err(err);
+        }
+    }
+    Ok(handle)
+}
+
+/// Applies runtime Vulkan env defaults before creating a Vulkan session:
+/// - `GGML_VK_PREFER_HOST_MEMORY=1`: temporary UMA zero-copy workaround for
+///   `audio.cpp` pinned at PR #1615 (`5b1cd7de`) until PR #1616 merges.
+/// - `GGML_VK_DISABLE_MMVQ=1` (Android only): avoids slower M=1 MMVQ shaders
+///   on ARM Mali (`subgroup_size=16`) while keeping Intel Arc MMVQ enabled.
+fn configure_gpu_backend_env(backend_name: &str) {
+    if backend_name != "vulkan" {
+        return;
+    }
+    if env::var_os("GGML_VK_PREFER_HOST_MEMORY").is_none() {
+        env::set_var("GGML_VK_PREFER_HOST_MEMORY", "1");
+    }
+    #[cfg(target_os = "android")]
+    if env::var_os("GGML_VK_DISABLE_MMVQ").is_none() {
+        env::set_var("GGML_VK_DISABLE_MMVQ", "1");
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 const PREFERRED_GPU_BACKEND: &str = "metal";
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -998,6 +1062,19 @@ mod tests {
         assert_eq!(reason.as_deref(), Some("no gpu device"));
         assert_eq!(val, 7);
         assert_eq!(fallback_calls, vec![PREFERRED_GPU_BACKEND, "cpu"]);
+    }
+
+    #[test]
+    fn session_options_route_code_predictor_to_cpu_on_gpu_backends() {
+        assert!(build_session_options("cpu").is_empty());
+        assert_eq!(
+            build_session_options("vulkan"),
+            vec![("vieneu_v3_turbo.code_predictor_backend", "cpu")]
+        );
+        assert_eq!(
+            build_session_options("metal"),
+            vec![("vieneu_v3_turbo.code_predictor_backend", "cpu")]
+        );
     }
 
     #[test]
