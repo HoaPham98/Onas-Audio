@@ -19,12 +19,14 @@ Compiling `audio.cpp` (`ggml` + `sentencepiece` + Vulkan/Metal shaders) from sou
 |  Tier 1: .github/workflows/native-bundle.yml (Rolling Release: native-cache)|
 +-----------------------------------------------------------------------------+
 |  Hash Keys (scripts/native_hash.py):                                        |
-|    AUDIOCPP_SHA = 12-char commit of third_party/audio.cpp                   |
-|    NATIVE_HASH  = 12-char SHA-256(AUDIOCPP_SHA + crates/onas-core/**        |
-|                   + Cargo.lock + apps/onas_app/lib/src/rust/frb_generated.dart)
+|    AUDIOCPP_SHA       = 12-char commit of third_party/audio.cpp             |
+|    AUDIOCPP_CACHE_KEY = 12-char SHA-256(AUDIOCPP_SHA + native-bundle.yml)   |
+|    NATIVE_HASH        = 12-char SHA-256(AUDIOCPP_SHA + native-bundle.yml    |
+|                         + crates/onas-core/** + Cargo.lock + frb_generated) |
 |                                                                             |
-|  1. Restore or build audiocpp-<target>-<AUDIOCPP_SHA>.tar.gz:               |
-|     - windows-x64   : MSVC + Vulkan SDK (GGML_VULKAN=ON)                    |
+|  1. Restore or build audiocpp-<target>-<AUDIOCPP_CACHE_KEY>.tar.gz:         |
+|     - windows-x64   : MSVC + Vulkan SDK (GGML_VULKAN=ON, portable AVX2,     |
+|                       no GGML_NATIVE / no AVX-512)                          |
 |     - android-arm64 : NDK r27c API 29 + Ninja (GGML_VULKAN=ON, OPENMP=ON)   |
 |     - ios-arm64     : Xcode iOS 15+ (GGML_METAL=ON, GGML_METAL_EMBED_LIBRARY|
 |                       + AUDIOCPP_BUILD_C_API_STATIC=ON + libtool -static)   |
@@ -65,7 +67,8 @@ Compiling `audio.cpp` (`ggml` + `sentencepiece` + Vulkan/Metal shaders) from sou
 - Bundle `libaudiocpp.so`, `libc++_shared.so`, and `libomp.so` alongside `libonas_core.so` via `CodeAsset` (`DynamicLoadingBundled`).
 
 ### Windows (`x86_64-pc-windows-msvc`)
-- Build `audio.cpp` with Vulkan SDK (`GGML_VULKAN=ON`) and bundle `audiocpp.dll` alongside `onas_core.dll`.
+- Build `audio.cpp` with Vulkan SDK (`GGML_VULKAN=ON`) and explicit portable x64 flags (`-DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_AVX512=OFF -DGGML_AVX2=ON`, guarded in CI to fail if `/arch:AVX512` is emitted) so `audiocpp.dll` runs on non-AVX-512 CPUs (e.g., Intel Core Ultra 5 225H).
+- Bundle `audiocpp.dll` alongside `onas_core.dll`, and stage the four MSVC C++/OpenMP runtime DLLs (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`) into `Release/` before installer/portable packaging for clean Windows machines.
 - Keep large runtime assets (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, voices) **outside** app installers; download into `app_support_dir` on first launch.
 - **FRB Generated Files**: Committed to Git (`crates/onas-core/src/frb_generated.rs`, `apps/onas_app/lib/src/rust/*.dart`) and marked `**/frb_generated.* linguist-generated=true` in `.gitattributes`.
 - **Local Windows Agent Sandbox Note**: Running `flutter` / `dart` CLI inside a restricted sandbox hangs on `D:\tools\flutter\bin\cache\lockfile`; invoke `flutter` and `dart` outside the sandbox (`BypassSandbox: true`).

@@ -139,8 +139,49 @@ jobs:
       - name: Build Windows Release (Cargo-free via ONAS_PREBUILT_DIR)
         working-directory: apps/onas_app
         env:
-          ONAS_PREBUILT_DIR: ${{ github.workspace }}\prebuilt-native
+          ONAS_PREBUILT_DIR: ${{ github.workspace }}\apps\onas_app\.dart_tool\onas_prebuilt
         run: flutter build windows --release ${{ needs.check-native-cache.outputs.build_name_arg }}
+      - name: Stage MSVC C++ & OpenMP redistributable DLLs
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $releaseDir = (Resolve-Path "apps\onas_app\build\windows\x64\runner\Release").Path
+          $redistRoots = @()
+          if ($env:VCToolsRedistDir -and (Test-Path $env:VCToolsRedistDir)) {
+            $redistRoots += $env:VCToolsRedistDir
+          }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($vsInstall -and (Test-Path "$vsInstall\VC\Redist\MSVC")) {
+              $redistRoots += (Get-ChildItem -Path "$vsInstall\VC\Redist\MSVC" -Directory | Sort-Object Name -Descending | ForEach-Object { $_.FullName })
+            }
+          }
+          $requiredDlls = @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll")
+          foreach ($dll in $requiredDlls) {
+            $src = $null
+            foreach ($root in $redistRoots) {
+              $hit = Get-ChildItem -Path $root -Recurse -Filter $dll -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match "\\x64\\" -and $_.FullName -notmatch "onecore|spectre|debug|arm64" } |
+                Select-Object -First 1
+              if ($hit) {
+                $src = $hit.FullName
+                break
+              }
+            }
+            if (-not $src) {
+              Write-Error "Required MSVC redistributable DLL not found in VCToolsRedistDir/vswhere roots: $dll"
+              exit 1
+            }
+            Copy-Item $src (Join-Path $releaseDir $dll) -Force
+            Write-Host "Staged $dll from $src"
+          }
+          foreach ($dll in $requiredDlls) {
+            if (-not (Test-Path (Join-Path $releaseDir $dll))) {
+              Write-Error "Missing staged runtime DLL in Release directory: $dll"
+              exit 1
+            }
+          }
       - name: Package Windows Inno Setup installer & portable zip
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -266,7 +307,7 @@ jobs:
       - name: Build iOS unsigned (Cargo-free via ONAS_PREBUILT_DIR)
         working-directory: apps/onas_app
         env:
-          ONAS_PREBUILT_DIR: ${{ github.workspace }}/prebuilt-native
+          ONAS_PREBUILT_DIR: ${{ github.workspace }}/apps/onas_app/.dart_tool/onas_prebuilt
         run: flutter build ios --release --no-codesign ${{ needs.check-native-cache.outputs.build_name_arg }}
       - name: Package unsigned iOS IPA
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'

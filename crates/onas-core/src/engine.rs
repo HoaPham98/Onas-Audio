@@ -1,7 +1,6 @@
 use crate::ffi;
 use crate::g2p::G2pFrontend;
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
-use std::env;
 use std::ffi::CStr;
 use std::fs;
 use std::os::raw::{c_int, c_void};
@@ -959,20 +958,18 @@ unsafe fn create_audiocpp_options(
 }
 
 /// Applies runtime Vulkan env defaults before creating a Vulkan session:
-/// - `GGML_VK_PREFER_HOST_MEMORY=1`: temporary UMA zero-copy workaround for
-///   `audio.cpp` pinned at PR #1615 (`5b1cd7de`) until PR #1616 merges.
+/// - `audio.cpp` (>= PR #1616) natively selects cached/coherent UMA memory and
+///   routes large uncached APU readbacks via cached staging, so we must NOT set
+///   `GGML_VK_PREFER_HOST_MEMORY=1` (which would force discrete GPUs into host RAM).
 /// - `GGML_VK_DISABLE_MMVQ=1` (Android only): avoids slower M=1 MMVQ shaders
 ///   on ARM Mali (`subgroup_size=16`) while keeping Intel Arc MMVQ enabled.
 fn configure_gpu_backend_env(backend_name: &str) {
     if backend_name != "vulkan" {
         return;
     }
-    if env::var_os("GGML_VK_PREFER_HOST_MEMORY").is_none() {
-        env::set_var("GGML_VK_PREFER_HOST_MEMORY", "1");
-    }
     #[cfg(target_os = "android")]
-    if env::var_os("GGML_VK_DISABLE_MMVQ").is_none() {
-        env::set_var("GGML_VK_DISABLE_MMVQ", "1");
+    if std::env::var_os("GGML_VK_DISABLE_MMVQ").is_none() {
+        std::env::set_var("GGML_VK_DISABLE_MMVQ", "1");
     }
 }
 
@@ -1090,6 +1087,17 @@ mod tests {
                 ("top_k", "10"),
             ]
         );
+    }
+
+    #[test]
+    fn configure_gpu_backend_env_does_not_force_prefer_host_memory() {
+        let prev = std::env::var_os("GGML_VK_PREFER_HOST_MEMORY");
+        std::env::remove_var("GGML_VK_PREFER_HOST_MEMORY");
+        configure_gpu_backend_env("vulkan");
+        assert!(std::env::var_os("GGML_VK_PREFER_HOST_MEMORY").is_none());
+        if let Some(val) = prev {
+            std::env::set_var("GGML_VK_PREFER_HOST_MEMORY", val);
+        }
     }
 
     #[test]

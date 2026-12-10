@@ -2,10 +2,13 @@
 """Computes deterministic cross-platform cache hashes for Onas native builds.
 
 Outputs:
-  - AUDIOCPP_SHA: 12-char commit SHA of the pinned `third_party/audio.cpp` submodule.
-  - NATIVE_HASH:  12-char SHA-256 across AUDIOCPP_SHA, `Cargo.lock`,
-                  `crates/onas-core/**` (excluding `target/`), and
-                  `apps/onas_app/lib/src/rust/frb_generated.dart`.
+  - AUDIOCPP_SHA:       12-char commit SHA of the pinned `third_party/audio.cpp` submodule.
+  - AUDIOCPP_CACHE_KEY: 12-char SHA-256 across AUDIOCPP_SHA and
+                        `.github/workflows/native-bundle.yml`.
+  - NATIVE_HASH:        12-char SHA-256 across AUDIOCPP_SHA,
+                        `.github/workflows/native-bundle.yml`, `Cargo.lock`,
+                        `crates/onas-core/**` (excluding `target/`), and
+                        `apps/onas_app/lib/src/rust/frb_generated.dart`.
 """
 
 from __future__ import annotations
@@ -79,6 +82,10 @@ def normalized_file_bytes(path: Path) -> bytes:
 
 def collect_native_inputs(root: Path) -> list[Path]:
     inputs: list[Path] = []
+    native_bundle_yml = root / ".github" / "workflows" / "native-bundle.yml"
+    if native_bundle_yml.is_file():
+        inputs.append(native_bundle_yml)
+
     cargo_lock = root / "Cargo.lock"
     if cargo_lock.is_file():
         inputs.append(cargo_lock)
@@ -98,6 +105,18 @@ def collect_native_inputs(root: Path) -> list[Path]:
     return sorted(set(inputs), key=lambda p: p.relative_to(root).as_posix())
 
 
+def compute_audiocpp_cache_key(root: Path, audiocpp_sha: str) -> str:
+    h = hashlib.sha256()
+    h.update(f"audiocpp_sha:{audiocpp_sha}\n".encode("utf-8"))
+    native_bundle_yml = root / ".github" / "workflows" / "native-bundle.yml"
+    if native_bundle_yml.is_file():
+        rel = native_bundle_yml.relative_to(root).as_posix()
+        h.update(f"file:{rel}\n".encode("utf-8"))
+        h.update(normalized_file_bytes(native_bundle_yml))
+        h.update(b"\n")
+    return h.hexdigest()[:12]
+
+
 def compute_native_hash(root: Path, audiocpp_sha: str) -> str:
     h = hashlib.sha256()
     h.update(f"audiocpp_sha:{audiocpp_sha}\n".encode("utf-8"))
@@ -115,23 +134,34 @@ def main() -> int:
     parser.add_argument(
         "--github-output",
         default="",
-        help="Optional path to append AUDIOCPP_SHA and NATIVE_HASH (e.g. $GITHUB_OUTPUT).",
+        help="Optional path to append AUDIOCPP_SHA, AUDIOCPP_CACHE_KEY, and NATIVE_HASH (e.g. $GITHUB_OUTPUT).",
     )
     args = parser.parse_args()
 
     root = repo_root()
     audiocpp_sha = resolve_audiocpp_sha(root)
+    audiocpp_cache_key = compute_audiocpp_cache_key(root, audiocpp_sha)
     native_hash = compute_native_hash(root, audiocpp_sha)
 
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"AUDIOCPP_SHA={audiocpp_sha}\n")
+            fh.write(f"AUDIOCPP_CACHE_KEY={audiocpp_cache_key}\n")
             fh.write(f"NATIVE_HASH={native_hash}\n")
 
     if args.json:
-        print(json.dumps({"audiocpp_sha": audiocpp_sha, "native_hash": native_hash}))
+        print(
+            json.dumps(
+                {
+                    "audiocpp_sha": audiocpp_sha,
+                    "audiocpp_cache_key": audiocpp_cache_key,
+                    "native_hash": native_hash,
+                }
+            )
+        )
     else:
         print(f"AUDIOCPP_SHA={audiocpp_sha}")
+        print(f"AUDIOCPP_CACHE_KEY={audiocpp_cache_key}")
         print(f"NATIVE_HASH={native_hash}")
     return 0
 

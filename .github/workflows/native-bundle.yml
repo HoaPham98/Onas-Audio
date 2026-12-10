@@ -12,6 +12,9 @@ on:
       audiocpp_sha:
         description: Submodule commit SHA (12-char)
         value: ${{ jobs.compute-hashes.outputs.audiocpp_sha }}
+      audiocpp_cache_key:
+        description: C++ archive cache key (12-char)
+        value: ${{ jobs.compute-hashes.outputs.audiocpp_cache_key }}
       native_hash:
         description: Combined native bundle hash (12-char)
         value: ${{ jobs.compute-hashes.outputs.native_hash }}
@@ -34,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       audiocpp_sha: ${{ steps.hash.outputs.AUDIOCPP_SHA }}
+      audiocpp_cache_key: ${{ steps.hash.outputs.AUDIOCPP_CACHE_KEY }}
       native_hash: ${{ steps.hash.outputs.NATIVE_HASH }}
       matrix: ${{ steps.matrix.outputs.json }}
     steps:
@@ -68,6 +72,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       AUDIOCPP_SHA: ${{ needs.compute-hashes.outputs.audiocpp_sha }}
+      AUDIOCPP_CACHE_KEY: ${{ needs.compute-hashes.outputs.audiocpp_cache_key }}
       NATIVE_HASH: ${{ needs.compute-hashes.outputs.native_hash }}
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +106,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p audiocpp-bin
-          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_SHA}.tar.gz"
+          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_CACHE_KEY}.tar.gz"
           if gh release download native-cache -p "$CPP_ARC" -p "${CPP_ARC}.sha256" -D /tmp/cpp_dl >/dev/null 2>&1; then
             (cd /tmp/cpp_dl && sha256sum -c "${CPP_ARC}.sha256")
             tar -xzf "/tmp/cpp_dl/${CPP_ARC}" -C audiocpp-bin
@@ -135,17 +140,31 @@ jobs:
         if: matrix.target == 'windows-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: pwsh
         run: |
-          cmake -S third_party/audio.cpp -B build-cpp `
+          $cfgOut = cmake -S third_party/audio.cpp -B build-cpp `
             -DCMAKE_BUILD_TYPE=Release `
             -DBUILD_SHARED_LIBS=OFF `
             -DAUDIOCPP_BUILD_C_API=ON `
             -DAUDIOCPP_BUILD_C_API_STATIC=OFF `
             -DAUDIOCPP_MODEL_SET=custom `
             -DAUDIOCPP_MODELS=vieneu_v3_turbo `
+            -DENGINE_ENABLE_NATIVE_CPU=OFF `
+            -DGGML_NATIVE=OFF `
+            -DGGML_AVX512=OFF `
+            -DGGML_AVX2=ON `
             -DGGML_VULKAN=ON `
             -DVulkan_INCLUDE_DIR="C:/VulkanSDK/1.4.309.0/Include" `
             -DVulkan_LIBRARY="C:/VulkanSDK/1.4.309.0/Lib/vulkan-1.lib" `
-            -DVulkan_GLSLC_EXECUTABLE="C:/VulkanSDK/1.4.309.0/Bin/glslc.exe"
+            -DVulkan_GLSLC_EXECUTABLE="C:/VulkanSDK/1.4.309.0/Bin/glslc.exe" 2>&1 | Tee-Object -Variable cfgLines
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cfgText = ($cfgLines | Out-String)
+          if ($cfgText -match '/arch:AVX512') {
+            Write-Error "Forbidden /arch:AVX512 flag detected in Windows audio.cpp CMake configure output."
+            exit 1
+          }
+          if (-not ($cfgText -match '/arch:AVX2')) {
+            Write-Error "Expected portable /arch:AVX2 flag not detected in Windows audio.cpp CMake configure output."
+            exit 1
+          }
           cmake --build build-cpp --config Release --target audiocpp -j 4
           Copy-Item build-cpp/bin/Release/audiocpp.dll audiocpp-bin/ -Force
           Copy-Item build-cpp/bin/Release/audiocpp.lib audiocpp-bin/ -Force
@@ -255,7 +274,7 @@ jobs:
         if: steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: bash
         run: |
-          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_SHA}.tar.gz"
+          CPP_ARC="audiocpp-${{ matrix.target }}-${AUDIOCPP_CACHE_KEY}.tar.gz"
           tar -czf "$CPP_ARC" -C audiocpp-bin .
           sha256sum "$CPP_ARC" > "${CPP_ARC}.sha256"
           gh release upload native-cache "$CPP_ARC" "${CPP_ARC}.sha256" --clobber
