@@ -648,9 +648,7 @@ class _PlayerControlsPaneState extends State<_PlayerControlsPane> {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      controller.isRemoteMode
-                          ? 'Giọng đọc (Online API)'
-                          : 'Giọng đọc (Offline)',
+                      'Giọng đọc (Offline)',
                       style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),

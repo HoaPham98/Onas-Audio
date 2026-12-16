@@ -208,6 +208,14 @@ void main() {
         matching: find.byType(Scrollable),
       ).first;
       await tester.scrollUntilVisible(
+        find.byKey(const Key('advancedSettingsTile')),
+        200,
+        scrollable: listScrollable,
+      );
+      await tester.tap(find.byKey(const Key('advancedSettingsTile')));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
         find.text(AudioPlayerEngine.justAudio.label),
         200,
         scrollable: listScrollable,
@@ -450,6 +458,43 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Engine & Cài đặt'), findsOneWidget);
+        // Expand Hiệu năng & Nâng cao for synthesisPolicyToggle.
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('advancedSettingsTile')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(find.byKey(const Key('advancedSettingsTile')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('advancedSettingsTile')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('synthesisPolicyToggle')),
+          findsOneWidget,
+        );
+
+        // Production default hides telemetry; 7 taps on appVersionTile unlocks it.
+        expect(
+          find.byKey(const ValueKey<String>('engineTelemetryCard')),
+          findsNothing,
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('appVersionTile')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 7; i++) {
+          await tester.tap(find.byKey(const Key('appVersionTile')));
+        }
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey<String>('engineTelemetryCard')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey<String>('engineTelemetryCard')),
           findsOneWidget,
@@ -460,10 +505,6 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey<String>('avgRtfMetricTile')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('synthesisPolicyToggle')),
           findsOneWidget,
         );
 
@@ -568,6 +609,7 @@ void main() {
                   ttsController: ttsCtrl,
                   themeController: themeCtrl,
                   playerController: playerCtrl,
+                  initialDeveloperMode: true,
                 ),
               ),
             ),
@@ -575,6 +617,22 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('advancedSettingsTile')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(find.byKey(const Key('advancedSettingsTile')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('advancedSettingsTile')));
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('computeBackendToggle')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(find.byKey(const Key('computeBackendToggle')), findsOneWidget);
         expect(find.byKey(const Key('cpuThreadsSlider')), findsOneWidget);
         expect(find.text('8 / 16 luồng (Khuyến nghị: 8)'), findsOneWidget);
@@ -591,8 +649,13 @@ void main() {
         await tester.tap(vulkanFinder);
         await tester.pumpAndSettle();
 
-        expect(find.text('CPU (Fallback)'), findsOneWidget);
         expect(find.byKey(const Key('gpuFallbackWarningText')), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('CPU (Fallback)'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('CPU (Fallback)'), findsOneWidget);
         expect(telemetry.sampleCount, 0);
         expect(tester.takeException(), isNull);
 
@@ -775,7 +838,7 @@ void main() {
         expect(find.byKey(const Key('sidebarToggleBtn')), findsOneWidget);
         expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
         expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
-        expect(find.text('v0.3.2'), findsOneWidget);
+        expect(find.text('v0.4.0'), findsOneWidget);
         expect(find.text('Cài đặt'), findsOneWidget);
 
         // Collapse sidebar.

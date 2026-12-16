@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
+import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/screens/voices_engine_screen.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
@@ -158,6 +159,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(ttsCtrl.localEngine, LocalTtsEngineKind.viPocketV1);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('viPocketNoiseScaleSlider')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(find.byKey(const Key('viPocketNoiseScaleSlider')), findsOneWidget);
         expect(find.byKey(const Key('viPocketLengthScaleSlider')), findsOneWidget);
         expect(find.byKey(const Key('viPocketNoiseScaleWSlider')), findsOneWidget);
@@ -186,6 +193,138 @@ void main() {
         await tester.tap(find.byKey(const Key('resetViPocketScalesButton')));
         await tester.pumpAndSettle();
         expect(ttsCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
+      },
+    );
+
+    test('TtsAssetManifest selects FP16 on mobile and FP32 on desktop', () {
+      final mobileEntries = TtsAssetManifest.entriesForEngine(
+        LocalTtsEngineKind.viPocketV1,
+        isMobile: true,
+      );
+      expect(mobileEntries.first.relativePath, 'models/vipocket_tts_v1_fp16.onnx');
+      expect(mobileEntries.first.expectedBytes, 21201948);
+      expect(
+        mobileEntries.first.sha256,
+        '3842a6720ca1b8c25627ed8d0dc0d66bbdedc4c1658ac8fadda8429dca762cee',
+      );
+
+      final desktopEntries = TtsAssetManifest.entriesForEngine(
+        LocalTtsEngineKind.viPocketV1,
+        isMobile: false,
+      );
+      expect(desktopEntries.first.relativePath, 'models/vipocket_tts_v1_fp32.onnx');
+      expect(desktopEntries.first.expectedBytes, 41953251);
+      expect(
+        desktopEntries.first.sha256,
+        '59ad422fe305af5e42459b025567fef4bdb010505fe6d6078fad2ae5f2e78c0d',
+      );
+    });
+
+    test('AudiobookRepository & TtsController enforce ViPocketV1-only on mobile', () async {
+      expect(
+        AudiobookRepository.resolvePlatformLocalEngine('vieNeuV3Turbo', isMobile: true),
+        LocalTtsEngineKind.viPocketV1,
+      );
+      expect(
+        AudiobookRepository.resolvePlatformLocalEngine('vieNeuV3Turbo', isMobile: false),
+        LocalTtsEngineKind.vieNeuV3Turbo,
+      );
+      expect(
+        AudiobookRepository.resolvePlatformLocalEngine('kokoroViWeb', isMobile: false),
+        LocalTtsEngineKind.viPocketV1,
+      );
+
+      final mockSpeech = buildMockSpeech();
+      final ctrl = TtsController(
+        mockSpeech,
+        isMobilePlatform: true,
+        initialLocalEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+      );
+      expect(ctrl.localEngine, LocalTtsEngineKind.viPocketV1);
+      expect(ctrl.localVoice, 'vipocket_v1');
+
+      await ctrl.setLocalEngine(LocalTtsEngineKind.vieNeuV3Turbo);
+      expect(ctrl.localEngine, LocalTtsEngineKind.viPocketV1);
+    });
+
+    testWidgets(
+      'VoicesEngineScreen hides VieNeu and compute backend on mobile',
+      (tester) async {
+        final mockSpeech = buildMockSpeech();
+        final ttsCtrl = TtsController(
+          mockSpeech,
+          isMobilePlatform: true,
+          initialLocalEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        );
+        final themeCtrl = ThemeController();
+        final playerCtrl = PlayerController();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OnasTheme.light(),
+            home: Scaffold(
+              body: VoicesEngineScreen(
+                ttsController: ttsCtrl,
+                themeController: themeCtrl,
+                playerController: playerCtrl,
+                isMobilePlatform: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('localEngineSelectorCard')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('localEngineChip_vieNeuV3Turbo')), findsNothing);
+        expect(find.byKey(const Key('localEngineChip_viPocketV1')), findsOneWidget);
+        expect(find.byKey(const Key('previewVoiceSampleBtn')), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('viPocketNoiseScaleSlider')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('viPocketNoiseScaleSlider')), findsOneWidget);
+
+        // Production default hides debug Telemetry & PocHomeBody.
+        expect(find.byKey(const Key('engineTelemetryCard')), findsNothing);
+        expect(find.byKey(const Key('assetRootField')), findsNothing);
+
+        // Advanced tile is collapsed by default; expanding on mobile keeps computeBackendToggle hidden.
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('advancedSettingsTile')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const Key('advancedSettingsTile')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('computeBackendToggle')), findsNothing);
+        expect(find.byKey(const Key('synthesisPolicyToggle')), findsOneWidget);
+
+        // 7 taps on appVersionTile unlocks Developer Mode.
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('appVersionTile')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        for (var i = 0; i < 7; i++) {
+          await tester.tap(find.byKey(const Key('appVersionTile')));
+        }
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('engineTelemetryCard')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.byKey(const Key('engineTelemetryCard')), findsOneWidget);
+
+        await expectAllA11yGuidelines(tester);
       },
     );
   });

@@ -1,14 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:flutter/foundation.dart' show VoidCallback;
-
 import '../data/audio_cache_manager.dart';
 import '../data/onas_database.dart';
 import '../src/rust/api.dart' as rust_api;
 import 'engine_telemetry_tracker.dart';
-import 'openai_remote_tts_client.dart';
-import 'pcm_wav_writer.dart';
 import 'speech_service.dart';
 import 'tts_asset_manager.dart';
 
@@ -125,9 +121,6 @@ class SynthesisScheduler {
     ComputeBackendPreference Function()? backendProvider,
     LocalTtsEngineKind Function()? localEngineProvider,
     String Function()? localVoiceProvider,
-    OpenAiRemoteTtsClient? remoteClient,
-    TtsProviderMode Function()? providerModeProvider,
-    RemoteTtsConfig Function()? remoteConfigProvider,
   }) : _speech = speechService,
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
@@ -136,10 +129,7 @@ class SynthesisScheduler {
        _threadsProvider = threadsProvider,
        _backendProvider = backendProvider,
        _localEngineProvider = localEngineProvider,
-       _localVoiceProvider = localVoiceProvider,
-       _remoteClient = remoteClient,
-       _providerModeProvider = providerModeProvider,
-       _remoteConfigProvider = remoteConfigProvider;
+       _localVoiceProvider = localVoiceProvider;
 
   final SpeechEngineService _speech;
   final AudioCacheManager? _cacheManager;
@@ -150,13 +140,6 @@ class SynthesisScheduler {
   ComputeBackendPreference Function()? _backendProvider;
   LocalTtsEngineKind Function()? _localEngineProvider;
   String Function()? _localVoiceProvider;
-  OpenAiRemoteTtsClient? _remoteClient;
-  TtsProviderMode Function()? _providerModeProvider;
-  RemoteTtsConfig Function()? _remoteConfigProvider;
-
-  bool get _isRemoteMode =>
-      (_providerModeProvider?.call() ?? TtsProviderMode.local) ==
-      TtsProviderMode.remoteOpenAi;
 
   void configureComputeProviders({
     int Function()? threadsProvider,
@@ -182,29 +165,12 @@ class SynthesisScheduler {
     }
   }
 
-  void configureRemoteProvider({
-    OpenAiRemoteTtsClient? remoteClient,
-    TtsProviderMode Function()? providerModeProvider,
-    RemoteTtsConfig Function()? remoteConfigProvider,
-  }) {
-    if (remoteClient != null) {
-      _remoteClient = remoteClient;
-    }
-    if (providerModeProvider != null) {
-      _providerModeProvider = providerModeProvider;
-    }
-    if (remoteConfigProvider != null) {
-      _remoteConfigProvider = remoteConfigProvider;
-    }
-  }
-
   final Queue<_InitJob> _initQueue = Queue<_InitJob>();
   final List<_SynthJob> _highQueue = <_SynthJob>[];
   final List<_SynthJob> _lowQueue = <_SynthJob>[];
   final List<Completer<void>> _highIdleWaiters = <Completer<void>>[];
 
   _SynthJob? _activeJob;
-  VoidCallback? _activeRemoteCancel;
   Future<void>? _pendingCancelFuture;
   bool _isPumping = false;
   bool _disposed = false;
@@ -240,11 +206,6 @@ class SynthesisScheduler {
     void Function(EngineStatus status)? onStatusResolved,
   }) {
     if (_disposed) return Future<bool>.value(false);
-    if (_isRemoteMode) {
-      return Future<bool>.value(
-        _remoteConfigProvider?.call().isConfigured ?? false,
-      );
-    }
     if (_engineKnownReady || _activeJob != null) {
       return Future<bool>.value(true);
     }
@@ -544,11 +505,6 @@ class SynthesisScheduler {
   }
 
   Future<void> _cancelNativeQuietly() {
-    final remoteCancel = _activeRemoteCancel;
-    if (remoteCancel != null) {
-      remoteCancel();
-      return Future<void>.value();
-    }
     final previous = _pendingCancelFuture;
     late final Future<void> current;
     current = () async {
@@ -621,12 +577,6 @@ class SynthesisScheduler {
 
   Future<void> _runInitJob(_InitJob job) async {
     try {
-      if (_isRemoteMode) {
-        final ok = _remoteConfigProvider?.call().isConfigured ?? false;
-        job.onBufferingChanged?.call(false, false);
-        if (!job.completer.isCompleted) job.completer.complete(ok);
-        return;
-      }
       if (!job.forceReinit) {
         final status = await _speech.getStatus();
         if (status.phase == EnginePhase.ready ||
@@ -760,18 +710,12 @@ class SynthesisScheduler {
         return;
       }
 
-      final isRemote = _isRemoteMode;
       final sw = Stopwatch()..start();
-      final rust_api.WavCacheInfo? info;
-      if (isRemote) {
-        info = await _synthesizeRemoteToWav(job: job, wavPath: wavPath);
-      } else {
-        info = await _speech.synthesizeToWav(
-          text: job.text,
-          cacheWavPath: wavPath,
-          trailingPauseMs: job.trailingPauseMs,
-        );
-      }
+      final rust_api.WavCacheInfo? info = await _speech.synthesizeToWav(
+        text: job.text,
+        cacheWavPath: wavPath,
+        trailingPauseMs: job.trailingPauseMs,
+      );
       sw.stop();
 
       if (info == null) {
@@ -788,7 +732,7 @@ class SynthesisScheduler {
       }
 
       final durMs = info.durationMs.toInt();
-      if (!isRemote && job.recordTelemetry && durMs > 0) {
+      if (job.recordTelemetry && durMs > 0) {
         _telemetryTracker?.recordSynthesis(
           synthMs: sw.elapsedMilliseconds.clamp(1, 1 << 30),
           audioMs: durMs,
@@ -824,56 +768,6 @@ class SynthesisScheduler {
       } else {
         _completeJobError(job, e, st);
       }
-    }
-  }
-
-  Future<rust_api.WavCacheInfo?> _synthesizeRemoteToWav({
-    required _SynthJob job,
-    required String wavPath,
-  }) async {
-    final client = _remoteClient;
-    final config = _remoteConfigProvider?.call();
-    if (client == null || config == null || !config.isConfigured) {
-      throw StateError('Chưa cấu hình OpenAI TTS Endpoint hoặc Model.');
-    }
-
-    final stream = await client.streamSpeechPcm(config: config, text: job.text);
-    _activeRemoteCancel = stream.cancel;
-    AtomicPcmWavWriter? writer;
-    try {
-      writer = await AtomicPcmWavWriter.create(
-        wavPath,
-        sampleRate: stream.sampleRate,
-        channels: stream.channels,
-      );
-      await for (final chunk in stream.pcmChunks) {
-        if (job.preemptRequested || job.cancelRequested || job.waiters.isEmpty) {
-          stream.cancel();
-          await writer.abort();
-          return null;
-        }
-        await writer.addPcmBytes(chunk);
-      }
-      if (job.preemptRequested || job.cancelRequested || job.waiters.isEmpty) {
-        await writer.abort();
-        return null;
-      }
-      await writer.appendSilenceMs(job.trailingPauseMs);
-      final res = await writer.finalize();
-      return rust_api.WavCacheInfo(
-        filePath: res.filePath,
-        durationMs: BigInt.from(res.durationMs),
-        sizeBytes: BigInt.from(res.sizeBytes),
-      );
-    } catch (err) {
-      await writer?.abort();
-      if (job.preemptRequested || job.cancelRequested || job.waiters.isEmpty) {
-        return null;
-      }
-      rethrow;
-    } finally {
-      _activeRemoteCancel = null;
-      stream.cancel();
     }
   }
 

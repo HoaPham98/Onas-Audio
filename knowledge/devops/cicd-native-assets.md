@@ -56,19 +56,16 @@ Compiling `audio.cpp` (`ggml` + `sentencepiece` + Vulkan/Metal shaders) from sou
 
 ## Platform-Specific Requirements
 
-### iOS (`aarch64-apple-ios`)
-- Build `audio.cpp` with `-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DAUDIOCPP_BUILD_C_API=ON -DAUDIOCPP_BUILD_C_API_STATIC=ON -DAUDIOCPP_MODELS=vieneu_v3_turbo -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DENGINE_ENABLE_OPENMP=OFF -DENGINE_ENABLE_ANE=OFF`.
-- Merge `audiocpp_static` and its static dependencies (`libengine_runtime.a`, `libengine_core.a`, `libggml*.a`, `libsentencepiece.a`, vendor libs) via `libtool -static` into a self-contained `libaudiocpp.a`.
-- `crates/onas-core/build.rs` links `static=audiocpp`, `c++`, and Apple frameworks (`Metal`, `Foundation`, `Accelerate`).
-- `hook/build.dart` emits only `libonas_core.dylib` without loose `.dylib` files.
+### Mobile (`android`, `ios`) — `ViPocket-TTS v1` Only (No `audio.cpp`)
+- `crates/onas-core` gates `audio.cpp` (`build.rs`, `ffi.rs`, `g2p.rs`, `sea-g2p-rs`) behind `cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))` and links only ONNX Runtime 1.22.0:
+  - **Android (`arm64-v8a`)**: `ort` (`load-dynamic`) with `com.microsoft.onnxruntime:onnxruntime-android:1.22.0` in `build.gradle.kts`; `hook/build.dart` emits only `libonas_core.so` (no `libaudiocpp.so`, `libc++_shared.so`, or `libomp.so`).
+  - **iOS (`aarch64-apple-ios`)**: `ort` statically linked via `ORT_STRATEGY=system` + `ORT_LIB_LOCATION` against `onnxruntime-c` 1.22.0 iOS XCFramework (`c++`, `Foundation`, `Accelerate`), emitting only `libonas_core.dylib`.
 
-### Android (`arm64-v8a`)
-- Build `audio.cpp` with Android NDK (`android-29`, `arm64-v8a`, `c++_shared`, `GGML_VULKAN=ON`, `GGML_OPENMP=ON`).
-- Bundle `libaudiocpp.so`, `libc++_shared.so`, and `libomp.so` alongside `libonas_core.so` via `CodeAsset` (`DynamicLoadingBundled`).
-
-### Windows (`x86_64-pc-windows-msvc`)
-- Build `audio.cpp` with Vulkan SDK (`GGML_VULKAN=ON`) and explicit portable x64 flags (`-DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_AVX512=OFF -DGGML_AVX2=ON`, guarded in CI to fail if `/arch:AVX512` is emitted) so `audiocpp.dll` runs on non-AVX-512 CPUs (e.g., Intel Core Ultra 5 225H).
-- Bundle `audiocpp.dll` alongside `onas_core.dll`, and stage the four MSVC C++/OpenMP runtime DLLs (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`) into `Release/` before installer/portable packaging for clean Windows machines.
-- Keep large runtime assets (`vieneu-v3-turbo-q8_0.gguf`, `sea_g2p.bin`, voices) **outside** app installers; download into `app_support_dir` on first launch.
+### Desktop (`windows-x64`, `linux-x64`, `macos-arm64`) — `VieNeu-TTS v3 Turbo` + `ViPocket-TTS v1` (FP32)
+- `crates/onas-core` links dynamic `audiocpp` (`audiocpp.dll` / `libaudiocpp.so` / `libaudiocpp.dylib`) and `ort` (`load-dynamic`), and `hook/build.dart` bundles both `audiocpp` and ONNX Runtime (`onnxruntime.dll` / `libonnxruntime.so` / `libonnxruntime.dylib`).
+- **Windows**: `audio.cpp` built with Vulkan SDK (`GGML_VULKAN=ON`, portable AVX2, no `/arch:AVX512`), plus MSVC C++/OpenMP runtime DLLs (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`) staged into `Release/`.
+- **Linux (`x64`)**: `audio.cpp` built with Vulkan (`GGML_VULKAN=ON`, portable AVX2) and bundled alongside `libonnxruntime.so`.
+- **macOS (`arm64`)**: `audio.cpp` built with Metal (`GGML_METAL=ON`, `GGML_METAL_EMBED_LIBRARY=ON`) and bundled alongside `libonnxruntime.dylib`.
+- Keep large runtime assets (`vieneu-v3-turbo-q8_0.gguf`, `vipocket_tts_v1_fp32.onnx` / `fp16.onnx`, `sea_g2p.bin`, voices) **outside** app installers; download into `app_support_dir` on first launch.
 - **FRB Generated Files**: Committed to Git (`crates/onas-core/src/frb_generated.rs`, `apps/onas_app/lib/src/rust/*.dart`) and marked `**/frb_generated.* linguist-generated=true` in `.gitattributes`.
 - **Local Windows Agent Sandbox Note**: Running `flutter` / `dart` CLI inside a restricted sandbox hangs on `D:\tools\flutter\bin\cache\lockfile`; invoke `flutter` and `dart` outside the sandbox (`BypassSandbox: true`).

@@ -84,19 +84,13 @@ class _PocHomeBodyState extends State<PocHomeBody> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(
-                  phase: status.phase,
-                  isRemoteMode: ctrl.isRemoteMode,
-                  remoteConfigured: ctrl.remoteConfig.isConfigured,
+                _Header(phase: status.phase),
+                const SizedBox(height: 16),
+                _AssetsCard(
+                  assetRootCtrl: _assetRootCtrl,
+                  controller: ctrl,
+                  isWide: isWide,
                 ),
-                if (!ctrl.isRemoteMode) ...[
-                  const SizedBox(height: 16),
-                  _AssetsCard(
-                    assetRootCtrl: _assetRootCtrl,
-                    controller: ctrl,
-                    isWide: isWide,
-                  ),
-                ],
                 const SizedBox(height: 16),
                 _SynthesisCard(
                   textCtrl: _textCtrl,
@@ -118,31 +112,21 @@ class _PocHomeBodyState extends State<PocHomeBody> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.phase,
-    required this.isRemoteMode,
-    required this.remoteConfigured,
-  });
+  const _Header({required this.phase});
 
   final EnginePhase phase;
-  final bool isRemoteMode;
-  final bool remoteConfigured;
 
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
-    final (label, color, icon) = isRemoteMode
-        ? (remoteConfigured
-              ? ('ONLINE READY', palette.success, Icons.cloud_done_outlined)
-              : ('UNCONFIGURED', palette.warning, Icons.cloud_off_outlined))
-        : switch (phase) {
-            EnginePhase.ready => ('READY', palette.success, Icons.check_circle_outline),
-            EnginePhase.synthesizing => ('SYNTHESIZING', palette.info, Icons.graphic_eq),
-            EnginePhase.initializing => ('INITIALIZING', palette.info, Icons.hourglass_top),
-            EnginePhase.stopping => ('STOPPING', palette.warning, Icons.pause_circle_outline),
-            EnginePhase.error => ('ERROR', palette.errorText, Icons.error_outline),
-            EnginePhase.uninitialized => ('UNINITIALIZED', palette.primary, Icons.circle_outlined),
-          };
+    final (label, color, icon) = switch (phase) {
+      EnginePhase.ready => ('READY', palette.success, Icons.check_circle_outline),
+      EnginePhase.synthesizing => ('SYNTHESIZING', palette.info, Icons.graphic_eq),
+      EnginePhase.initializing => ('INITIALIZING', palette.info, Icons.hourglass_top),
+      EnginePhase.stopping => ('STOPPING', palette.warning, Icons.pause_circle_outline),
+      EnginePhase.error => ('ERROR', palette.errorText, Icons.error_outline),
+      EnginePhase.uninitialized => ('UNINITIALIZED', palette.primary, Icons.circle_outlined),
+    };
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -156,18 +140,14 @@ class _Header extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                isRemoteMode
-                    ? 'Onas Audio — OpenAI Remote TTS'
-                    : 'Onas Audio — VieNeu-TTS v3 Turbo',
+                'Onas Audio — Offline TTS',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             Text(
-              isRemoteMode
-                  ? 'Streaming raw PCM qua SoLoud · Tiết kiệm RAM cho thiết bị yếu'
-                  : 'Flutter Native Assets + onas-core (Rust) + audio.cpp Q8_0 · Giọng Ngọc Huyền (PR #234)',
+              'Flutter Native Assets + onas-core (Rust)',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: palette.primary,
               ),

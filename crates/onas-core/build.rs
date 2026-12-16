@@ -59,6 +59,18 @@ fn resolve_default_audiocpp_bin_dir(target_os: &str) -> PathBuf {
 
 fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let is_desktop = matches!(target_os.as_str(), "windows" | "linux" | "macos");
+
+    if !is_desktop {
+        // Mobile targets (android, ios) use ViPocket-TTS (ONNX Runtime) only and do not link audio.cpp.
+        if target_os == "ios" {
+            println!("cargo:rustc-link-lib=c++");
+            println!("cargo:rustc-link-lib=framework=Foundation");
+            println!("cargo:rustc-link-lib=framework=Accelerate");
+        }
+        return;
+    }
+
     let audiocpp_bin_dir = env::var("AUDIOCPP_BIN_DIR")
         .ok()
         .map(|s| s.trim().to_string())
@@ -76,12 +88,6 @@ fn main() {
             println!(
                 "cargo:rerun-if-changed={}",
                 audiocpp_bin_dir.join("audiocpp.dll").display()
-            );
-        }
-        "ios" => {
-            println!(
-                "cargo:rerun-if-changed={}",
-                audiocpp_bin_dir.join("libaudiocpp.a").display()
             );
         }
         "macos" => {
@@ -102,16 +108,7 @@ fn main() {
         "cargo:rustc-link-search=native={}",
         audiocpp_bin_dir.display()
     );
-
-    if target_os == "ios" {
-        println!("cargo:rustc-link-lib=static=audiocpp");
-        println!("cargo:rustc-link-lib=c++");
-        println!("cargo:rustc-link-lib=framework=Metal");
-        println!("cargo:rustc-link-lib=framework=Foundation");
-        println!("cargo:rustc-link-lib=framework=Accelerate");
-    } else {
-        println!("cargo:rustc-link-lib=dylib=audiocpp");
-    }
+    println!("cargo:rustc-link-lib=dylib=audiocpp");
 
     if target_os == "windows" {
         let dll_src = audiocpp_bin_dir.join("audiocpp.dll");

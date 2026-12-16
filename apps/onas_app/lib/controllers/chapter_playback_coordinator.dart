@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
@@ -10,8 +9,6 @@ import '../data/onas_database.dart' show UtteranceAudioCacheData;
 import '../epub/utterance_packer.dart';
 import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
-import '../services/openai_remote_tts_client.dart';
-import '../services/pcm_wav_writer.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
 
@@ -29,9 +26,6 @@ class ChapterPlaybackCoordinator {
     Future<String> Function()? assetRootResolver,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
-    OpenAiRemoteTtsClient? remoteClient,
-    TtsProviderMode Function()? providerModeProvider,
-    RemoteTtsConfig Function()? remoteConfigProvider,
     this.nextChapterIdProvider,
     this.shouldPrefetchNextChapter,
     this.onUtteranceRangeChanged,
@@ -49,10 +43,7 @@ class ChapterPlaybackCoordinator {
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
        _sampleRateProvider = sampleRateProvider,
        _assetRootResolver = assetRootResolver,
-       _telemetryTracker = telemetryTracker,
-       _remoteClient = remoteClient,
-       _providerModeProvider = providerModeProvider,
-       _remoteConfigProvider = remoteConfigProvider {
+       _telemetryTracker = telemetryTracker {
     _scheduler =
         synthesisScheduler ??
         SynthesisScheduler(
@@ -60,9 +51,6 @@ class ChapterPlaybackCoordinator {
           cacheManager: _cacheManager,
           telemetryTracker: _telemetryTracker,
           assetRootResolver: _assetRootResolver,
-          remoteClient: _remoteClient,
-          providerModeProvider: _providerModeProvider,
-          remoteConfigProvider: _remoteConfigProvider,
         );
     _positionSub = _audioPlayer.positionStream.listen(_onPlayerPosition);
     _cacheEventSub = _cacheManager.onUtteranceCached.listen(
@@ -78,14 +66,7 @@ class ChapterPlaybackCoordinator {
   final int Function()? _sampleRateProvider;
   final Future<String> Function()? _assetRootResolver;
   final EngineTelemetryTracker? _telemetryTracker;
-  final OpenAiRemoteTtsClient? _remoteClient;
-  final TtsProviderMode Function()? _providerModeProvider;
-  final RemoteTtsConfig Function()? _remoteConfigProvider;
   late final SynthesisScheduler _scheduler;
-
-  bool get _isRemoteMode =>
-      (_providerModeProvider?.call() ?? TtsProviderMode.local) ==
-      TtsProviderMode.remoteOpenAi;
 
   final String? Function()? nextChapterIdProvider;
   final bool Function()? shouldPrefetchNextChapter;
@@ -105,11 +86,9 @@ class ChapterPlaybackCoordinator {
   PrefetchBudget get effectivePrefetchBudget {
     final tracker = _telemetryTracker;
     if (tracker != null) {
-      return tracker.effectivePrefetchBudget(isRemoteMode: _isRemoteMode);
+      return tracker.effectivePrefetchBudget();
     }
-    return _isRemoteMode
-        ? PrefetchBudget.remoteDefault
-        : PrefetchBudget.localNormal;
+    return PrefetchBudget.localNormal;
   }
 
   int get effectiveLookaheadCount => effectivePrefetchBudget.minUtterances;
@@ -140,7 +119,6 @@ class ChapterPlaybackCoordinator {
   int _nextAppendUtteranceIndex = 0;
 
   Future<void>? _activePrefetchLoop;
-  Future<void> Function()? _activeLiveStreamAbort;
   bool _prefetchWakeRequested = false;
   bool _isSyncingQueue = false;
   bool _syncAgainRequested = false;
@@ -197,29 +175,7 @@ class ChapterPlaybackCoordinator {
     }
   }
 
-  Future<void> _abortActiveLiveRemoteStream() async {
-    final abort = _activeLiveStreamAbort;
-    _activeLiveStreamAbort = null;
-    if (abort != null) {
-      try {
-        await abort();
-      } catch (_) {}
-    }
-  }
-
   Future<bool> ensureEngineReady() async {
-    if (_isRemoteMode) {
-      final cfg = _remoteConfigProvider?.call();
-      if (cfg == null || !cfg.isConfigured) {
-        onBufferingChanged?.call(false, false);
-        onPlaybackError?.call(
-          'Chưa cấu hình OpenAI TTS Endpoint hoặc Model. '
-          'Vào tab Engine & Cài đặt để thiết lập.',
-        );
-        return false;
-      }
-      return true;
-    }
     try {
       final ready = await _scheduler.ensureEngineReady(
         onBufferingChanged: onBufferingChanged,
@@ -264,7 +220,6 @@ class ChapterPlaybackCoordinator {
     _currentIntraUtteranceMs = 0;
     _lastReportedPositionSec = -1;
 
-    await _abortActiveLiveRemoteStream();
     _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
     await _releaseProtectedChapter();
@@ -372,7 +327,7 @@ class ChapterPlaybackCoordinator {
     // Path A-PreRender: When adaptive policy (avgRTF >= 1.30 or alwaysPrerender)
     // requires full-chapter pre-render before playback, synthesize and assemble
     // the chapter archive first while reporting per-sentence progress.
-    if (!_isRemoteMode && (_telemetryTracker?.shouldPrerenderChapter ?? false)) {
+    if (_telemetryTracker?.shouldPrerenderChapter ?? false) {
       final assembled = await _prerenderFullChapterArchive(
         bookId: bookId,
         chapterId: chapterId,
@@ -449,30 +404,6 @@ class ChapterPlaybackCoordinator {
 
     try {
       final startUtt = utterances[startIdx];
-      if (_isRemoteMode && startUtt.isSpeakable && _remoteClient != null) {
-        final uttId = '${chapterId}_u_${startUtt.orderIndex}';
-        final cached = await _cacheManager.lookupUtteranceCache(
-          utteranceId: uttId,
-          voiceId: voiceId,
-          packingSignature: sig,
-        );
-        if (_generation != myGen) return;
-        if (cached == null) {
-          final startedLive = await _startLiveRemoteTeeStream(
-            bookId: bookId,
-            chapterId: chapterId,
-            startIdx: startIdx,
-            startUtt: startUtt,
-            voiceId: voiceId,
-            packingSignature: sig,
-            myGen: myGen,
-            myPrefetchGen: myPrefetchGen,
-          );
-          if (!startedLive || _generation != myGen) return;
-          return;
-        }
-      }
-
       final firstItem = await _prepareQueueItemForUtterance(
         bookId: bookId,
         chapterId: chapterId,
@@ -525,190 +456,6 @@ class ChapterPlaybackCoordinator {
       _isRunning = false;
       onPlaybackError?.call('Lỗi phát âm thanh: $e');
     }
-  }
-
-  Future<bool> _startLiveRemoteTeeStream({
-    required String bookId,
-    required String chapterId,
-    required int startIdx,
-    required PackedUtterance startUtt,
-    required String voiceId,
-    required String packingSignature,
-    required int myGen,
-    required int myPrefetchGen,
-  }) async {
-    final ready = await ensureEngineReady();
-    if (!ready || _generation != myGen) return false;
-
-    final cfg = _remoteConfigProvider?.call();
-    final client = _remoteClient;
-    if (cfg == null || client == null || !cfg.isConfigured) {
-      return false;
-    }
-
-    onBufferingChanged?.call(false, true);
-    final uttId = '${chapterId}_u_${startUtt.orderIndex}';
-    final wavPath = await _cacheManager.buildUtteranceWavPath(
-      bookId: bookId,
-      chapterId: chapterId,
-      utteranceId: uttId,
-      voiceId: voiceId,
-      packingSignature: packingSignature,
-    );
-    if (_generation != myGen) {
-      onBufferingChanged?.call(false, false);
-      return false;
-    }
-
-    final speechStream = await client.streamSpeechPcm(
-      config: cfg,
-      text: startUtt.speechText,
-    );
-    if (_generation != myGen) {
-      speechStream.cancel();
-      onBufferingChanged?.call(false, false);
-      return false;
-    }
-
-    final writer = await AtomicPcmWavWriter.create(
-      wavPath,
-      sampleRate: speechStream.sampleRate,
-      channels: speechStream.channels,
-    );
-    if (_generation != myGen) {
-      speechStream.cancel();
-      await writer.abort();
-      onBufferingChanged?.call(false, false);
-      return false;
-    }
-
-    final playerStreamCtrl = StreamController<Uint8List>();
-    var aborted = false;
-    var firstChunkSeen = false;
-
-    _activeLiveStreamAbort = () async {
-      if (aborted) return;
-      aborted = true;
-      speechStream.cancel();
-      if (!playerStreamCtrl.isClosed) {
-        await playerStreamCtrl.close();
-      }
-      await writer.abort();
-    };
-
-    _currentIntraUtteranceMs = 0;
-    onUtteranceRangeChanged?.call(
-      startUtt.firstSentenceOrder,
-      startUtt.lastSentenceOrder,
-    );
-    _emitPositionSeconds(_cumulativeStartMs(startIdx) ~/ 1000);
-
-    _queuedUtteranceIndices
-      ..clear()
-      ..add(startIdx);
-    _nextAppendUtteranceIndex = startIdx + 1;
-
-    await _audioPlayer.setSpeed(_speed);
-    await _audioPlayer.setQueue(
-      [
-        AudioQueueItem(
-          tag: PlaybackSegmentTag(
-            segmentId: uttId,
-            bookId: bookId,
-            chapterId: chapterId,
-            utteranceIndex: startIdx,
-            firstSentenceOrder: startUtt.firstSentenceOrder,
-            lastSentenceOrder: startUtt.lastSentenceOrder,
-          ),
-          pcmStream: PcmAudioStreamSpec(
-            pcmStream: playerStreamCtrl.stream,
-            sampleRate: speechStream.sampleRate,
-            channels: speechStream.channels,
-            onCancel: () {
-              unawaited(_abortActiveLiveRemoteStream());
-            },
-          ),
-        ),
-      ],
-      initialIndex: 0,
-      initialPositionMs: 0,
-      autoPlay: true,
-    );
-
-    unawaited(() async {
-      try {
-        await for (final chunk in speechStream.pcmChunks) {
-          if (aborted || _generation != myGen) break;
-          if (!firstChunkSeen) {
-            firstChunkSeen = true;
-            onBufferingChanged?.call(false, false);
-          }
-          if (!playerStreamCtrl.isClosed) {
-            playerStreamCtrl.add(chunk);
-          }
-          await writer.addPcmBytes(chunk);
-        }
-
-        if (aborted || _generation != myGen) {
-          await writer.abort();
-          return;
-        }
-
-        onBufferingChanged?.call(false, false);
-        if (!playerStreamCtrl.isClosed) {
-          await playerStreamCtrl.close();
-        }
-        await writer.appendSilenceMs(startUtt.pauseMs);
-        final wavRes = await writer.finalize();
-        if (aborted || _generation != myGen) return;
-        _activeLiveStreamAbort = null;
-
-        await _cacheManager.recordUtteranceCache(
-          bookId: bookId,
-          chapterId: chapterId,
-          utteranceId: uttId,
-          voiceId: voiceId,
-          packingSignature: packingSignature,
-          filePath: wavRes.filePath,
-          durationMs: wavRes.durationMs,
-          sizeBytes: wavRes.sizeBytes,
-        );
-        if (_generation == myGen && startIdx < _utteranceDurationsMs.length) {
-          _utteranceDurationsMs[startIdx] = wavRes.durationMs;
-          onDurationSecondsChanged?.call((_totalTimelineMs() / 1000).round());
-          await _refreshBufferedSeconds(
-            chapterId: chapterId,
-            voiceId: voiceId,
-            utterances: _activeUtterances,
-          );
-        }
-        if (_generation == myGen && _isRunning) {
-          unawaited(
-            _syncQueueWithCache(
-              bookId: bookId,
-              chapterId: chapterId,
-              voiceId: voiceId,
-              myGen: myGen,
-              prefetchGen: myPrefetchGen,
-            ),
-          );
-        }
-      } catch (err) {
-        onBufferingChanged?.call(false, false);
-        await writer.abort();
-        _activeLiveStreamAbort = null;
-        if (!aborted && _generation == myGen) {
-          if (!playerStreamCtrl.isClosed) {
-            playerStreamCtrl.addError(err);
-            await playerStreamCtrl.close();
-          }
-          _isRunning = false;
-          onPlaybackError?.call('Lỗi streaming âm thanh: $err');
-        }
-      }
-    }());
-
-    return true;
   }
 
   Future<AudioQueueItem?> _prepareQueueItemForUtterance({
@@ -835,9 +582,7 @@ class ChapterPlaybackCoordinator {
     );
   }
 
-  int get _activeSampleRate =>
-      _sampleRateProvider?.call() ??
-      (_isRemoteMode ? (_remoteConfigProvider?.call().sampleRate ?? 24000) : 48000);
+  int get _activeSampleRate => _sampleRateProvider?.call() ?? 48000;
 
   Future<String> _ensureSilenceWav(int durationMs) async {
     final safeMs = durationMs <= 0 ? 500 : durationMs;
@@ -1273,9 +1018,7 @@ class ChapterPlaybackCoordinator {
           '(attempt ${attempt + 1}/2): $e',
         );
         if (attempt == 0) {
-          await Future<void>.delayed(
-            Duration(milliseconds: _isRemoteMode ? 300 : 50),
-          );
+          await Future<void>.delayed(const Duration(milliseconds: 50));
         }
       }
     }
@@ -1284,13 +1027,6 @@ class ChapterPlaybackCoordinator {
         targetChapterId == _activeChapterId &&
         prefetchGen == _prefetchGeneration &&
         _generation == myGen) {
-      if (lastError is RemoteTtsAuthException) {
-        _waitingForTailAppend = false;
-        _isRunning = false;
-        onBufferingChanged?.call(false, false);
-        onPlaybackError?.call('$lastError');
-        return;
-      }
       debugPrint(
         '[OnasPrefetch] skipping $uttId after retries (lastError: $lastError)',
       );
@@ -1718,7 +1454,6 @@ class ChapterPlaybackCoordinator {
     _prefetchGeneration++;
     _waitingForTailAppend = false;
     _nextChapterWarmupCompleted = false;
-    await _abortActiveLiveRemoteStream();
     _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
 
@@ -1763,7 +1498,6 @@ class ChapterPlaybackCoordinator {
     _currentIntraUtteranceMs = 0;
     onBufferingChanged?.call(false, false);
     onPrerenderProgress?.call(0, 0);
-    await _abortActiveLiveRemoteStream();
     _scheduler.cancelOwner('playback');
     await _waitPrefetchIdle();
     await _releaseProtectedChapter();

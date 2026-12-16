@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart' show Color, ThemeMode;
@@ -9,7 +9,6 @@ import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
 import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
-import '../services/openai_remote_tts_client.dart';
 import '../src/rust/engine.dart'
     show ComputeBackendPreference, LocalTtsEngineKind;
 import '../theme/onas_theme.dart';
@@ -41,14 +40,6 @@ class PersistedAppSettings {
     this.viPocketNoiseScale = 0.667,
     this.viPocketLengthScale = 1.0,
     this.viPocketNoiseScaleW = 0.45,
-    this.ttsProviderMode = TtsProviderMode.local,
-    this.remoteBaseUrl = '',
-    this.remoteApiKey = '',
-    this.remoteModel = '',
-    this.remoteVoice = '',
-    this.remoteSampleRate = 24000,
-    this.remoteCachedModels = const <String>[],
-    this.remoteCachedVoices = const <RemoteVoiceOption>[],
   });
 
   final ThemeMode themeMode;
@@ -73,24 +64,6 @@ class PersistedAppSettings {
   final double viPocketNoiseScale;
   final double viPocketLengthScale;
   final double viPocketNoiseScaleW;
-  final TtsProviderMode ttsProviderMode;
-  final String remoteBaseUrl;
-  final String remoteApiKey;
-  final String remoteModel;
-  final String remoteVoice;
-  final int remoteSampleRate;
-  final List<String> remoteCachedModels;
-  final List<RemoteVoiceOption> remoteCachedVoices;
-
-  RemoteTtsConfig toRemoteTtsConfig() => RemoteTtsConfig(
-    baseUrl: remoteBaseUrl,
-    apiKey: remoteApiKey,
-    model: remoteModel,
-    voice: remoteVoice,
-    sampleRate: remoteSampleRate,
-    cachedModels: remoteCachedModels,
-    cachedVoices: remoteCachedVoices,
-  );
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -121,14 +94,6 @@ class AudiobookRepository {
   static const _kViPocketNoiseScale = 'viPocketNoiseScale';
   static const _kViPocketLengthScale = 'viPocketLengthScale';
   static const _kViPocketNoiseScaleW = 'viPocketNoiseScaleW';
-  static const _kTtsProviderMode = 'ttsProviderMode';
-  static const _kRemoteBaseUrl = 'remoteBaseUrl';
-  static const _kRemoteApiKey = 'remoteApiKey';
-  static const _kRemoteModel = 'remoteModel';
-  static const _kRemoteVoice = 'remoteVoice';
-  static const _kRemoteSampleRate = 'remoteSampleRate';
-  static const _kRemoteCachedModelsJson = 'remoteCachedModelsJson';
-  static const _kRemoteCachedVoicesJson = 'remoteCachedVoicesJson';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -516,8 +481,29 @@ class AudiobookRepository {
     );
   }
 
+  /// Resolves persisted [localTtsEngine] enforcing mobile (`ViPocketV1` only)
+  /// vs desktop (`VieNeuV3Turbo` or `ViPocketV1`) policy and migrating legacy
+  /// Kokoro values.
+  static LocalTtsEngineKind resolvePlatformLocalEngine(
+    String? rawLocalEngine, {
+    bool? isMobile,
+  }) {
+    final mobile = isMobile ?? (Platform.isAndroid || Platform.isIOS);
+    if (mobile) {
+      return LocalTtsEngineKind.viPocketV1;
+    }
+    if (rawLocalEngine == 'kokoroViWeb' || rawLocalEngine == 'kokoroViLite') {
+      return LocalTtsEngineKind.viPocketV1;
+    }
+    return LocalTtsEngineKind.values.firstWhere(
+      (e) => e.name == rawLocalEngine,
+      orElse: () => LocalTtsEngineKind.vieNeuV3Turbo,
+    );
+  }
+
   Future<PersistedAppSettings> loadAppSettings({
     DeviceComputeSpecs? deviceSpecs,
+    bool? isMobile,
   }) async {
     final specs = deviceSpecs ?? DeviceComputeSpecs.detect();
     final rows = await _db.select(_db.appSettings).get();
@@ -574,14 +560,10 @@ class AudiobookRepository {
     final ttsThreads = specs.clampThreads(
       rawThreads ?? specs.recommendedThreads,
     );
-    final rawLocalEngine = map[_kLocalTtsEngine];
-    final localTtsEngine =
-        (rawLocalEngine == 'kokoroViWeb' || rawLocalEngine == 'kokoroViLite')
-        ? LocalTtsEngineKind.viPocketV1
-        : LocalTtsEngineKind.values.firstWhere(
-            (e) => e.name == rawLocalEngine,
-            orElse: () => LocalTtsEngineKind.vieNeuV3Turbo,
-          );
+    final localTtsEngine = resolvePlatformLocalEngine(
+      map[_kLocalTtsEngine],
+      isMobile: isMobile,
+    );
     final rawLocalVoice = map[_kLocalTtsVoice]?.trim() ?? '';
     final localTtsVoice = localTtsEngine == LocalTtsEngineKind.viPocketV1
         ? 'vipocket_v1'
@@ -598,21 +580,6 @@ class AudiobookRepository {
         (double.tryParse(map[_kViPocketNoiseScaleW] ?? '') ?? 0.45)
             .clamp(0.0, 5.0)
             .toDouble();
-    final ttsProviderMode = TtsProviderMode.values.firstWhere(
-      (m) => m.name == map[_kTtsProviderMode],
-      orElse: () => TtsProviderMode.local,
-    );
-    final rawRemoteSampleRate = int.tryParse(map[_kRemoteSampleRate] ?? '');
-    final remoteSampleRate =
-        (rawRemoteSampleRate != null && rawRemoteSampleRate >= 8000)
-        ? rawRemoteSampleRate
-        : 24000;
-    final remoteCachedModels = _decodeStringList(
-      map[_kRemoteCachedModelsJson],
-    );
-    final remoteCachedVoices = RemoteVoiceOption.listFromJsonString(
-      map[_kRemoteCachedVoicesJson] ?? '',
-    );
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -637,14 +604,6 @@ class AudiobookRepository {
       viPocketNoiseScale: viPocketNoiseScale,
       viPocketLengthScale: viPocketLengthScale,
       viPocketNoiseScaleW: viPocketNoiseScaleW,
-      ttsProviderMode: ttsProviderMode,
-      remoteBaseUrl: map[_kRemoteBaseUrl] ?? '',
-      remoteApiKey: map[_kRemoteApiKey] ?? '',
-      remoteModel: map[_kRemoteModel] ?? '',
-      remoteVoice: map[_kRemoteVoice] ?? '',
-      remoteSampleRate: remoteSampleRate,
-      remoteCachedModels: remoteCachedModels,
-      remoteCachedVoices: remoteCachedVoices,
     );
   }
 
@@ -716,57 +675,6 @@ class AudiobookRepository {
     await _putSetting(_kViPocketNoiseScale, noiseScale.toStringAsFixed(3));
     await _putSetting(_kViPocketLengthScale, lengthScale.toStringAsFixed(3));
     await _putSetting(_kViPocketNoiseScaleW, noiseScaleW.toStringAsFixed(3));
-  }
-
-  Future<void> saveTtsProviderMode(TtsProviderMode mode) =>
-      _putSetting(_kTtsProviderMode, mode.name);
-
-  Future<void> saveRemoteBaseUrl(String baseUrl) =>
-      _putSetting(_kRemoteBaseUrl, baseUrl.trim());
-
-  Future<void> saveRemoteApiKey(String apiKey) =>
-      _putSetting(_kRemoteApiKey, apiKey.trim());
-
-  Future<void> saveRemoteModel(String model) =>
-      _putSetting(_kRemoteModel, model.trim());
-
-  Future<void> saveRemoteVoice(String voice) =>
-      _putSetting(_kRemoteVoice, voice.trim());
-
-  Future<void> saveRemoteSampleRate(int sampleRate) =>
-      _putSetting(_kRemoteSampleRate, sampleRate.toString());
-
-  Future<void> saveRemoteCachedModels(List<String> models) =>
-      _putSetting(_kRemoteCachedModelsJson, jsonEncode(models));
-
-  Future<void> saveRemoteCachedVoices(List<RemoteVoiceOption> voices) =>
-      _putSetting(
-        _kRemoteCachedVoicesJson,
-        RemoteVoiceOption.listToJsonString(voices),
-      );
-
-  Future<void> saveRemoteTtsConfig(RemoteTtsConfig config) async {
-    await saveRemoteBaseUrl(config.baseUrl);
-    await saveRemoteApiKey(config.apiKey);
-    await saveRemoteModel(config.model);
-    await saveRemoteVoice(config.voice);
-    await saveRemoteSampleRate(config.sampleRate);
-    await saveRemoteCachedModels(config.cachedModels);
-    await saveRemoteCachedVoices(config.cachedVoices);
-  }
-
-  static List<String> _decodeStringList(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return const <String>[];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const <String>[];
-      return decoded
-          .map((e) => e.toString().trim())
-          .where((s) => s.isNotEmpty)
-          .toList(growable: false);
-    } catch (_) {
-      return const <String>[];
-    }
   }
 
   Future<void> _putSetting(String key, String value) async {

@@ -88,7 +88,13 @@ pub fn crossfade_chunks(chunks: &[Vec<f32>], crossfade_samples: usize) -> Vec<f3
     merged
 }
 
-#[cfg(any(target_os = "windows", target_os = "android"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    target_os = "ios"
+))]
 mod platform {
     use super::*;
     use ort::environment::Environment;
@@ -162,6 +168,70 @@ mod platform {
         PathBuf::from("onnxruntime.dll")
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn resolve_onnxruntime_dll_path() -> PathBuf {
+        if let Some(env_path) = std::env::var_os("ORT_DYLIB_PATH") {
+            let candidate = PathBuf::from(env_path);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+        #[cfg(target_os = "linux")]
+        let (lib_name, target_dir) = ("libonnxruntime.so", "linux-x64");
+        #[cfg(target_os = "macos")]
+        let (lib_name, target_dir) = ("libonnxruntime.dylib", "macos-arm64");
+
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(exe_dir) = exe_path.parent() {
+                for candidate in [
+                    exe_dir.join(lib_name),
+                    exe_dir.join("lib").join(lib_name),
+                    exe_dir.join("..").join("Frameworks").join(lib_name),
+                ] {
+                    if candidate.is_file() {
+                        return candidate;
+                    }
+                }
+                for ancestor in exe_dir.ancestors().take(5) {
+                    let repo_lib = ancestor
+                        .join("third_party")
+                        .join("onnxruntime")
+                        .join(target_dir)
+                        .join(lib_name);
+                    if repo_lib.is_file() {
+                        return repo_lib;
+                    }
+                }
+            }
+        }
+        let manifest_lib = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .map(|root| {
+                root.join("third_party")
+                    .join("onnxruntime")
+                    .join(target_dir)
+                    .join(lib_name)
+            });
+        if let Some(path) = manifest_lib {
+            if path.is_file() {
+                return path;
+            }
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            let cwd_lib = cwd
+                .join("third_party")
+                .join("onnxruntime")
+                .join(target_dir)
+                .join(lib_name);
+            if cwd_lib.is_file() {
+                return cwd_lib;
+            }
+        }
+        PathBuf::from(lib_name)
+    }
+
+    #[cfg(not(target_os = "ios"))]
     fn ort_env() -> Result<&'static Environment, String> {
         let res = ORT_ENV.get_or_init(|| {
             let dll_path = resolve_onnxruntime_dll_path();
@@ -175,6 +245,18 @@ mod platform {
                 .with_name("onas-vipocket")
                 .build()
                 .map_err(|e| format!("Failed to initialize ONNX Runtime environment: {e}"))?;
+            Ok(env)
+        });
+        res.as_ref().map_err(Clone::clone)
+    }
+
+    #[cfg(target_os = "ios")]
+    fn ort_env() -> Result<&'static Environment, String> {
+        let res = ORT_ENV.get_or_init(|| {
+            let env = ort::init()
+                .with_name("onas-vipocket")
+                .build()
+                .map_err(|e| format!("Failed to initialize static ONNX Runtime environment: {e}"))?;
             Ok(env)
         });
         res.as_ref().map_err(Clone::clone)
@@ -262,7 +344,13 @@ mod platform {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    target_os = "ios"
+)))]
 mod platform {
     use super::*;
 
@@ -270,7 +358,7 @@ mod platform {
 
     impl ViPocketOnnxSession {
         pub fn load(_model_path: &Path, _threads: i32) -> Result<Self, String> {
-            Err("ViPocket-TTS ONNX engine is currently supported on Windows and Android only".to_string())
+            Err("ViPocket-TTS ONNX engine is not supported on this platform".to_string())
         }
 
         pub fn synthesize_chunks_to_wav(

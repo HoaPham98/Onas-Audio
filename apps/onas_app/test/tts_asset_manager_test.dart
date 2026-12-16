@@ -369,8 +369,18 @@ void main() {
       );
 
       expect(find.byKey(const Key('assetDownloadStatusText')), findsOneWidget);
-      expect(find.byKey(const Key('assetBaseUrlField')), findsOneWidget);
       expect(find.byKey(const Key('downloadAssetsButton')), findsOneWidget);
+      expect(find.byKey(const Key('assetBaseUrlField')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('toggleMirrorUrlBtn')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byKey(const Key('toggleMirrorUrlBtn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('toggleMirrorUrlBtn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assetBaseUrlField')), findsOneWidget);
 
       playerController.dispose();
       ttsController.dispose();

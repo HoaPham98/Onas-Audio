@@ -1,12 +1,17 @@
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use crate::ffi;
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use crate::g2p::G2pFrontend;
 use crate::vipocket_onnx::{ViPocketOnnxSession, ViPocketScales, VIPOCKET_SAMPLE_RATE};
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
 use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::ffi::CStr;
 use std::fs;
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::os::raw::{c_int, c_void};
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -155,8 +160,39 @@ pub fn resolve_sea_g2p_path(asset_root: &Path) -> Option<PathBuf> {
     None
 }
 
+#[allow(dead_code)]
+pub const VIPOCKET_FP32_MODEL_FILE: &str = "vipocket_tts_v1_fp32.onnx";
+#[allow(dead_code)]
+pub const VIPOCKET_FP16_MODEL_FILE: &str = "vipocket_tts_v1_fp16.onnx";
+
+#[allow(dead_code)]
+pub fn vipocket_model_filename_for_os(target_os: &str) -> &'static str {
+    match target_os {
+        "windows" | "linux" | "macos" => VIPOCKET_FP32_MODEL_FILE,
+        _ => VIPOCKET_FP16_MODEL_FILE,
+    }
+}
+
+pub const fn vipocket_model_filename() -> &'static str {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        VIPOCKET_FP32_MODEL_FILE
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        VIPOCKET_FP16_MODEL_FILE
+    }
+}
+
 pub fn check_assets(root: &Path) -> AssetStatus {
-    check_assets_for_engine(root, LocalTtsEngineKind::VieNeuV3Turbo, "ngoc_huyen")
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        check_assets_for_engine(root, LocalTtsEngineKind::VieNeuV3Turbo, "ngoc_huyen")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        check_assets_for_engine(root, LocalTtsEngineKind::ViPocketV1, "vipocket_v1")
+    }
 }
 
 pub fn check_assets_for_engine(
@@ -171,15 +207,17 @@ pub fn check_assets_for_engine(
 }
 
 fn check_vipocket_assets(root: &Path) -> AssetStatus {
-    let model_path = root.join("models").join("vipocket_tts_v1_fp16.onnx");
+    let model_filename = vipocket_model_filename();
+    let model_path = root.join("models").join(model_filename);
     let g2p_path = resolve_sea_g2p_path(root).unwrap_or_else(|| root.join("g2p").join("sea_g2p.bin"));
+    let model_label = if model_filename == VIPOCKET_FP32_MODEL_FILE {
+        format!("ViPocket-TTS v1 FP32 ONNX ({model_filename})")
+    } else {
+        format!("ViPocket-TTS v1 FP16 ONNX ({model_filename})")
+    };
 
     let items = vec![
-        check_non_empty_file(
-            "vipocket_model",
-            "ViPocket-TTS v1 FP16 ONNX (vipocket_tts_v1_fp16.onnx)",
-            &model_path,
-        ),
+        check_non_empty_file("vipocket_model", &model_label, &model_path),
         check_non_empty_file(
             "g2p",
             "SEA-G2P Dictionary (sea_g2p.bin)",
@@ -195,6 +233,22 @@ fn check_vipocket_assets(root: &Path) -> AssetStatus {
     }
 }
 
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn check_vieneu_assets(root: &Path) -> AssetStatus {
+    AssetStatus {
+        root: root.display().to_string(),
+        all_ready: false,
+        items: vec![AssetFileStatus {
+            id: "unsupported".to_string(),
+            label: "VieNeu-TTS v3 Turbo".to_string(),
+            path: String::new(),
+            ok: false,
+            detail: "VieNeu-TTS v3 Turbo is supported on desktop only; mobile supports ViPocket-TTS v1 only.".to_string(),
+        }],
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn check_vieneu_assets(root: &Path) -> AssetStatus {
     let model_path = root.join("models").join("vieneu-v3-turbo-q8_0.gguf");
     let g2p_path = root.join("g2p").join("sea_g2p.bin");
@@ -271,6 +325,7 @@ fn check_non_empty_file(id: &str, label: &str, path: &Path) -> AssetFileStatus {
     }
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn validate_speaker_embedding(path: &Path) -> Result<String, String> {
     let content = fs::read_to_string(path).map_err(|_| "File not found".to_string())?;
     let mut count = 0usize;
@@ -293,6 +348,7 @@ fn validate_speaker_embedding(path: &Path) -> Result<String, String> {
     Ok("192-d finite floats".to_string())
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 struct LoadedSession {
     registry: *mut ffi::audiocpp_registry,
     model: *mut ffi::audiocpp_model,
@@ -301,6 +357,7 @@ struct LoadedSession {
     speaker_emb_path: String,
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 impl Drop for LoadedSession {
     fn drop(&mut self) {
         unsafe {
@@ -318,6 +375,7 @@ impl Drop for LoadedSession {
 }
 
 enum ActiveBackend {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     VieNeu {
         session: LoadedSession,
         g2p: G2pFrontend,
@@ -357,6 +415,7 @@ pub struct EngineManager {
 
 impl EngineManager {
     pub fn new() -> Self {
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         let build_version = unsafe {
             let ptr = ffi::audiocpp_build_version();
             if ptr.is_null() {
@@ -365,6 +424,15 @@ impl EngineManager {
                 CStr::from_ptr(ptr).to_str().unwrap_or("unknown").to_string()
             }
         };
+        #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        let build_version = format!("vipocket-onnx-{}", env!("CARGO_PKG_VERSION"));
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+        let (default_engine, default_voice) =
+            (LocalTtsEngineKind::VieNeuV3Turbo, "ngoc_huyen".to_string());
+        #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        let (default_engine, default_voice) =
+            (LocalTtsEngineKind::ViPocketV1, "vipocket_v1".to_string());
 
         let status = Arc::new(Mutex::new(EngineStatus {
             phase: EnginePhase::Uninitialized,
@@ -374,9 +442,9 @@ impl EngineManager {
             active_backend: None,
             backend_fallback_reason: None,
             last_error: None,
-            active_engine: LocalTtsEngineKind::VieNeuV3Turbo,
-            active_voice: "ngoc_huyen".to_string(),
-            sample_rate: LocalTtsEngineKind::VieNeuV3Turbo.sample_rate(),
+            active_engine: default_engine,
+            active_voice: default_voice,
+            sample_rate: default_engine.sample_rate(),
         }));
 
         let sinks = EventSinks::default();
@@ -628,6 +696,7 @@ fn run_synth_worker(
                 });
 
                 let outcome = match active.as_mut() {
+                    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
                     Some(ActiveBackend::VieNeu { session, g2p }) => run_synthesize_to_wav(
                         session,
                         g2p,
@@ -722,7 +791,7 @@ fn init_session_on_worker(
             }
             let g2p_path = resolve_sea_g2p_path(asset_root)
                 .ok_or_else(|| "Missing SEA-G2P dictionary (sea_g2p.bin)".to_string())?;
-            let model_path = asset_root.join("models").join("vipocket_tts_v1_fp16.onnx");
+            let model_path = asset_root.join("models").join(vipocket_model_filename());
 
             let dict = SeaDictionary::from_file(&g2p_path)
                 .map_err(|e| format!("Failed to load SEA-G2P dictionary {}: {e}", g2p_path.display()))?;
@@ -736,8 +805,35 @@ fn init_session_on_worker(
             });
             return Ok(("cpu".to_string(), None, "vipocket_v1".to_string()));
         }
-        LocalTtsEngineKind::VieNeuV3Turbo => {}
+        LocalTtsEngineKind::VieNeuV3Turbo => init_vieneu_session_on_worker(
+            asset_root,
+            threads,
+            backend_pref,
+            active,
+        ),
     }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn init_vieneu_session_on_worker(
+    _asset_root: &Path,
+    _threads: i32,
+    _backend_pref: ComputeBackendPreference,
+    _active: &mut Option<ActiveBackend>,
+) -> Result<(String, Option<String>, String), String> {
+    Err(
+        "VieNeu-TTS v3 Turbo is supported on desktop only; mobile supports ViPocket-TTS v1 only."
+            .to_string(),
+    )
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+fn init_vieneu_session_on_worker(
+    asset_root: &Path,
+    threads: i32,
+    backend_pref: ComputeBackendPreference,
+    active: &mut Option<ActiveBackend>,
+) -> Result<(String, Option<String>, String), String> {
 
     let assets = check_assets(asset_root);
     if !assets.all_ready {
@@ -913,6 +1009,7 @@ fn run_vipocket_synthesize_to_wav(
     Ok((event, wav_res))
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 struct StreamCallbackCtx<'a> {
     start: Instant,
     first_frame_ms: Option<f64>,
@@ -927,6 +1024,7 @@ struct StreamCallbackCtx<'a> {
     io_error: Option<String>,
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_data: *mut c_void) {
     if event.is_null() || user_data.is_null() {
         return;
@@ -1012,10 +1110,14 @@ unsafe extern "C" fn on_stream_event(event: *const ffi::audiocpp_event, user_dat
 // Vietnamese SEA-G2P IPA strings expand to ~2x UTF-8 bytes over plain text, so
 // raise text_chunk_size (byte-budgeted in audio.cpp) above 200 and use moderated
 // sampling to eliminate mid-clause chunk splits and stochastic hesitation pauses.
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 const DEFAULT_TEXT_CHUNK_SIZE: &str = "360";
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 const DEFAULT_SAMPLING_TEMPERATURE: &str = "0.35";
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 const DEFAULT_SAMPLING_TOP_K: &str = "10";
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn build_tts_request_options<'a>(
     ref_codes_path: &'a str,
     speaker_emb_path: &'a str,
@@ -1029,6 +1131,7 @@ fn build_tts_request_options<'a>(
     ]
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 unsafe fn apply_request_options(
     req: *mut ffi::audiocpp_request,
     options: &[(&str, &str)],
@@ -1044,6 +1147,7 @@ unsafe fn apply_request_options(
     Ok(())
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn run_synthesize_to_wav(
     loaded: &LoadedSession,
     g2p: &G2pFrontend,
@@ -1179,6 +1283,7 @@ fn run_synthesize_to_wav(
 /// Routes `vieneu_v3_turbo`'s tiny per-frame Code Predictor graphs onto CPU when
 /// running a GPU session (`"vulkan"` / `"metal"`), eliminating host-device transfers
 /// and small-graph dispatch overhead while keeping heavy prefill/decode on GPU.
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn build_session_options(backend_name: &str) -> Vec<(&'static str, &'static str)> {
     if backend_name != "cpu" {
         vec![("vieneu_v3_turbo.code_predictor_backend", "cpu")]
@@ -1189,6 +1294,7 @@ fn build_session_options(backend_name: &str) -> Vec<(&'static str, &'static str)
 
 /// Allocates and populates an `audiocpp_options` handle from key-value pairs.
 /// Returns `Ok(ptr::null_mut())` when `options` is empty.
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 unsafe fn create_audiocpp_options(
     options: &[(&str, &str)],
 ) -> Result<*mut ffi::audiocpp_options, String> {
@@ -1220,25 +1326,23 @@ unsafe fn create_audiocpp_options(
 ///   `GGML_VK_PREFER_HOST_MEMORY=1` (which would force discrete GPUs into host RAM).
 /// - `GGML_VK_DISABLE_MMVQ=1` (Android only): avoids slower M=1 MMVQ shaders
 ///   on ARM Mali (`subgroup_size=16`) while keeping Intel Arc MMVQ enabled.
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn configure_gpu_backend_env(backend_name: &str) {
     if backend_name != "vulkan" {
         return;
     }
-    #[cfg(target_os = "android")]
-    if std::env::var_os("GGML_VK_DISABLE_MMVQ").is_none() {
-        std::env::set_var("GGML_VK_DISABLE_MMVQ", "1");
-    }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 const PREFERRED_GPU_BACKEND: &str = "metal";
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 const PREFERRED_GPU_BACKEND: &str = "vulkan";
 
 /// Creates a session honoring `ComputeBackendPreference`:
 /// - `Cpu` directly initializes `"cpu"` without probing GPU.
 /// - `Gpu` attempts the platform GPU backend (`"vulkan"` or `"metal"`) first
 ///   and falls back to `"cpu"` with the GPU error reason if GPU init fails.
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn create_session_for_preference<T, F>(
     pref: ComputeBackendPreference,
     mut try_backend: F,
@@ -1276,6 +1380,21 @@ mod tests {
     }
 
     #[test]
+    fn vipocket_model_filename_matches_platform_policy() {
+        assert_eq!(vipocket_model_filename_for_os("windows"), VIPOCKET_FP32_MODEL_FILE);
+        assert_eq!(vipocket_model_filename_for_os("linux"), VIPOCKET_FP32_MODEL_FILE);
+        assert_eq!(vipocket_model_filename_for_os("macos"), VIPOCKET_FP32_MODEL_FILE);
+        assert_eq!(vipocket_model_filename_for_os("android"), VIPOCKET_FP16_MODEL_FILE);
+        assert_eq!(vipocket_model_filename_for_os("ios"), VIPOCKET_FP16_MODEL_FILE);
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+        assert_eq!(vipocket_model_filename(), VIPOCKET_FP32_MODEL_FILE);
+        #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        assert_eq!(vipocket_model_filename(), VIPOCKET_FP16_MODEL_FILE);
+    }
+
+    #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     fn create_session_for_preference_honors_cpu_and_gpu_fallback() {
         let mut cpu_calls = Vec::new();
         let (chosen, reason, val) =
@@ -1319,6 +1438,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     fn session_options_route_code_predictor_to_cpu_on_gpu_backends() {
         assert!(build_session_options("cpu").is_empty());
         assert_eq!(
@@ -1332,6 +1452,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     fn default_tts_request_options_mitigate_chunking_and_pauses() {
         let opts = build_tts_request_options("ref.txt", "emb.txt");
         assert_eq!(
@@ -1347,6 +1468,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     fn configure_gpu_backend_env_does_not_force_prefer_host_memory() {
         let prev = std::env::var_os("GGML_VK_PREFER_HOST_MEMORY");
         std::env::remove_var("GGML_VK_PREFER_HOST_MEMORY");

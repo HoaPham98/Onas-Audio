@@ -38,25 +38,28 @@ void main(List<String> args) async {
     }
 
     final repoRoot = Directory.fromUri(input.packageRoot.resolve('../..')).path;
-    final libName = targetOS == OS.iOS
-        ? 'libaudiocpp.a'
-        : targetOS.dylibFileName('audiocpp');
-    final envAudiocppDir = Platform.environment['AUDIOCPP_BIN_DIR']?.trim();
-    final audiocppBinDir = (envAudiocppDir != null && envAudiocppDir.isNotEmpty)
-        ? envAudiocppDir
-        : _resolveDefaultAudiocppBinDir(repoRoot, targetOS, libName);
+    final isDesktop = _isDesktopTarget(targetOS);
+    final cargoEnv = <String, String>{};
 
-    if (input.config.buildCodeAssets && targetOS != OS.iOS) {
-      await _bundleDynamicAudiocppAssets(
-        input: input,
-        output: output,
-        targetOS: targetOS,
-        binDir: audiocppBinDir,
-      );
-      if (targetOS == OS.windows) {
-        await _bundleOptionalWindowsOnnxRuntime(
+    if (isDesktop) {
+      final libName = targetOS.dylibFileName('audiocpp');
+      final envAudiocppDir = Platform.environment['AUDIOCPP_BIN_DIR']?.trim();
+      final audiocppBinDir = (envAudiocppDir != null && envAudiocppDir.isNotEmpty)
+          ? envAudiocppDir
+          : _resolveDefaultAudiocppBinDir(repoRoot, targetOS, libName);
+      cargoEnv['AUDIOCPP_BIN_DIR'] = audiocppBinDir;
+
+      if (input.config.buildCodeAssets) {
+        await _bundleDynamicAudiocppAssets(
           input: input,
           output: output,
+          targetOS: targetOS,
+          binDir: audiocppBinDir,
+        );
+        await _bundleDesktopOnnxRuntime(
+          input: input,
+          output: output,
+          targetOS: targetOS,
           repoRoot: repoRoot,
         );
       }
@@ -64,10 +67,13 @@ void main(List<String> args) async {
 
     await FlutterRustBridgeNativeAssetsBuilder(
       cratePath: '../../crates/onas-core',
-      extraCargoEnvironmentVariables: {'AUDIOCPP_BIN_DIR': audiocppBinDir},
+      extraCargoEnvironmentVariables: cargoEnv,
     ).run(input: input, output: output);
   });
 }
+
+bool _isDesktopTarget(OS targetOS) =>
+    targetOS == OS.windows || targetOS == OS.linux || targetOS == OS.macOS;
 
 bool _isTruthyEnv(String name) {
   final raw = Platform.environment[name]?.trim().toLowerCase();
@@ -90,49 +96,70 @@ Future<void> _bundlePrebuiltNativeAssets({
     missingHint: 'Set ONAS_PREBUILT_DIR to a directory containing $rustLibName.',
   );
 
-  if (targetOS != OS.iOS) {
+  if (_isDesktopTarget(targetOS)) {
     await _bundleDynamicAudiocppAssets(
       input: input,
       output: output,
       targetOS: targetOS,
       binDir: prebuiltDir,
     );
-    if (targetOS == OS.windows) {
-      await _bundleOptionalWindowsOnnxRuntime(
-        input: input,
-        output: output,
-        repoRoot: Directory.fromUri(input.packageRoot.resolve('../..')).path,
-        prebuiltDir: prebuiltDir,
-      );
-    }
+    await _bundleDesktopOnnxRuntime(
+      input: input,
+      output: output,
+      targetOS: targetOS,
+      repoRoot: Directory.fromUri(input.packageRoot.resolve('../..')).path,
+      prebuiltDir: prebuiltDir,
+      requiredInBundle: true,
+    );
   }
 }
 
-Future<void> _bundleOptionalWindowsOnnxRuntime({
+Future<void> _bundleDesktopOnnxRuntime({
   required BuildInput input,
   required BuildOutputBuilder output,
+  required OS targetOS,
   required String repoRoot,
   String? prebuiltDir,
+  bool requiredInBundle = false,
 }) async {
+  final fileName = switch (targetOS) {
+    OS.windows => 'onnxruntime.dll',
+    OS.linux => 'libonnxruntime.so',
+    OS.macOS => 'libonnxruntime.dylib',
+    _ => '',
+  };
+  final targetSubdir = switch (targetOS) {
+    OS.windows => 'windows-x64',
+    OS.linux => 'linux-x64',
+    OS.macOS => 'macos-arm64',
+    _ => '',
+  };
+  if (fileName.isEmpty) return;
+
   final envDir = Platform.environment['ONNXRUNTIME_BIN_DIR']?.trim();
   final candidates = <String>[
-    if (envDir != null && envDir.isNotEmpty) envDir,
-    '$repoRoot${Platform.pathSeparator}third_party${Platform.pathSeparator}onnxruntime${Platform.pathSeparator}windows-x64',
     if (prebuiltDir != null && prebuiltDir.isNotEmpty) prebuiltDir,
+    if (envDir != null && envDir.isNotEmpty) envDir,
+    '$repoRoot${Platform.pathSeparator}third_party${Platform.pathSeparator}onnxruntime${Platform.pathSeparator}$targetSubdir',
   ];
   for (final dir in candidates) {
-    final dllFile = File('$dir${Platform.pathSeparator}onnxruntime.dll');
-    if (await dllFile.exists()) {
+    final libFile = File('$dir${Platform.pathSeparator}$fileName');
+    if (await libFile.exists()) {
       await _copyAndAddCodeAsset(
         input: input,
         output: output,
         srcDir: dir,
-        fileName: 'onnxruntime.dll',
+        fileName: fileName,
         assetName: 'onnxruntime',
         missingHint: '',
       );
       return;
     }
+  }
+  if (requiredInBundle) {
+    throw StateError(
+      'Prebuilt ONNX Runtime library not found ($fileName) in ONAS_PREBUILT_DIR ($prebuiltDir).',
+    );
   }
 }
 
@@ -152,22 +179,6 @@ Future<void> _bundleDynamicAudiocppAssets({
     missingHint:
         'Set AUDIOCPP_BIN_DIR (or ONAS_PREBUILT_DIR) to the directory containing $libName.',
   );
-
-  if (targetOS == OS.android) {
-    for (final runtimeLib in const ['libc++_shared.so', 'libomp.so']) {
-      final runtimeSrc = File('$binDir${Platform.pathSeparator}$runtimeLib');
-      if (await runtimeSrc.exists()) {
-        await _copyAndAddCodeAsset(
-          input: input,
-          output: output,
-          srcDir: binDir,
-          fileName: runtimeLib,
-          assetName: runtimeLib,
-          missingHint: '',
-        );
-      }
-    }
-  }
 }
 
 Future<void> _copyAndAddCodeAsset({

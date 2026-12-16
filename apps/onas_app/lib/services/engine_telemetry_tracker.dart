@@ -27,12 +27,6 @@ class PrefetchBudget {
 
   int get targetRealMs => targetRealSeconds * 1000;
 
-  static const PrefetchBudget remoteDefault = PrefetchBudget(
-    targetRealSeconds: 18,
-    minUtterances: 2,
-    maxUtterances: 6,
-  );
-
   static const PrefetchBudget localNormal = PrefetchBudget(
     targetRealSeconds: 20,
     minUtterances: 2,
@@ -112,10 +106,8 @@ class EngineTelemetryTracker extends ChangeNotifier {
   double? get avgRtf =>
       _totalAudioMs > 0 ? (_totalSynthMs / _totalAudioMs) : null;
 
-  /// Resolves the hybrid time-budgeted lookahead window for the active provider
-  /// mode and weighted `avgRtf`.
-  PrefetchBudget effectivePrefetchBudget({required bool isRemoteMode}) {
-    if (isRemoteMode) return PrefetchBudget.remoteDefault;
+  /// Resolves the hybrid time-budgeted lookahead window from weighted `avgRtf`.
+  PrefetchBudget effectivePrefetchBudget() {
     if (_policy == PlaybackSynthesisPolicy.alwaysStream) {
       return PrefetchBudget.localNormal;
     }
@@ -129,8 +121,7 @@ class EngineTelemetryTracker extends ChangeNotifier {
   }
 
   /// Adaptive lookahead window size for streaming chapters.
-  int get effectiveLookaheadCount =>
-      effectivePrefetchBudget(isRemoteMode: false).minUtterances;
+  int get effectiveLookaheadCount => effectivePrefetchBudget().minUtterances;
 
   /// Whether uncached chapters should be pre-rendered to a chapter archive before
   /// starting playback.

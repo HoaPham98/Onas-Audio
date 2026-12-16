@@ -10,7 +10,9 @@ status: stable
 # Monorepo Architecture: Flutter + FRB v2 + `onas-core`
 
 ## Context
-Onas (*Sách Nói*) is an offline, on-device audiobook application where users upload EPUB files, manage a local library, and stream chapters using `VieNeu-TTS v3 Turbo` without network access.
+Onas (*Sách Nói*) is a strictly offline, on-device audiobook application where users upload EPUB files, manage a local library, and synthesize/play chapters on-device without network TTS dependencies:
+- **Mobile (`android`, `ios`)**: Runs **`ViPocket-TTS v1`** (`onnx/vipocket_tts_v1_fp16.onnx`, 24 kHz) via ONNX Runtime 1.22.0 (`load-dynamic` on Android; static `system` linking on iOS), without compiling or linking `third_party/audio.cpp`.
+- **Desktop (`windows`, `linux`, `macos`)**: Runs both **`VieNeu-TTS v3 Turbo`** (`third_party/audio.cpp` Q8_0 GGUF, 48 kHz) and **`ViPocket-TTS v1`** (`onnx/vipocket_tts_v1_fp32.onnx`, 24 kHz).
 
 ## Monorepo Layout
 

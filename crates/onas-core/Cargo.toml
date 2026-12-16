@@ -9,12 +9,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
-sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", tag = "v0.11.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 unicode-normalization = "0.1"
 vipocket-phonemizer = { git = "https://github.com/HoaPham98/vipocket-phonemizer", tag = "v0.1.1" }
 
-[target.'cfg(any(target_os = "windows", target_os = "android"))'.dependencies]
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", tag = "v0.11.0", default-features = false }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))'.dependencies]
 ort = { version = "2.0.0-rc.10", default-features = false, features = ["load-dynamic"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+ort = { version = "2.0.0-rc.10", default-features = false }

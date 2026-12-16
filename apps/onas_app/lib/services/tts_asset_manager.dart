@@ -40,23 +40,44 @@ class TtsAssetManifest {
 
   static const String modelUrl =
       'https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/main/gguf/vieneu-v3-turbo-q8_0.gguf';
-  static const String viPocketModelUrl =
+  static const String viPocketFp16ModelUrl =
       'https://huggingface.co/mahpaoh/ViPocket-TTS-v1/resolve/main/onnx/vipocket_tts_v1_fp16.onnx';
+  static const String viPocketFp32ModelUrl =
+      'https://huggingface.co/mahpaoh/ViPocket-TTS-v1/resolve/main/onnx/vipocket_tts_v1_fp32.onnx';
+  static const String viPocketModelUrl = viPocketFp16ModelUrl;
   static const String g2pDictUrl =
       'https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin';
   static const String pr234VoicesJsonUrl =
       'https://github.com/pnnbao97/VieNeu-TTS/raw/34b1d4495aace58fd5caed6ca36146396129ec2d/src/vieneu/assets/voices_v3_turbo.json';
   static const String voicePresetKey = 'Ngọc Huyền';
 
-  static const TtsAssetDescriptor viPocketModelEntry = TtsAssetDescriptor(
+  static const TtsAssetDescriptor viPocketFp16ModelEntry = TtsAssetDescriptor(
     id: 'vipocket_model',
     label: 'ViPocket-TTS v1 FP16 ONNX',
     relativePath: 'models/vipocket_tts_v1_fp16.onnx',
-    defaultUrl: viPocketModelUrl,
+    defaultUrl: viPocketFp16ModelUrl,
     expectedBytes: 21201948,
     sha256:
         '3842a6720ca1b8c25627ed8d0dc0d66bbdedc4c1658ac8fadda8429dca762cee',
   );
+
+  static const TtsAssetDescriptor viPocketFp32ModelEntry = TtsAssetDescriptor(
+    id: 'vipocket_model',
+    label: 'ViPocket-TTS v1 FP32 ONNX',
+    relativePath: 'models/vipocket_tts_v1_fp32.onnx',
+    defaultUrl: viPocketFp32ModelUrl,
+    expectedBytes: 41953251,
+    sha256:
+        '59ad422fe305af5e42459b025567fef4bdb010505fe6d6078fad2ae5f2e78c0d',
+  );
+
+  static TtsAssetDescriptor get viPocketModelEntry =>
+      viPocketModelEntryForPlatform();
+
+  static TtsAssetDescriptor viPocketModelEntryForPlatform({bool? isMobile}) {
+    final mobile = isMobile ?? (Platform.isAndroid || Platform.isIOS);
+    return mobile ? viPocketFp16ModelEntry : viPocketFp32ModelEntry;
+  }
 
   static const List<TtsAssetDescriptor> entries = [
     TtsAssetDescriptor(
@@ -100,12 +121,18 @@ class TtsAssetManifest {
   static int get totalExpectedBytes =>
       entries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
 
-  static List<TtsAssetDescriptor> entriesForEngine(LocalTtsEngineKind engine) {
+  static List<TtsAssetDescriptor> entriesForEngine(
+    LocalTtsEngineKind engine, {
+    bool? isMobile,
+  }) {
     switch (engine) {
       case LocalTtsEngineKind.vieNeuV3Turbo:
         return entries;
       case LocalTtsEngineKind.viPocketV1:
-        return <TtsAssetDescriptor>[viPocketModelEntry, entries[1]];
+        return <TtsAssetDescriptor>[
+          viPocketModelEntryForPlatform(isMobile: isMobile),
+          entries[1],
+        ];
     }
   }
 
