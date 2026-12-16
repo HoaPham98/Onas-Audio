@@ -271,7 +271,7 @@ jobs:
                 IOS_LIB=$(find ort-xcf -name "*onnxruntime*.a" -type f | head -n 1)
               fi
               test -n "$IOS_LIB"
-              cp "$IOS_LIB" ort-bin/libonnxruntime.a
+              lipo "$IOS_LIB" -thin arm64 -output ort-bin/libonnxruntime.a 2>/dev/null || cp "$IOS_LIB" ort-bin/libonnxruntime.a
               ;;
           esac
 
@@ -298,12 +298,14 @@ jobs:
         shell: bash
         run: |
           export AUDIOCPP_BIN_DIR="${{ github.workspace }}/audiocpp-bin"
+          ln -sf libaudiocpp.so "${AUDIOCPP_BIN_DIR}/libaudiocpp.so.0"
           export LD_LIBRARY_PATH="${AUDIOCPP_BIN_DIR}:${LD_LIBRARY_PATH:-}"
           cargo test --manifest-path crates/onas-core/Cargo.toml
           cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
           mkdir -p native-out
           cp "target/${{ matrix.rust_target }}/release/libonas_core.so" native-out/
           cp audiocpp-bin/libaudiocpp.so native-out/
+          ln -sf libaudiocpp.so native-out/libaudiocpp.so.0
           cp ort-bin/libonnxruntime.so native-out/
 
       - name: Build and test crates/onas-core (macOS arm64)
@@ -311,12 +313,14 @@ jobs:
         shell: bash
         run: |
           export AUDIOCPP_BIN_DIR="${{ github.workspace }}/audiocpp-bin"
+          ln -sf libaudiocpp.dylib "${AUDIOCPP_BIN_DIR}/libaudiocpp.0.dylib"
           export DYLD_LIBRARY_PATH="${AUDIOCPP_BIN_DIR}:${DYLD_LIBRARY_PATH:-}"
           cargo test --manifest-path crates/onas-core/Cargo.toml
           cargo build --manifest-path crates/onas-core/Cargo.toml --release --target ${{ matrix.rust_target }}
           mkdir -p native-out
           cp "target/${{ matrix.rust_target }}/release/libonas_core.dylib" native-out/
           cp audiocpp-bin/libaudiocpp.dylib native-out/
+          ln -sf libaudiocpp.dylib native-out/libaudiocpp.0.dylib
           cp ort-bin/libonnxruntime.dylib native-out/
 
       - name: Build crates/onas-core (Android arm64, ViPocket-TTS only)
