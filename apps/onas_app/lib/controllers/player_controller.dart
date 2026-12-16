@@ -47,6 +47,8 @@ class PlayerController extends ChangeNotifier {
     OpenAiRemoteTtsClient? remoteClient,
     TtsProviderMode Function()? providerModeProvider,
     RemoteTtsConfig Function()? remoteConfigProvider,
+    String Function()? localVoiceIdProvider,
+    int Function()? sampleRateProvider,
     Future<void> Function(String voiceId)? onRemoteVoiceChanged,
   }) : _cacheManager = cacheManager,
        _audioPlayer = audioPlayer,
@@ -55,6 +57,7 @@ class PlayerController extends ChangeNotifier {
        _telemetryTracker = telemetryTracker,
        _providerModeProvider = providerModeProvider,
        _remoteConfigProvider = remoteConfigProvider,
+       _localVoiceIdProvider = localVoiceIdProvider,
        _onRemoteVoiceChanged = onRemoteVoiceChanged,
        _speed = initialSpeed.clamp(0.8, 2.0),
        _selectedVoice =
@@ -72,6 +75,7 @@ class PlayerController extends ChangeNotifier {
         repository: _repository,
         cacheManager: cacheManager,
         voiceIdProvider: () => effectiveVoiceId,
+        sampleRateProvider: sampleRateProvider,
         assetRootResolver: assetRootResolver,
         telemetryTracker: _telemetryTracker,
         synthesisScheduler: synthesisScheduler,
@@ -109,6 +113,7 @@ class PlayerController extends ChangeNotifier {
   final EngineTelemetryTracker? _telemetryTracker;
   final TtsProviderMode Function()? _providerModeProvider;
   final RemoteTtsConfig Function()? _remoteConfigProvider;
+  final String Function()? _localVoiceIdProvider;
   final Future<void> Function(String voiceId)? _onRemoteVoiceChanged;
   ChapterPlaybackCoordinator? _coordinator;
 
@@ -163,7 +168,7 @@ class PlayerController extends ChangeNotifier {
       final cfg = _remoteConfigProvider?.call();
       if (cfg != null) return cfg.namespacedVoiceId;
     }
-    return voiceIdForPreset(_selectedVoice);
+    return _localVoiceIdProvider?.call() ?? voiceIdForPreset(_selectedVoice);
   }
 
   List<({String id, String title, String? subtitle})> get availableVoices {

@@ -164,10 +164,16 @@ class AudioCacheManager {
     return p.join(dir.path, fileName);
   }
 
-  Future<String> buildSilenceWavPath(int durationMs) async {
+  Future<String> buildSilenceWavPath(
+    int durationMs, {
+    int sampleRate = 48000,
+  }) async {
     final root = await _cacheRootProvider();
     await root.create(recursive: true);
-    return p.join(root.path, 'silence_${durationMs}ms.wav');
+    final fileName = sampleRate == 48000
+        ? 'silence_${durationMs}ms.wav'
+        : 'silence_${durationMs}ms_${sampleRate}hz.wav';
+    return p.join(root.path, fileName);
   }
 
   Future<UtteranceAudioCacheData?> lookupUtteranceCache({

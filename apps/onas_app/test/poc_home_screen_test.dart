@@ -53,6 +53,9 @@ void main() {
         phase: EnginePhase.uninitialized,
         threads: 4,
         buildVersion: 'dev',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
     when(
@@ -66,6 +69,9 @@ void main() {
         phase: EnginePhase.ready,
         threads: 4,
         buildVersion: 'dev',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
     when(
@@ -191,6 +197,9 @@ void main() {
         phase: EnginePhase.uninitialized,
         threads: 4,
         buildVersion: '0.1.0',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
     when(
@@ -205,6 +214,9 @@ void main() {
         assetRoot: 'assets/vieneu',
         threads: 4,
         buildVersion: '0.1.0',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
 
@@ -241,6 +253,9 @@ void main() {
         phase: EnginePhase.uninitialized,
         threads: 4,
         buildVersion: '0.1.0',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
 

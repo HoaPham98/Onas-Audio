@@ -10,7 +10,8 @@ import '../services/audio_player_backend.dart';
 import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
 import '../services/openai_remote_tts_client.dart';
-import '../src/rust/engine.dart' show ComputeBackendPreference;
+import '../src/rust/engine.dart'
+    show ComputeBackendPreference, LocalTtsEngineKind;
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
 import 'onas_database.dart' hide Chapter, Sentence;
@@ -35,6 +36,11 @@ class PersistedAppSettings {
     this.telemetryLastTtfaMs,
     this.ttsComputeBackend = ComputeBackendPreference.cpu,
     this.ttsThreads = 4,
+    this.localTtsEngine = LocalTtsEngineKind.vieNeuV3Turbo,
+    this.localTtsVoice = 'ngoc_huyen',
+    this.viPocketNoiseScale = 0.667,
+    this.viPocketLengthScale = 1.0,
+    this.viPocketNoiseScaleW = 0.45,
     this.ttsProviderMode = TtsProviderMode.local,
     this.remoteBaseUrl = '',
     this.remoteApiKey = '',
@@ -62,6 +68,11 @@ class PersistedAppSettings {
   final double? telemetryLastTtfaMs;
   final ComputeBackendPreference ttsComputeBackend;
   final int ttsThreads;
+  final LocalTtsEngineKind localTtsEngine;
+  final String localTtsVoice;
+  final double viPocketNoiseScale;
+  final double viPocketLengthScale;
+  final double viPocketNoiseScaleW;
   final TtsProviderMode ttsProviderMode;
   final String remoteBaseUrl;
   final String remoteApiKey;
@@ -105,6 +116,11 @@ class AudiobookRepository {
   static const _kTelemetryLastTtfa = 'telemetryLastTtfaMs';
   static const _kTtsComputeBackend = 'ttsComputeBackend';
   static const _kTtsThreads = 'ttsThreads';
+  static const _kLocalTtsEngine = 'localTtsEngine';
+  static const _kLocalTtsVoice = 'localTtsVoice';
+  static const _kViPocketNoiseScale = 'viPocketNoiseScale';
+  static const _kViPocketLengthScale = 'viPocketLengthScale';
+  static const _kViPocketNoiseScaleW = 'viPocketNoiseScaleW';
   static const _kTtsProviderMode = 'ttsProviderMode';
   static const _kRemoteBaseUrl = 'remoteBaseUrl';
   static const _kRemoteApiKey = 'remoteApiKey';
@@ -558,6 +574,30 @@ class AudiobookRepository {
     final ttsThreads = specs.clampThreads(
       rawThreads ?? specs.recommendedThreads,
     );
+    final rawLocalEngine = map[_kLocalTtsEngine];
+    final localTtsEngine =
+        (rawLocalEngine == 'kokoroViWeb' || rawLocalEngine == 'kokoroViLite')
+        ? LocalTtsEngineKind.viPocketV1
+        : LocalTtsEngineKind.values.firstWhere(
+            (e) => e.name == rawLocalEngine,
+            orElse: () => LocalTtsEngineKind.vieNeuV3Turbo,
+          );
+    final rawLocalVoice = map[_kLocalTtsVoice]?.trim() ?? '';
+    final localTtsVoice = localTtsEngine == LocalTtsEngineKind.viPocketV1
+        ? 'vipocket_v1'
+        : (rawLocalVoice.isNotEmpty ? rawLocalVoice : 'ngoc_huyen');
+    final viPocketNoiseScale =
+        (double.tryParse(map[_kViPocketNoiseScale] ?? '') ?? 0.667)
+            .clamp(0.0, 5.0)
+            .toDouble();
+    final viPocketLengthScale =
+        (double.tryParse(map[_kViPocketLengthScale] ?? '') ?? 1.0)
+            .clamp(0.25, 4.0)
+            .toDouble();
+    final viPocketNoiseScaleW =
+        (double.tryParse(map[_kViPocketNoiseScaleW] ?? '') ?? 0.45)
+            .clamp(0.0, 5.0)
+            .toDouble();
     final ttsProviderMode = TtsProviderMode.values.firstWhere(
       (m) => m.name == map[_kTtsProviderMode],
       orElse: () => TtsProviderMode.local,
@@ -592,6 +632,11 @@ class AudiobookRepository {
       telemetryLastTtfaMs: telemetryLastTtfaMs,
       ttsComputeBackend: ttsComputeBackend,
       ttsThreads: ttsThreads,
+      localTtsEngine: localTtsEngine,
+      localTtsVoice: localTtsVoice,
+      viPocketNoiseScale: viPocketNoiseScale,
+      viPocketLengthScale: viPocketLengthScale,
+      viPocketNoiseScaleW: viPocketNoiseScaleW,
       ttsProviderMode: ttsProviderMode,
       remoteBaseUrl: map[_kRemoteBaseUrl] ?? '',
       remoteApiKey: map[_kRemoteApiKey] ?? '',
@@ -656,6 +701,22 @@ class AudiobookRepository {
 
   Future<void> saveTtsThreads(int threads) =>
       _putSetting(_kTtsThreads, threads.toString());
+
+  Future<void> saveLocalTtsEngine(LocalTtsEngineKind engine) =>
+      _putSetting(_kLocalTtsEngine, engine.name);
+
+  Future<void> saveLocalTtsVoice(String voice) =>
+      _putSetting(_kLocalTtsVoice, voice.trim());
+
+  Future<void> saveViPocketScales({
+    required double noiseScale,
+    required double lengthScale,
+    required double noiseScaleW,
+  }) async {
+    await _putSetting(_kViPocketNoiseScale, noiseScale.toStringAsFixed(3));
+    await _putSetting(_kViPocketLengthScale, lengthScale.toStringAsFixed(3));
+    await _putSetting(_kViPocketNoiseScaleW, noiseScaleW.toStringAsFixed(3));
+  }
 
   Future<void> saveTtsProviderMode(TtsProviderMode mode) =>
       _putSetting(_kTtsProviderMode, mode.name);

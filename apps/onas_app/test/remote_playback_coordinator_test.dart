@@ -139,6 +139,9 @@ void main() {
         phase: EnginePhase.uninitialized,
         threads: 4,
         buildVersion: '0.5.0',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
   });

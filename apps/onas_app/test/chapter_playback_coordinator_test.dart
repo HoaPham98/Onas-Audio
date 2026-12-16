@@ -165,6 +165,9 @@ EngineStatus _status(EnginePhase phase) => EngineStatus(
   threads: 4,
   buildVersion: '0.5.0',
   lastError: null,
+  activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+  activeVoice: 'ngoc_huyen',
+  sampleRate: 48000,
 );
 
 void main() {

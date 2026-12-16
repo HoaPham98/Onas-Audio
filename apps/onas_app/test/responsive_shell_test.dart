@@ -39,6 +39,9 @@ TtsController _createStubTtsController() {
       phase: EnginePhase.uninitialized,
       threads: 4,
       buildVersion: '0.5.0',
+      activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+      activeVoice: 'ngoc_huyen',
+      sampleRate: 48000,
     ),
   );
   return TtsController(mock);
@@ -505,6 +508,9 @@ void main() {
           buildVersion: 'dev',
           activeBackend: 'cpu',
           backendFallbackReason: null,
+          activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+          activeVoice: 'ngoc_huyen',
+          sampleRate: 48000,
         );
         when(mockSpeech.getStatus()).thenAnswer((_) async => nextStatus);
         when(
@@ -523,6 +529,9 @@ void main() {
               buildVersion: 'dev',
               activeBackend: 'cpu',
               backendFallbackReason: 'vkCreateInstance failed',
+              activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+              activeVoice: 'ngoc_huyen',
+              sampleRate: 48000,
             );
           }
           return nextStatus;

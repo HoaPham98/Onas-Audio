@@ -86,8 +86,11 @@ Future<void> main() async {
     cacheManager: cacheManager,
     telemetryTracker: telemetryTracker,
     assetRootResolver: assetManager.resolveAssetRoot,
+    localAssetRootResolver: assetManager.resolveAssetRootForEngine,
     threadsProvider: () => settings.ttsThreads,
     backendProvider: () => settings.ttsComputeBackend,
+    localEngineProvider: () => ttsController.localEngine,
+    localVoiceProvider: () => ttsController.localVoice,
     remoteClient: remoteClient,
     providerModeProvider: () => ttsController.providerMode,
     remoteConfigProvider: () => ttsController.remoteConfig,
@@ -102,8 +105,20 @@ Future<void> main() async {
     deviceSpecs: deviceSpecs,
     initialThreads: settings.ttsThreads,
     initialComputeBackend: settings.ttsComputeBackend,
+    initialLocalEngine: settings.localTtsEngine,
+    initialLocalVoice: settings.localTtsVoice,
+    initialViPocketScales: ViPocketScales(
+      noiseScale: settings.viPocketNoiseScale,
+      lengthScale: settings.viPocketLengthScale,
+      noiseScaleW: settings.viPocketNoiseScaleW,
+    ),
     onComputeBackendChanged: repo.saveTtsComputeBackend,
     onThreadsChanged: repo.saveTtsThreads,
+    onLocalEngineChanged: repo.saveLocalTtsEngine,
+    onLocalVoiceChanged: repo.saveLocalTtsVoice,
+    onViPocketScalesChanged: repo.saveViPocketScales,
+    onLocalVoiceOrEngineChanged: () =>
+        playerController.onProviderOrRemoteConfigChanged(),
     remoteClient: remoteClient,
     initialProviderMode: settings.ttsProviderMode,
     initialRemoteConfig: settings.toRemoteTtsConfig(),
@@ -137,6 +152,10 @@ Future<void> main() async {
     remoteClient: remoteClient,
     providerModeProvider: () => ttsController.providerMode,
     remoteConfigProvider: () => ttsController.remoteConfig,
+    localVoiceIdProvider: () => ttsController.effectiveLocalCacheVoiceId,
+    sampleRateProvider: () => ttsController.isRemoteMode
+        ? ttsController.remoteConfig.sampleRate
+        : ttsController.activeSampleRate,
     onRemoteVoiceChanged: (voiceId) async {
       final updated = ttsController.remoteConfig.copyWith(voice: voiceId);
       await ttsController.updateRemoteConfig(updated);
@@ -149,6 +168,9 @@ Future<void> main() async {
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
     voiceIdProvider: () => playerController.effectiveVoiceId,
+    sampleRateProvider: () => ttsController.isRemoteMode
+        ? ttsController.remoteConfig.sampleRate
+        : ttsController.activeSampleRate,
     assetRootResolver: assetManager.resolveAssetRoot,
     providerModeProvider: () => ttsController.providerMode,
   );

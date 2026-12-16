@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/services/openai_remote_tts_client.dart';
+import 'package:onas_app/src/rust/engine.dart';
 
 void main() {
   late OnasDatabase db;
@@ -100,6 +101,29 @@ void main() {
         RemoteVoiceOption(id: 'valid_id', name: 'valid_id'),
       ]);
       expect(loaded.remoteSampleRate, 24000);
+    });
+
+    test('persists and restores localTtsEngine and ViPocket scales', () async {
+      final initial = await repo.loadAppSettings();
+      expect(initial.localTtsEngine, LocalTtsEngineKind.vieNeuV3Turbo);
+      expect(initial.localTtsVoice, 'ngoc_huyen');
+      expect(initial.viPocketNoiseScale, closeTo(0.667, 1e-6));
+      expect(initial.viPocketLengthScale, closeTo(1.0, 1e-6));
+      expect(initial.viPocketNoiseScaleW, closeTo(0.45, 1e-6));
+
+      await repo.saveLocalTtsEngine(LocalTtsEngineKind.viPocketV1);
+      await repo.saveViPocketScales(
+        noiseScale: 0.55,
+        lengthScale: 1.15,
+        noiseScaleW: 0.40,
+      );
+
+      final loaded = await repo.loadAppSettings();
+      expect(loaded.localTtsEngine, LocalTtsEngineKind.viPocketV1);
+      expect(loaded.localTtsVoice, 'vipocket_v1');
+      expect(loaded.viPocketNoiseScale, closeTo(0.55, 1e-3));
+      expect(loaded.viPocketLengthScale, closeTo(1.15, 1e-3));
+      expect(loaded.viPocketNoiseScaleW, closeTo(0.40, 1e-3));
     });
   });
 }

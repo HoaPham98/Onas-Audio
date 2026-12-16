@@ -25,6 +25,7 @@ class ChapterPlaybackCoordinator {
     required AudiobookRepository repository,
     required AudioCacheManager cacheManager,
     String Function()? voiceIdProvider,
+    int Function()? sampleRateProvider,
     Future<String> Function()? assetRootResolver,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
@@ -46,6 +47,7 @@ class ChapterPlaybackCoordinator {
        _repository = repository,
        _cacheManager = cacheManager,
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
+       _sampleRateProvider = sampleRateProvider,
        _assetRootResolver = assetRootResolver,
        _telemetryTracker = telemetryTracker,
        _remoteClient = remoteClient,
@@ -73,6 +75,7 @@ class ChapterPlaybackCoordinator {
   final AudiobookRepository _repository;
   final AudioCacheManager _cacheManager;
   final String Function() _voiceIdProvider;
+  final int Function()? _sampleRateProvider;
   final Future<String> Function()? _assetRootResolver;
   final EngineTelemetryTracker? _telemetryTracker;
   final OpenAiRemoteTtsClient? _remoteClient;
@@ -832,14 +835,22 @@ class ChapterPlaybackCoordinator {
     );
   }
 
+  int get _activeSampleRate =>
+      _sampleRateProvider?.call() ??
+      (_isRemoteMode ? (_remoteConfigProvider?.call().sampleRate ?? 24000) : 48000);
+
   Future<String> _ensureSilenceWav(int durationMs) async {
     final safeMs = durationMs <= 0 ? 500 : durationMs;
-    final path = await _cacheManager.buildSilenceWavPath(safeMs);
+    final sampleRate = _activeSampleRate;
+    final path = await _cacheManager.buildSilenceWavPath(
+      safeMs,
+      sampleRate: sampleRate,
+    );
     if (!File(path).existsSync()) {
       await _speech.writeSilenceWav(
         outputPath: path,
         durationMs: safeMs,
-        sampleRate: 48000,
+        sampleRate: sampleRate,
       );
     }
     return path;
@@ -1333,6 +1344,7 @@ class ChapterPlaybackCoordinator {
         voiceId: voiceId,
         packingSignature: sig,
         utterances: utterances,
+        defaultSampleRate: _activeSampleRate,
       ),
     );
     unawaited(onChapterFinished?.call());
@@ -1824,6 +1836,7 @@ class ChapterPlaybackCoordinator {
         voiceId: voiceId,
         packingSignature: packingSignature,
         utterances: utterances,
+        defaultSampleRate: _activeSampleRate,
       );
     } finally {
       _isPrerenderingArchive = false;

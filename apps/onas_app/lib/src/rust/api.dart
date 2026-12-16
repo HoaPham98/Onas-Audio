@@ -8,14 +8,29 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'vipocket_onnx.dart';
+
 // These functions are ignored because they are not marked as `pub`: `engine`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> defaultAssetRoot() =>
     RustLib.instance.api.crateApiDefaultAssetRoot();
 
+Future<void> setVipocketScales({required ViPocketScales scales}) =>
+    RustLib.instance.api.crateApiSetVipocketScales(scales: scales);
+
 Future<AssetStatus> checkAssets({required String assetRoot}) =>
     RustLib.instance.api.crateApiCheckAssets(assetRoot: assetRoot);
+
+Future<AssetStatus> checkAssetsForEngine({
+  required String assetRoot,
+  required LocalTtsEngineKind engineKind,
+  required String voiceId,
+}) => RustLib.instance.api.crateApiCheckAssetsForEngine(
+  assetRoot: assetRoot,
+  engineKind: engineKind,
+  voiceId: voiceId,
+);
 
 Future<EngineStatus> getStatus() => RustLib.instance.api.crateApiGetStatus();
 
@@ -27,6 +42,20 @@ Future<EngineStatus> initEngine({
   assetRoot: assetRoot,
   threads: threads,
   backend: backend,
+);
+
+Future<EngineStatus> initEngineWithOptions({
+  required String assetRoot,
+  required int threads,
+  required ComputeBackendPreference backend,
+  required LocalTtsEngineKind engineKind,
+  required String voiceId,
+}) => RustLib.instance.api.crateApiInitEngineWithOptions(
+  assetRoot: assetRoot,
+  threads: threads,
+  backend: backend,
+  engineKind: engineKind,
+  voiceId: voiceId,
 );
 
 Stream<EngineStatus> subscribeStatus() =>

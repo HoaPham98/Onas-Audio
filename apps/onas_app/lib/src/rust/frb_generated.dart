@@ -15,6 +15,8 @@ import 'frb_generated.io.dart'
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'vipocket_onnx.dart';
+
 /// Main entrypoint of the Rust API
 class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   @internal
@@ -68,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1198992348;
+  int get rustContentHash => 122226852;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -84,6 +86,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<AssetStatus> crateApiCheckAssets({required String assetRoot});
 
+  Future<AssetStatus> crateApiCheckAssetsForEngine({
+    required String assetRoot,
+    required LocalTtsEngineKind engineKind,
+    required String voiceId,
+  });
+
   Future<String> crateApiDefaultAssetRoot();
 
   Future<EngineStatus> crateApiGetStatus();
@@ -94,11 +102,21 @@ abstract class RustLibApi extends BaseApi {
     required ComputeBackendPreference backend,
   });
 
+  Future<EngineStatus> crateApiInitEngineWithOptions({
+    required String assetRoot,
+    required int threads,
+    required ComputeBackendPreference backend,
+    required LocalTtsEngineKind engineKind,
+    required String voiceId,
+  });
+
   Future<MergedChapterInfo> crateApiMergeChapterWav({
     required List<MergeSegmentRequest> segments,
     required String outputPath,
     required int defaultSampleRate,
   });
+
+  Future<void> crateApiSetVipocketScales({required ViPocketScales scales});
 
   Stream<StreamingMetricsEvent> crateApiSubscribeMetrics();
 
@@ -181,6 +199,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "check_assets", argNames: ["assetRoot"]);
 
   @override
+  Future<AssetStatus> crateApiCheckAssetsForEngine({
+    required String assetRoot,
+    required LocalTtsEngineKind engineKind,
+    required String voiceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(assetRoot, serializer);
+          sse_encode_local_tts_engine_kind(engineKind, serializer);
+          sse_encode_String(voiceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_asset_status,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCheckAssetsForEngineConstMeta,
+        argValues: [assetRoot, engineKind, voiceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCheckAssetsForEngineConstMeta =>
+      const TaskConstMeta(
+        debugName: "check_assets_for_engine",
+        argNames: ["assetRoot", "engineKind", "voiceId"],
+      );
+
+  @override
   Future<String> crateApiDefaultAssetRoot() {
     return handler.executeNormal(
       NormalTask(
@@ -189,7 +244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -216,7 +271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -250,7 +305,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -271,6 +326,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<EngineStatus> crateApiInitEngineWithOptions({
+    required String assetRoot,
+    required int threads,
+    required ComputeBackendPreference backend,
+    required LocalTtsEngineKind engineKind,
+    required String voiceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(assetRoot, serializer);
+          sse_encode_i_32(threads, serializer);
+          sse_encode_compute_backend_preference(backend, serializer);
+          sse_encode_local_tts_engine_kind(engineKind, serializer);
+          sse_encode_String(voiceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_engine_status,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiInitEngineWithOptionsConstMeta,
+        argValues: [assetRoot, threads, backend, engineKind, voiceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiInitEngineWithOptionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "init_engine_with_options",
+        argNames: ["assetRoot", "threads", "backend", "engineKind", "voiceId"],
+      );
+
+  @override
   Future<MergedChapterInfo> crateApiMergeChapterWav({
     required List<MergeSegmentRequest> segments,
     required String outputPath,
@@ -286,7 +382,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -307,6 +403,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiSetVipocketScales({required ViPocketScales scales}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_vi_pocket_scales(scales, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSetVipocketScalesConstMeta,
+        argValues: [scales],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetVipocketScalesConstMeta => const TaskConstMeta(
+    debugName: "set_vipocket_scales",
+    argNames: ["scales"],
+  );
+
+  @override
   Stream<StreamingMetricsEvent> crateApiSubscribeMetrics() {
     final sink = RustStreamSink<StreamingMetricsEvent>();
     unawaited(
@@ -318,7 +444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 7,
+              funcId: 10,
               port: port_,
             );
           },
@@ -350,7 +476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 8,
+              funcId: 11,
               port: port_,
             );
           },
@@ -386,7 +512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -422,7 +548,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -510,6 +636,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViPocketScales dco_decode_box_autoadd_vi_pocket_scales(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_vi_pocket_scales(raw);
+  }
+
+  @protected
   WavCacheInfo dco_decode_box_autoadd_wav_cache_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_wav_cache_info(raw);
@@ -544,8 +676,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EngineStatus dco_decode_engine_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return EngineStatus(
       phase: dco_decode_engine_phase(arr[0]),
       assetRoot: dco_decode_opt_String(arr[1]),
@@ -554,7 +686,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       activeBackend: dco_decode_opt_String(arr[4]),
       backendFallbackReason: dco_decode_opt_String(arr[5]),
       lastError: dco_decode_opt_String(arr[6]),
+      activeEngine: dco_decode_local_tts_engine_kind(arr[7]),
+      activeVoice: dco_decode_String(arr[8]),
+      sampleRate: dco_decode_u_32(arr[9]),
     );
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -597,6 +738,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  LocalTtsEngineKind dco_decode_local_tts_engine_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return LocalTtsEngineKind.values[raw as int];
   }
 
   @protected
@@ -686,6 +833,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViPocketScales dco_decode_vi_pocket_scales(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ViPocketScales(
+      noiseScale: dco_decode_f_32(arr[0]),
+      lengthScale: dco_decode_f_32(arr[1]),
+      noiseScaleW: dco_decode_f_32(arr[2]),
+    );
+  }
+
+  @protected
   WavCacheInfo dco_decode_wav_cache_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -772,6 +932,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViPocketScales sse_decode_box_autoadd_vi_pocket_scales(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_vi_pocket_scales(deserializer));
+  }
+
+  @protected
   WavCacheInfo sse_decode_box_autoadd_wav_cache_info(
     SseDeserializer deserializer,
   ) {
@@ -820,6 +988,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_activeBackend = sse_decode_opt_String(deserializer);
     var var_backendFallbackReason = sse_decode_opt_String(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
+    var var_activeEngine = sse_decode_local_tts_engine_kind(deserializer);
+    var var_activeVoice = sse_decode_String(deserializer);
+    var var_sampleRate = sse_decode_u_32(deserializer);
     return EngineStatus(
       phase: var_phase,
       assetRoot: var_assetRoot,
@@ -828,7 +999,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       activeBackend: var_activeBackend,
       backendFallbackReason: var_backendFallbackReason,
       lastError: var_lastError,
+      activeEngine: var_activeEngine,
+      activeVoice: var_activeVoice,
+      sampleRate: var_sampleRate,
     );
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
   }
 
   @protected
@@ -890,6 +1070,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  LocalTtsEngineKind sse_decode_local_tts_engine_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return LocalTtsEngineKind.values[inner];
   }
 
   @protected
@@ -1005,6 +1194,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViPocketScales sse_decode_vi_pocket_scales(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_noiseScale = sse_decode_f_32(deserializer);
+    var var_lengthScale = sse_decode_f_32(deserializer);
+    var var_noiseScaleW = sse_decode_f_32(deserializer);
+    return ViPocketScales(
+      noiseScale: var_noiseScale,
+      lengthScale: var_lengthScale,
+      noiseScaleW: var_noiseScaleW,
+    );
+  }
+
+  @protected
   WavCacheInfo sse_decode_wav_cache_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_filePath = sse_decode_String(deserializer);
@@ -1100,6 +1302,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_vi_pocket_scales(
+    ViPocketScales self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_vi_pocket_scales(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_wav_cache_info(
     WavCacheInfo self,
     SseSerializer serializer,
@@ -1144,6 +1355,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.activeBackend, serializer);
     sse_encode_opt_String(self.backendFallbackReason, serializer);
     sse_encode_opt_String(self.lastError, serializer);
+    sse_encode_local_tts_engine_kind(self.activeEngine, serializer);
+    sse_encode_String(self.activeVoice, serializer);
+    sse_encode_u_32(self.sampleRate, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
   }
 
   @protected
@@ -1202,6 +1422,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_local_tts_engine_kind(
+    LocalTtsEngineKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -1296,6 +1525,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_vi_pocket_scales(
+    ViPocketScales self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.noiseScale, serializer);
+    sse_encode_f_32(self.lengthScale, serializer);
+    sse_encode_f_32(self.noiseScaleW, serializer);
   }
 
   @protected

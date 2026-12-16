@@ -42,8 +42,23 @@ class TtsController extends ChangeNotifier {
     DeviceComputeSpecs? deviceSpecs,
     int? initialThreads,
     ComputeBackendPreference initialComputeBackend = ComputeBackendPreference.cpu,
+    LocalTtsEngineKind initialLocalEngine = LocalTtsEngineKind.vieNeuV3Turbo,
+    String initialLocalVoice = 'ngoc_huyen',
+    ViPocketScales initialViPocketScales = const ViPocketScales(
+      noiseScale: 0.667,
+      lengthScale: 1.0,
+      noiseScaleW: 0.45,
+    ),
     Future<void> Function(ComputeBackendPreference)? onComputeBackendChanged,
     Future<void> Function(int)? onThreadsChanged,
+    Future<void> Function(LocalTtsEngineKind)? onLocalEngineChanged,
+    Future<void> Function(String)? onLocalVoiceChanged,
+    Future<void> Function({
+      required double noiseScale,
+      required double lengthScale,
+      required double noiseScaleW,
+    })? onViPocketScalesChanged,
+    Future<void> Function()? onLocalVoiceOrEngineChanged,
     OpenAiRemoteTtsClient? remoteClient,
     TtsProviderMode initialProviderMode = TtsProviderMode.local,
     RemoteTtsConfig initialRemoteConfig = const RemoteTtsConfig(),
@@ -56,8 +71,18 @@ class TtsController extends ChangeNotifier {
        _telemetryTracker = telemetryTracker ?? EngineTelemetryTracker(),
        _deviceSpecs = deviceSpecs ?? DeviceComputeSpecs.detect(),
        _computeBackend = initialComputeBackend,
+       _localEngine = initialLocalEngine,
+       _localVoice = _normalizeVoiceForEngine(
+         initialLocalEngine,
+         initialLocalVoice,
+       ),
+       _viPocketScales = initialViPocketScales,
        _onComputeBackendChanged = onComputeBackendChanged,
        _onThreadsChanged = onThreadsChanged,
+       _onLocalEngineChanged = onLocalEngineChanged,
+       _onLocalVoiceChanged = onLocalVoiceChanged,
+       _onViPocketScalesChanged = onViPocketScalesChanged,
+       _onLocalVoiceOrEngineChanged = onLocalVoiceOrEngineChanged,
        _remoteClient = remoteClient,
        _providerMode = initialProviderMode,
        _remoteConfig = initialRemoteConfig,
@@ -76,6 +101,10 @@ class TtsController extends ChangeNotifier {
     _synthesisScheduler.configureComputeProviders(
       threadsProvider: () => _threads,
       backendProvider: () => _computeBackend,
+      localEngineProvider: () => _localEngine,
+      localVoiceProvider: () => _localVoice,
+      localAssetRootResolver: (engine) =>
+          _assetManager.resolveAssetRootForEngine(engine),
     );
     _synthesisScheduler.configureRemoteProvider(
       remoteClient: _remoteClient,
@@ -99,6 +128,14 @@ class TtsController extends ChangeNotifier {
   final Future<void> Function(ComputeBackendPreference)?
   _onComputeBackendChanged;
   final Future<void> Function(int)? _onThreadsChanged;
+  final Future<void> Function(LocalTtsEngineKind)? _onLocalEngineChanged;
+  final Future<void> Function(String)? _onLocalVoiceChanged;
+  final Future<void> Function({
+    required double noiseScale,
+    required double lengthScale,
+    required double noiseScaleW,
+  })? _onViPocketScalesChanged;
+  final Future<void> Function()? _onLocalVoiceOrEngineChanged;
   final Future<void> Function(TtsProviderMode)? _onProviderModeChanged;
   final Future<void> Function(RemoteTtsConfig)? _onRemoteConfigChanged;
   final Future<void> Function()? _onRemoteVoiceOrProviderChanged;
@@ -106,6 +143,9 @@ class TtsController extends ChangeNotifier {
   OpenAiRemoteTtsClient? _remoteClient;
   AudioPlayerEngine _audioPlayerEngine;
   ComputeBackendPreference _computeBackend;
+  LocalTtsEngineKind _localEngine;
+  String _localVoice;
+  ViPocketScales _viPocketScales;
   TtsProviderMode _providerMode;
   RemoteTtsConfig _remoteConfig;
   bool _isFetchingRemoteCatalog = false;
@@ -119,6 +159,27 @@ class TtsController extends ChangeNotifier {
   EngineTelemetryTracker get telemetryTracker => _telemetryTracker;
   DeviceComputeSpecs get deviceSpecs => _deviceSpecs;
   ComputeBackendPreference get computeBackend => _computeBackend;
+  LocalTtsEngineKind get localEngine => _localEngine;
+  String get localVoice => _localVoice;
+  ViPocketScales get viPocketScales => _viPocketScales;
+  List<String> get availableLocalVoices => switch (_localEngine) {
+    LocalTtsEngineKind.vieNeuV3Turbo => const <String>['ngoc_huyen'],
+    LocalTtsEngineKind.viPocketV1 => const <String>['vipocket_v1'],
+  };
+  String get effectiveLocalCacheVoiceId => switch (_localEngine) {
+    LocalTtsEngineKind.vieNeuV3Turbo => 'ngoc_huyen',
+    LocalTtsEngineKind.viPocketV1 =>
+      'vipocket_v1:n${_viPocketScales.noiseScale.toStringAsFixed(3)}'
+          '_l${_viPocketScales.lengthScale.toStringAsFixed(3)}'
+          '_w${_viPocketScales.noiseScaleW.toStringAsFixed(3)}',
+  };
+  int get activeSampleRate {
+    if (_engineStatus.sampleRate > 0 &&
+        _engineStatus.activeEngine == _localEngine) {
+      return _engineStatus.sampleRate;
+    }
+    return _localEngine == LocalTtsEngineKind.vieNeuV3Turbo ? 48000 : 24000;
+  }
   TtsProviderMode get providerMode => _providerMode;
   RemoteTtsConfig get remoteConfig => _remoteConfig;
   bool get isRemoteMode => _providerMode == TtsProviderMode.remoteOpenAi;
@@ -137,6 +198,9 @@ class TtsController extends ChangeNotifier {
     phase: EnginePhase.uninitialized,
     threads: 4,
     buildVersion: 'unknown',
+    activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+    activeVoice: 'ngoc_huyen',
+    sampleRate: 48000,
   );
   StreamingMetricsEvent? _metrics;
   String _phonemesPreview = '(waiting)';
@@ -196,8 +260,9 @@ class TtsController extends ChangeNotifier {
     );
 
     try {
-      _assetRoot = await _assetManager.resolveAssetRoot();
+      _assetRoot = await _assetManager.resolveAssetRootForEngine(_localEngine);
       await verifyAssets(_assetRoot);
+      await _service.setViPocketScales(_viPocketScales);
       _engineStatus = await _service.getStatus();
       _telemetryTracker.setActiveBackend(_engineStatus.activeBackend);
     } catch (err) {
@@ -315,8 +380,9 @@ class TtsController extends ChangeNotifier {
   Future<bool> downloadAssets({String? baseUrl}) async {
     final target = _assetRoot.isNotEmpty
         ? _assetRoot
-        : await _assetManager.resolveAssetRoot();
+        : await _assetManager.resolveAssetRootForEngine(_localEngine);
     final ok = await _assetManager.downloadMissingAssets(
+      engine: _localEngine,
       targetRoot: target,
       baseUrlOverride: baseUrl,
     );
@@ -327,19 +393,113 @@ class TtsController extends ChangeNotifier {
   Future<void> deleteDownloadedAssets() async {
     final target = _assetRoot.isNotEmpty
         ? _assetRoot
-        : await _assetManager.resolveAssetRoot();
-    await _assetManager.deleteDownloadedAssets(targetRoot: target);
+        : await _assetManager.resolveAssetRootForEngine(_localEngine);
+    await _assetManager.deleteDownloadedAssets(
+      engine: _localEngine,
+      targetRoot: target,
+    );
     await verifyAssets(target);
   }
 
   Future<void> verifyAssets(String root) async {
     _assetRoot = root.trim();
     try {
-      _assetStatus = await _service.checkAssets(_assetRoot);
+      _assetStatus = await _assetManager.checkAssetsForEngine(
+        engine: _localEngine,
+        voiceId: _localVoice,
+        customRoot: _assetRoot,
+      );
     } catch (err) {
       _appendLog('checkAssets failed: $err');
     }
     notifyListeners();
+  }
+
+  /// Re-resolves the local asset root for the active engine and refreshes
+  /// on-disk readiness.
+  Future<void> refreshLocalAssets() async {
+    try {
+      _assetRoot = await _assetManager.resolveAssetRootForEngine(_localEngine);
+    } catch (err) {
+      _appendLog('resolveAssetRootForEngine failed: $err');
+    }
+    await verifyAssets(_assetRoot);
+  }
+
+  static String _normalizeVoiceForEngine(
+    LocalTtsEngineKind engine,
+    String voice,
+  ) {
+    switch (engine) {
+      case LocalTtsEngineKind.vieNeuV3Turbo:
+        return 'ngoc_huyen';
+      case LocalTtsEngineKind.viPocketV1:
+        return 'vipocket_v1';
+    }
+  }
+
+  Future<void> setLocalEngine(LocalTtsEngineKind engine) async {
+    if (_localEngine == engine) return;
+    await stop();
+    final wasInitialized = _engineStatus.phase == EnginePhase.ready;
+    _localEngine = engine;
+    final nextVoice = _normalizeVoiceForEngine(engine, _localVoice);
+    final voiceChanged = nextVoice != _localVoice;
+    _localVoice = nextVoice;
+    _telemetryTracker.reset();
+    _assetRoot = await _assetManager.resolveAssetRootForEngine(engine);
+    await verifyAssets(_assetRoot);
+    await _onLocalEngineChanged?.call(engine);
+    if (voiceChanged) {
+      await _onLocalVoiceChanged?.call(_localVoice);
+    }
+    await _onLocalVoiceOrEngineChanged?.call();
+    if (wasInitialized && (_assetStatus?.allReady ?? false)) {
+      await initializeEngine(_assetRoot, forceReinit: true);
+    }
+  }
+
+  Future<void> setViPocketScales({
+    double? noiseScale,
+    double? lengthScale,
+    double? noiseScaleW,
+  }) async {
+    final next = ViPocketScales(
+      noiseScale: (noiseScale ?? _viPocketScales.noiseScale).clamp(0.0, 5.0),
+      lengthScale: (lengthScale ?? _viPocketScales.lengthScale).clamp(0.25, 4.0),
+      noiseScaleW: (noiseScaleW ?? _viPocketScales.noiseScaleW).clamp(0.0, 5.0),
+    );
+    if (next == _viPocketScales) return;
+    _viPocketScales = next;
+    notifyListeners();
+    await _service.setViPocketScales(next);
+    await _onViPocketScalesChanged?.call(
+      noiseScale: next.noiseScale,
+      lengthScale: next.lengthScale,
+      noiseScaleW: next.noiseScaleW,
+    );
+    await _onLocalVoiceOrEngineChanged?.call();
+  }
+
+  Future<void> resetViPocketScales() => setViPocketScales(
+    noiseScale: 0.667,
+    lengthScale: 1.0,
+    noiseScaleW: 0.45,
+  );
+
+  Future<void> setLocalVoice(String voice) async {
+    final normalized = _normalizeVoiceForEngine(_localEngine, voice);
+    if (_localVoice == normalized) return;
+    await stop();
+    final wasInitialized = _engineStatus.phase == EnginePhase.ready;
+    _localVoice = normalized;
+    _telemetryTracker.reset();
+    await verifyAssets(_assetRoot);
+    await _onLocalVoiceChanged?.call(normalized);
+    await _onLocalVoiceOrEngineChanged?.call();
+    if (wasInitialized && (_assetStatus?.allReady ?? false)) {
+      await initializeEngine(_assetRoot, forceReinit: true);
+    }
   }
 
   Future<void> setThreads(int value) async {
@@ -386,17 +546,26 @@ class TtsController extends ChangeNotifier {
       buildVersion: _engineStatus.buildVersion,
       activeBackend: _engineStatus.activeBackend,
       backendFallbackReason: _engineStatus.backendFallbackReason,
+      activeEngine: _engineStatus.activeEngine,
+      activeVoice: _engineStatus.activeVoice,
+      sampleRate: _engineStatus.sampleRate,
     );
     notifyListeners();
 
     try {
       final shouldReinit =
-          forceReinit || wasReady || _telemetryTracker.activeBackend != null;
+          forceReinit ||
+          wasReady ||
+          _telemetryTracker.activeBackend != null ||
+          _engineStatus.activeEngine != _localEngine ||
+          _engineStatus.activeVoice != _localVoice;
       final ready = shouldReinit
           ? await _synthesisScheduler.reinitEngine(
               assetRoot: _assetRoot,
               threads: _threads,
               backend: _computeBackend,
+              engine: _localEngine,
+              voiceId: _localVoice,
               onBackendDetected: _telemetryTracker.setActiveBackend,
               onStatusResolved: (status) => _engineStatus = status,
             )
@@ -404,6 +573,8 @@ class TtsController extends ChangeNotifier {
               assetRoot: _assetRoot,
               threads: _threads,
               backend: _computeBackend,
+              engine: _localEngine,
+              voiceId: _localVoice,
               onBackendDetected: _telemetryTracker.setActiveBackend,
               onStatusResolved: (status) => _engineStatus = status,
             );

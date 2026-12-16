@@ -53,6 +53,9 @@ void main() {
         phase: EnginePhase.uninitialized,
         threads: 4,
         buildVersion: 'dev',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
     when(mockPlayer.positionStream).thenAnswer((_) => posStream.stream);
@@ -105,6 +108,9 @@ void main() {
         phase: EnginePhase.ready,
         threads: 4,
         buildVersion: 'dev',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       ),
     );
 
@@ -124,6 +130,9 @@ void main() {
           phase: EnginePhase.synthesizing,
           threads: 4,
           buildVersion: 'dev',
+          activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+          activeVoice: 'ngoc_huyen',
+          sampleRate: 48000,
         ),
       );
       metricsStream.add(
@@ -142,6 +151,9 @@ void main() {
           phase: EnginePhase.ready,
           threads: 4,
           buildVersion: 'dev',
+          activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+          activeVoice: 'ngoc_huyen',
+          sampleRate: 48000,
         ),
       );
       return rust_api.WavCacheInfo(
@@ -211,6 +223,9 @@ void main() {
         threads: t,
         buildVersion: 'dev',
         activeBackend: b == ComputeBackendPreference.gpu ? 'vulkan' : 'cpu',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
       );
     });
 
@@ -239,5 +254,77 @@ void main() {
         backend: ComputeBackendPreference.gpu,
       ),
     ).called(1);
+  });
+
+  test('setLocalEngine and setLocalVoice namespace cache voiceId, update sample rate, and persist', () async {
+    final savedEngines = <LocalTtsEngineKind>[];
+    final savedVoices = <String>[];
+    var voiceOrEngineNotified = 0;
+
+    final customCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      onLocalEngineChanged: (e) async => savedEngines.add(e),
+      onLocalVoiceChanged: (v) async => savedVoices.add(v),
+      onLocalVoiceOrEngineChanged: () async => voiceOrEngineNotified++,
+    );
+    addTearDown(customCtrl.dispose);
+
+    when(mockService.setViPocketScales(any)).thenAnswer((_) async {});
+    when(
+      mockService.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((_) async => makeAssetStatus(allReady: true));
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final v = inv.namedArguments[#voiceId] as String;
+      return EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: r'D:\assets\vieneu',
+        threads: 4,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: v,
+        sampleRate: eng == LocalTtsEngineKind.vieNeuV3Turbo ? 48000 : 24000,
+      );
+    });
+
+    await customCtrl.bootstrap();
+    expect(customCtrl.effectiveLocalCacheVoiceId, 'ngoc_huyen');
+    expect(customCtrl.activeSampleRate, 48000);
+
+    await customCtrl.setLocalEngine(LocalTtsEngineKind.viPocketV1);
+    expect(savedEngines, [LocalTtsEngineKind.viPocketV1]);
+    expect(customCtrl.localVoice, 'vipocket_v1');
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v1:n0.667_l1.000_w0.450',
+    );
+    expect(customCtrl.activeSampleRate, 24000);
+
+    await customCtrl.setViPocketScales(lengthScale: 1.15);
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v1:n0.667_l1.150_w0.450',
+    );
+
+    await customCtrl.resetViPocketScales();
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v1:n0.667_l1.000_w0.450',
+    );
+    expect(voiceOrEngineNotified, 3);
   });
 }

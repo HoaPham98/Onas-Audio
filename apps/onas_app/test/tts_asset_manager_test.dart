@@ -520,6 +520,9 @@ class _FakeSpeechEngineService extends Fake implements SpeechEngineService {
   Future<String> defaultAssetRoot() async => devRoot;
 
   @override
+  Future<void> setViPocketScales(ViPocketScales scales) async {}
+
+  @override
   Stream<EngineStatus> subscribeStatus() => const Stream.empty();
 
   @override
@@ -530,7 +533,17 @@ class _FakeSpeechEngineService extends Fake implements SpeechEngineService {
     phase: EnginePhase.uninitialized,
     threads: 4,
     buildVersion: 'test',
+    activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+    activeVoice: 'ngoc_huyen',
+    sampleRate: 48000,
   );
+
+  @override
+  Future<AssetStatus> checkAssetsForEngine({
+    required String assetRoot,
+    required LocalTtsEngineKind engine,
+    required String voiceId,
+  }) => checkAssets(assetRoot);
 
   @override
   Future<AssetStatus> checkAssets(String assetRoot) async {

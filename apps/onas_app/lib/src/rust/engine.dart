@@ -85,6 +85,9 @@ class EngineStatus {
   final String? activeBackend;
   final String? backendFallbackReason;
   final String? lastError;
+  final LocalTtsEngineKind activeEngine;
+  final String activeVoice;
+  final int sampleRate;
 
   const EngineStatus({
     required this.phase,
@@ -94,6 +97,9 @@ class EngineStatus {
     this.activeBackend,
     this.backendFallbackReason,
     this.lastError,
+    required this.activeEngine,
+    required this.activeVoice,
+    required this.sampleRate,
   });
 
   @override
@@ -104,7 +110,10 @@ class EngineStatus {
       buildVersion.hashCode ^
       activeBackend.hashCode ^
       backendFallbackReason.hashCode ^
-      lastError.hashCode;
+      lastError.hashCode ^
+      activeEngine.hashCode ^
+      activeVoice.hashCode ^
+      sampleRate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -117,8 +126,13 @@ class EngineStatus {
           buildVersion == other.buildVersion &&
           activeBackend == other.activeBackend &&
           backendFallbackReason == other.backendFallbackReason &&
-          lastError == other.lastError;
+          lastError == other.lastError &&
+          activeEngine == other.activeEngine &&
+          activeVoice == other.activeVoice &&
+          sampleRate == other.sampleRate;
 }
+
+enum LocalTtsEngineKind { vieNeuV3Turbo, viPocketV1 }
 
 class StreamingMetricsEvent {
   final String phase;

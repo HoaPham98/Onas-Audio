@@ -16,6 +16,8 @@ apps/onas_app/.metadata
 # Large model & dictionary assets (fetched via scripts/fetch_assets.py)
 assets/vieneu/models/
 assets/vieneu/g2p/
+assets/kokoro/
+third_party/onnxruntime/
 
 # Android release signing secrets
 *.jks

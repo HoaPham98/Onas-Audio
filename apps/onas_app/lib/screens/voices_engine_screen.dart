@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/player_controller.dart';
@@ -8,6 +10,7 @@ import '../services/engine_telemetry_tracker.dart';
 import '../services/openai_remote_tts_client.dart';
 import '../services/speech_service.dart';
 import '../services/tts_asset_manager.dart';
+import '../src/rust/engine.dart';
 import '../theme/onas_theme.dart';
 import '../widgets/prerender_queue_card.dart';
 import 'poc_home_screen.dart';
@@ -21,16 +24,20 @@ class VoicesEngineScreen extends StatelessWidget {
     required this.themeController,
     required this.playerController,
     this.preRenderQueueController,
+    this.supportsViPocketLocalEngine,
   });
 
   final TtsController ttsController;
   final ThemeController themeController;
   final PlayerController playerController;
   final PreRenderQueueController? preRenderQueueController;
+  final bool? supportsViPocketLocalEngine;
 
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
+    final showViPocketLocalEngine =
+        supportsViPocketLocalEngine ?? (Platform.isWindows || Platform.isAndroid);
 
     return ListView(
       key: const PageStorageKey<String>('voices_engine_list'),
@@ -102,55 +109,64 @@ class VoicesEngineScreen extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final opt in const [
-                                (ThemeMode.system, 'Hệ thống'),
-                                (ThemeMode.light, 'Sáng'),
-                                (ThemeMode.dark, 'Tối'),
-                              ])
-                                ChoiceChip(
-                                  label: Text(opt.$2),
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.padded,
-                                  selected: themeController.themeMode == opt.$1,
-                                  onSelected: (_) =>
-                                      themeController.setThemeMode(opt.$1),
-                                ),
-                            ],
-                          )
-                        else
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: SegmentedButton<ThemeMode>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: ThemeMode.system,
-                                  icon: Icon(Icons.brightness_auto_rounded),
-                                  label: Text('Hệ thống'),
-                                ),
-                                ButtonSegment(
-                                  value: ThemeMode.light,
-                                  icon: Icon(Icons.light_mode_rounded),
-                                  label: Text('Sáng'),
-                                ),
-                                ButtonSegment(
-                                  value: ThemeMode.dark,
-                                  icon: Icon(Icons.dark_mode_rounded),
-                                  label: Text('Tối'),
-                                ),
-                              ],
-                              selected: {themeController.themeMode},
-                              onSelectionChanged: (modes) {
-                                if (modes.isNotEmpty) {
-                                  themeController.setThemeMode(modes.first);
-                                }
-                              },
-                            ),
-                          ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final useWrap =
+                                constraints.maxWidth < 400 ||
+                                MediaQuery.textScalerOf(context).scale(1.0) >
+                                    1.3;
+                            if (useWrap) {
+                              return Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final opt in const [
+                                    (ThemeMode.system, 'Hệ thống'),
+                                    (ThemeMode.light, 'Sáng'),
+                                    (ThemeMode.dark, 'Tối'),
+                                  ])
+                                    ChoiceChip(
+                                      label: Text(opt.$2),
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      selected:
+                                          themeController.themeMode == opt.$1,
+                                      onSelected: (_) =>
+                                          themeController.setThemeMode(opt.$1),
+                                    ),
+                                ],
+                              );
+                            }
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: SegmentedButton<ThemeMode>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: ThemeMode.system,
+                                    icon: Icon(Icons.brightness_auto_rounded),
+                                    label: Text('Hệ thống'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.light,
+                                    icon: Icon(Icons.light_mode_rounded),
+                                    label: Text('Sáng'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.dark,
+                                    icon: Icon(Icons.dark_mode_rounded),
+                                    label: Text('Tối'),
+                                  ),
+                                ],
+                                selected: {themeController.themeMode},
+                                onSelectionChanged: (modes) {
+                                  if (modes.isNotEmpty) {
+                                    themeController.setThemeMode(modes.first);
+                                  }
+                                },
+                              ),
+                            );
+                          },
+                        ),
                         const SizedBox(height: 12),
                         Semantics(
                           header: true,
@@ -254,6 +270,13 @@ class VoicesEngineScreen extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (showViPocketLocalEngine) ...[
+                  const SizedBox(height: 16),
+                  _LocalEngineCard(
+                    ttsController: ttsController,
+                    palette: palette,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _OfflineAssetDownloadCard(ttsController: ttsController),
               ],
@@ -782,12 +805,17 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: ListenableBuilder(
-          listenable: manager,
+          listenable: Listenable.merge([widget.ttsController, manager]),
           builder: (context, _) {
             final phase = manager.phase;
             final isBusy = manager.isDownloading;
             final isReady = manager.isReady;
-            final totalMb = _formatMb(manager.totalBytes);
+            final activeExpectedBytes = isBusy
+                ? manager.totalBytes
+                : TtsAssetManifest.entriesForEngine(
+                    widget.ttsController.localEngine,
+                  ).fold<int>(0, (sum, e) => sum + e.expectedBytes);
+            final totalMb = _formatMb(activeExpectedBytes);
             final downloadedMb = _formatMb(manager.downloadedBytes);
 
             final String statusText;
@@ -914,6 +942,191 @@ class _OfflineAssetDownloadCardState extends State<_OfflineAssetDownloadCard> {
   }
 }
 
+class _LocalEngineCard extends StatelessWidget {
+  const _LocalEngineCard({
+    required this.ttsController,
+    required this.palette,
+  });
+
+  final TtsController ttsController;
+  final OnasPalette palette;
+
+  static String _engineChipLabel(LocalTtsEngineKind engine) => switch (engine) {
+    LocalTtsEngineKind.vieNeuV3Turbo => 'VieNeu v3 Turbo (48 kHz)',
+    LocalTtsEngineKind.viPocketV1 => 'ViPocket-TTS v1 (24 kHz)',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final activeEngine = ttsController.localEngine;
+    final scales = ttsController.viPocketScales;
+
+    return Card(
+      key: const Key('localEngineSelectorCard'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'ENGINE OFFLINE',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: palette.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, constraints) => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final engine in LocalTtsEngineKind.values)
+                    ChoiceChip(
+                      key: Key('localEngineChip_${engine.name}'),
+                      label: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (constraints.maxWidth - 48).clamp(
+                            120.0,
+                            double.infinity,
+                          ),
+                        ),
+                        child: Text(_engineChipLabel(engine), softWrap: true),
+                      ),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      selected: activeEngine == engine,
+                      onSelected: ttsController.isBusy
+                          ? null
+                          : (_) => ttsController.setLocalEngine(engine),
+                    ),
+                ],
+              ),
+            ),
+            if (activeEngine == LocalTtsEngineKind.viPocketV1) ...[
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'THAM SỐ VIPOCKET-TTS V1',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: palette.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('resetViPocketScalesButton'),
+                    onPressed: ttsController.isBusy
+                        ? null
+                        : ttsController.resetViPocketScales,
+                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                    label: const Text('Mặc định'),
+                  ),
+                ],
+              ),
+              _ScaleSliderRow(
+                sliderKey: const Key('viPocketNoiseScaleSlider'),
+                label: 'Noise scale (độ biến thiên)',
+                value: scales.noiseScale,
+                min: 0.0,
+                max: 1.5,
+                divisions: 30,
+                enabled: !ttsController.isBusy,
+                onChanged: (v) => ttsController.setViPocketScales(noiseScale: v),
+              ),
+              _ScaleSliderRow(
+                sliderKey: const Key('viPocketLengthScaleSlider'),
+                label: 'Length scale (độ dài / chậm)',
+                value: scales.lengthScale,
+                min: 0.5,
+                max: 2.0,
+                divisions: 30,
+                enabled: !ttsController.isBusy,
+                onChanged: (v) => ttsController.setViPocketScales(lengthScale: v),
+              ),
+              _ScaleSliderRow(
+                sliderKey: const Key('viPocketNoiseScaleWSlider'),
+                label: 'Noise scale W (nhịp điệu)',
+                value: scales.noiseScaleW,
+                min: 0.0,
+                max: 1.5,
+                divisions: 30,
+                enabled: !ttsController.isBusy,
+                onChanged: (v) => ttsController.setViPocketScales(noiseScaleW: v),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScaleSliderRow extends StatelessWidget {
+  const _ScaleSliderRow({
+    required this.sliderKey,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Key sliderKey;
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = value.clamp(min, max).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            Text(
+              clamped.toStringAsFixed(3),
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
+        ),
+        Semantics(
+          label: label,
+          value: clamped.toStringAsFixed(3),
+          child: Slider(
+            key: sliderKey,
+            value: clamped,
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: enabled ? onChanged : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _EngineTelemetryCard extends StatelessWidget {
   const _EngineTelemetryCard({
     required this.ttsController,
@@ -942,6 +1155,7 @@ class _EngineTelemetryCard extends StatelessWidget {
         final backendLabel = switch (backend) {
           'vulkan' => 'Vulkan (GPU)',
           'metal' => 'Metal (GPU)',
+          'onnx_cpu' || 'onnx' => 'ONNX CPU',
           'cpu' => isFallbackCpu ? 'CPU (Fallback)' : 'CPU',
           _ =>
             status.phase == EnginePhase.ready
@@ -1012,9 +1226,13 @@ class _EngineTelemetryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                _TtsProviderSelector(
-                  ttsController: ttsController,
-                  palette: palette,
+                Semantics(
+                  container: true,
+                  label: 'Nguồn tổng hợp giọng đọc (TTS)',
+                  child: _TtsProviderSelector(
+                    ttsController: ttsController,
+                    palette: palette,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -1067,7 +1285,10 @@ class _EngineTelemetryCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'audio.cpp ${status.buildVersion} · ${status.threads} luồng',
+                      ttsController.localEngine ==
+                              LocalTtsEngineKind.vieNeuV3Turbo
+                          ? 'audio.cpp ${status.buildVersion} · ${status.threads} luồng'
+                          : 'ONNX Runtime · ${ttsController.activeSampleRate ~/ 1000} kHz · ${status.threads} luồng',
                       style: Theme.of(
                         context,
                       ).textTheme.bodySmall?.copyWith(color: palette.primary),
@@ -1082,10 +1303,12 @@ class _EngineTelemetryCard extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 16,
-                          color: palette.warning,
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.warning_amber_rounded,
+                            size: 16,
+                            color: palette.warning,
+                          ),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -1112,65 +1335,74 @@ class _EngineTelemetryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
-                  Wrap(
-                    key: const Key('computeBackendToggle'),
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('CPU'),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        selected:
-                            ttsController.computeBackend ==
-                            ComputeBackendPreference.cpu,
-                        onSelected: ttsController.isBusy
-                            ? null
-                            : (_) => ttsController.setComputeBackend(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final useWrap =
+                        constraints.maxWidth < 400 ||
+                        MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+                    if (useWrap) {
+                      return Wrap(
+                        key: const Key('computeBackendToggle'),
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('CPU'),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            selected:
+                                ttsController.computeBackend ==
                                 ComputeBackendPreference.cpu,
-                              ),
-                      ),
-                      ChoiceChip(
-                        label: Text(specs.platformGpuLabel),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        selected:
-                            ttsController.computeBackend ==
-                            ComputeBackendPreference.gpu,
-                        onSelected: ttsController.isBusy
-                            ? null
-                            : (_) => ttsController.setComputeBackend(
+                            onSelected: ttsController.isBusy
+                                ? null
+                                : (_) => ttsController.setComputeBackend(
+                                    ComputeBackendPreference.cpu,
+                                  ),
+                          ),
+                          ChoiceChip(
+                            label: Text(specs.platformGpuLabel),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            selected:
+                                ttsController.computeBackend ==
                                 ComputeBackendPreference.gpu,
-                              ),
+                            onSelected: ttsController.isBusy
+                                ? null
+                                : (_) => ttsController.setComputeBackend(
+                                    ComputeBackendPreference.gpu,
+                                  ),
+                          ),
+                        ],
+                      );
+                    }
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<ComputeBackendPreference>(
+                        key: const Key('computeBackendToggle'),
+                        segments: [
+                          const ButtonSegment(
+                            value: ComputeBackendPreference.cpu,
+                            icon: Icon(Icons.memory_rounded),
+                            label: Text('CPU'),
+                          ),
+                          ButtonSegment(
+                            value: ComputeBackendPreference.gpu,
+                            icon: const Icon(Icons.bolt_rounded),
+                            label: Text(specs.platformGpuLabel),
+                          ),
+                        ],
+                        selected: {ttsController.computeBackend},
+                        onSelectionChanged: ttsController.isBusy
+                            ? null
+                            : (selected) {
+                                if (selected.isNotEmpty) {
+                                  ttsController.setComputeBackend(
+                                    selected.first,
+                                  );
+                                }
+                              },
                       ),
-                    ],
-                  )
-                else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<ComputeBackendPreference>(
-                      key: const Key('computeBackendToggle'),
-                      segments: [
-                        const ButtonSegment(
-                          value: ComputeBackendPreference.cpu,
-                          icon: Icon(Icons.memory_rounded),
-                          label: Text('CPU'),
-                        ),
-                        ButtonSegment(
-                          value: ComputeBackendPreference.gpu,
-                          icon: const Icon(Icons.bolt_rounded),
-                          label: Text(specs.platformGpuLabel),
-                        ),
-                      ],
-                      selected: {ttsController.computeBackend},
-                      onSelectionChanged: ttsController.isBusy
-                          ? null
-                          : (selected) {
-                              if (selected.isNotEmpty) {
-                                ttsController.setComputeBackend(selected.first);
-                              }
-                            },
-                    ),
-                  ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -1282,38 +1514,46 @@ class _EngineTelemetryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (MediaQuery.textScalerOf(context).scale(1.0) > 1.3)
-                  Wrap(
-                    key: const Key('synthesisPolicyToggle'),
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final p in PlaybackSynthesisPolicy.values)
-                        ChoiceChip(
-                          label: Text(p.label),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          selected: tracker.policy == p,
-                          onSelected: (_) => tracker.setPolicy(p),
-                        ),
-                    ],
-                  )
-                else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<PlaybackSynthesisPolicy>(
-                      key: const Key('synthesisPolicyToggle'),
-                      segments: [
-                        for (final p in PlaybackSynthesisPolicy.values)
-                          ButtonSegment(value: p, label: Text(p.label)),
-                      ],
-                      selected: {tracker.policy},
-                      onSelectionChanged: (selected) {
-                        if (selected.isNotEmpty) {
-                          tracker.setPolicy(selected.first);
-                        }
-                      },
-                    ),
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final useWrap =
+                        constraints.maxWidth < 400 ||
+                        MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+                    if (useWrap) {
+                      return Wrap(
+                        key: const Key('synthesisPolicyToggle'),
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final p in PlaybackSynthesisPolicy.values)
+                            ChoiceChip(
+                              label: Text(p.label),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              selected: tracker.policy == p,
+                              onSelected: (_) => tracker.setPolicy(p),
+                            ),
+                        ],
+                      );
+                    }
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<PlaybackSynthesisPolicy>(
+                        key: const Key('synthesisPolicyToggle'),
+                        segments: [
+                          for (final p in PlaybackSynthesisPolicy.values)
+                            ButtonSegment(value: p, label: Text(p.label)),
+                        ],
+                        selected: {tracker.policy},
+                        onSelectionChanged: (selected) {
+                          if (selected.isNotEmpty) {
+                            tracker.setPolicy(selected.first);
+                          }
+                        },
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Tự động: <0.85x phát ngay · 0.85–1.3x đệm sâu · >=1.3x tạo trước',
@@ -1429,44 +1669,50 @@ class _TelemetryStatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: palette.background,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: palette.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: palette.primary,
-                fontWeight: FontWeight.w700,
-              ),
+    final card = Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: palette.primary,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 4),
-            Text(
-              value,
-              style: OnasTheme.tabular(
-                Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700) ??
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: OnasTheme.tabular(
+              Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700) ??
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: subtitleColor),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: subtitleColor),
+          ),
+        ],
       ),
     );
+    if (value == '—') {
+      return Semantics(
+        container: true,
+        label: '$label: $subtitle',
+        child: ExcludeSemantics(child: card),
+      );
+    }
+    return MergeSemantics(child: card);
   }
 }

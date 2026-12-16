@@ -45,6 +45,8 @@ class _InitJob {
     this.assetRoot,
     this.threads,
     this.backend,
+    this.engine,
+    this.voiceId,
     this.forceReinit = false,
     required this.onBufferingChanged,
     required this.onBackendDetected,
@@ -54,6 +56,8 @@ class _InitJob {
   final String? assetRoot;
   final int? threads;
   final ComputeBackendPreference? backend;
+  final LocalTtsEngineKind? engine;
+  final String? voiceId;
   final bool forceReinit;
   final void Function(bool buffering, bool initializing)? onBufferingChanged;
   final void Function(String? backend)? onBackendDetected;
@@ -116,8 +120,11 @@ class SynthesisScheduler {
     AudioCacheManager? cacheManager,
     EngineTelemetryTracker? telemetryTracker,
     Future<String> Function()? assetRootResolver,
+    Future<String> Function(LocalTtsEngineKind engine)? localAssetRootResolver,
     int Function()? threadsProvider,
     ComputeBackendPreference Function()? backendProvider,
+    LocalTtsEngineKind Function()? localEngineProvider,
+    String Function()? localVoiceProvider,
     OpenAiRemoteTtsClient? remoteClient,
     TtsProviderMode Function()? providerModeProvider,
     RemoteTtsConfig Function()? remoteConfigProvider,
@@ -125,8 +132,11 @@ class SynthesisScheduler {
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
        _assetRootResolver = assetRootResolver,
+       _localAssetRootResolver = localAssetRootResolver,
        _threadsProvider = threadsProvider,
        _backendProvider = backendProvider,
+       _localEngineProvider = localEngineProvider,
+       _localVoiceProvider = localVoiceProvider,
        _remoteClient = remoteClient,
        _providerModeProvider = providerModeProvider,
        _remoteConfigProvider = remoteConfigProvider;
@@ -135,8 +145,11 @@ class SynthesisScheduler {
   final AudioCacheManager? _cacheManager;
   final EngineTelemetryTracker? _telemetryTracker;
   final Future<String> Function()? _assetRootResolver;
+  Future<String> Function(LocalTtsEngineKind engine)? _localAssetRootResolver;
   int Function()? _threadsProvider;
   ComputeBackendPreference Function()? _backendProvider;
+  LocalTtsEngineKind Function()? _localEngineProvider;
+  String Function()? _localVoiceProvider;
   OpenAiRemoteTtsClient? _remoteClient;
   TtsProviderMode Function()? _providerModeProvider;
   RemoteTtsConfig Function()? _remoteConfigProvider;
@@ -148,12 +161,24 @@ class SynthesisScheduler {
   void configureComputeProviders({
     int Function()? threadsProvider,
     ComputeBackendPreference Function()? backendProvider,
+    LocalTtsEngineKind Function()? localEngineProvider,
+    String Function()? localVoiceProvider,
+    Future<String> Function(LocalTtsEngineKind engine)? localAssetRootResolver,
   }) {
     if (threadsProvider != null) {
       _threadsProvider = threadsProvider;
     }
     if (backendProvider != null) {
       _backendProvider = backendProvider;
+    }
+    if (localEngineProvider != null) {
+      _localEngineProvider = localEngineProvider;
+    }
+    if (localVoiceProvider != null) {
+      _localVoiceProvider = localVoiceProvider;
+    }
+    if (localAssetRootResolver != null) {
+      _localAssetRootResolver = localAssetRootResolver;
     }
   }
 
@@ -208,6 +233,8 @@ class SynthesisScheduler {
     String? assetRoot,
     int? threads,
     ComputeBackendPreference? backend,
+    LocalTtsEngineKind? engine,
+    String? voiceId,
     void Function(bool buffering, bool initializing)? onBufferingChanged,
     void Function(String? backend)? onBackendDetected,
     void Function(EngineStatus status)? onStatusResolved,
@@ -225,6 +252,8 @@ class SynthesisScheduler {
       assetRoot: assetRoot,
       threads: threads,
       backend: backend,
+      engine: engine,
+      voiceId: voiceId,
       onBufferingChanged: onBufferingChanged,
       onBackendDetected: onBackendDetected,
       onStatusResolved: onStatusResolved,
@@ -241,6 +270,8 @@ class SynthesisScheduler {
     String? assetRoot,
     int? threads,
     ComputeBackendPreference? backend,
+    LocalTtsEngineKind? engine,
+    String? voiceId,
     void Function(bool buffering, bool initializing)? onBufferingChanged,
     void Function(String? backend)? onBackendDetected,
     void Function(EngineStatus status)? onStatusResolved,
@@ -251,6 +282,8 @@ class SynthesisScheduler {
       assetRoot: assetRoot,
       threads: threads,
       backend: backend,
+      engine: engine,
+      voiceId: voiceId,
       forceReinit: true,
       onBufferingChanged: onBufferingChanged,
       onBackendDetected: onBackendDetected,
@@ -608,12 +641,33 @@ class SynthesisScheduler {
       }
 
       job.onBufferingChanged?.call(true, true);
+      final engine =
+          job.engine ??
+          _localEngineProvider?.call() ??
+          LocalTtsEngineKind.vieNeuV3Turbo;
+      final voiceId =
+          job.voiceId ??
+          _localVoiceProvider?.call() ??
+          (engine == LocalTtsEngineKind.viPocketV1
+              ? 'vipocket_v1'
+              : 'ngoc_huyen');
       final root =
           job.assetRoot ??
-          (_assetRootResolver != null
-              ? await _assetRootResolver()
-              : await TtsAssetManager(_speech).resolveAssetRoot());
-      final assets = await _speech.checkAssets(root);
+          (_localAssetRootResolver != null
+              ? await _localAssetRootResolver!(engine)
+              : (_assetRootResolver != null &&
+                        engine == LocalTtsEngineKind.vieNeuV3Turbo
+                    ? await _assetRootResolver()
+                    : await TtsAssetManager(_speech).resolveAssetRootForEngine(
+                        engine,
+                      )));
+      final assets = engine == LocalTtsEngineKind.vieNeuV3Turbo
+          ? await _speech.checkAssets(root)
+          : await _speech.checkAssetsForEngine(
+              assetRoot: root,
+              engine: engine,
+              voiceId: voiceId,
+            );
       if (!assets.allReady) {
         job.onBufferingChanged?.call(false, false);
         if (!job.completer.isCompleted) job.completer.complete(false);
@@ -629,11 +683,19 @@ class SynthesisScheduler {
           _backendProvider?.call() ??
           ComputeBackendPreference.cpu;
       await _drainPendingCancel();
-      final initialized = await _speech.initEngine(
-        assetRoot: root,
-        threads: threads,
-        backend: backend,
-      );
+      final initialized = engine == LocalTtsEngineKind.vieNeuV3Turbo
+          ? await _speech.initEngine(
+              assetRoot: root,
+              threads: threads,
+              backend: backend,
+            )
+          : await _speech.initEngine(
+              assetRoot: root,
+              threads: threads,
+              backend: backend,
+              engine: engine,
+              voiceId: voiceId,
+            );
       job.onBufferingChanged?.call(false, false);
       if (initialized.phase == EnginePhase.ready) {
         _engineKnownReady = true;

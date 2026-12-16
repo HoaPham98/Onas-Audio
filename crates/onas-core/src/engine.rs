@@ -1,6 +1,8 @@
 use crate::ffi;
 use crate::g2p::G2pFrontend;
+use crate::vipocket_onnx::{ViPocketOnnxSession, ViPocketScales, VIPOCKET_SAMPLE_RATE};
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
+use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
 use std::ffi::CStr;
 use std::fs;
 use std::os::raw::{c_int, c_void};
@@ -44,6 +46,22 @@ pub enum ComputeBackendPreference {
     Gpu,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LocalTtsEngineKind {
+    #[default]
+    VieNeuV3Turbo,
+    ViPocketV1,
+}
+
+impl LocalTtsEngineKind {
+    pub fn sample_rate(self) -> u32 {
+        match self {
+            Self::VieNeuV3Turbo => 48_000,
+            Self::ViPocketV1 => VIPOCKET_SAMPLE_RATE,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct EngineStatus {
     pub phase: EnginePhase,
@@ -53,6 +71,9 @@ pub struct EngineStatus {
     pub active_backend: Option<String>,
     pub backend_fallback_reason: Option<String>,
     pub last_error: Option<String>,
+    pub active_engine: LocalTtsEngineKind,
+    pub active_voice: String,
+    pub sample_rate: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -114,7 +135,67 @@ pub fn default_asset_root() -> PathBuf {
         .join("vieneu")
 }
 
+pub fn resolve_sea_g2p_path(asset_root: &Path) -> Option<PathBuf> {
+    let local = asset_root.join("g2p").join("sea_g2p.bin");
+    if local.is_file() {
+        return Some(local);
+    }
+    if let Some(sibling) = asset_root
+        .parent()
+        .map(|p| p.join("vieneu").join("g2p").join("sea_g2p.bin"))
+    {
+        if sibling.is_file() {
+            return Some(sibling);
+        }
+    }
+    let repo_fallback = default_asset_root().join("g2p").join("sea_g2p.bin");
+    if repo_fallback.is_file() {
+        return Some(repo_fallback);
+    }
+    None
+}
+
 pub fn check_assets(root: &Path) -> AssetStatus {
+    check_assets_for_engine(root, LocalTtsEngineKind::VieNeuV3Turbo, "ngoc_huyen")
+}
+
+pub fn check_assets_for_engine(
+    root: &Path,
+    engine: LocalTtsEngineKind,
+    _voice_id: &str,
+) -> AssetStatus {
+    match engine {
+        LocalTtsEngineKind::VieNeuV3Turbo => check_vieneu_assets(root),
+        LocalTtsEngineKind::ViPocketV1 => check_vipocket_assets(root),
+    }
+}
+
+fn check_vipocket_assets(root: &Path) -> AssetStatus {
+    let model_path = root.join("models").join("vipocket_tts_v1_fp16.onnx");
+    let g2p_path = resolve_sea_g2p_path(root).unwrap_or_else(|| root.join("g2p").join("sea_g2p.bin"));
+
+    let items = vec![
+        check_non_empty_file(
+            "vipocket_model",
+            "ViPocket-TTS v1 FP16 ONNX (vipocket_tts_v1_fp16.onnx)",
+            &model_path,
+        ),
+        check_non_empty_file(
+            "g2p",
+            "SEA-G2P Dictionary (sea_g2p.bin)",
+            &g2p_path,
+        ),
+    ];
+
+    let all_ready = items.iter().all(|i| i.ok);
+    AssetStatus {
+        root: root.display().to_string(),
+        all_ready,
+        items,
+    }
+}
+
+fn check_vieneu_assets(root: &Path) -> AssetStatus {
     let model_path = root.join("models").join("vieneu-v3-turbo-q8_0.gguf");
     let g2p_path = root.join("g2p").join("sea_g2p.bin");
     let ref_codes_path = root.join("voices").join("ngoc_huyen").join("ref_codes.txt");
@@ -236,11 +317,25 @@ impl Drop for LoadedSession {
     }
 }
 
+enum ActiveBackend {
+    VieNeu {
+        session: LoadedSession,
+        g2p: G2pFrontend,
+    },
+    ViPocket {
+        session: ViPocketOnnxSession,
+        dict: SeaDictionary,
+        vocab: VocabConfig,
+    },
+}
+
 enum SynthCmd {
     Init {
         asset_root: PathBuf,
         threads: i32,
         backend: ComputeBackendPreference,
+        engine: LocalTtsEngineKind,
+        voice_id: String,
         reply: mpsc::Sender<Result<EngineStatus, String>>,
     },
     SynthesizeToWav {
@@ -257,6 +352,7 @@ pub struct EngineManager {
     sinks: EventSinks,
     synth_busy: Arc<AtomicBool>,
     cancel_flag: Arc<AtomicBool>,
+    vipocket_scales: Arc<Mutex<ViPocketScales>>,
 }
 
 impl EngineManager {
@@ -278,6 +374,9 @@ impl EngineManager {
             active_backend: None,
             backend_fallback_reason: None,
             last_error: None,
+            active_engine: LocalTtsEngineKind::VieNeuV3Turbo,
+            active_voice: "ngoc_huyen".to_string(),
+            sample_rate: LocalTtsEngineKind::VieNeuV3Turbo.sample_rate(),
         }));
 
         let sinks = EventSinks::default();
@@ -289,10 +388,12 @@ impl EngineManager {
         let sw_sinks = sinks.clone();
         let sw_busy = Arc::clone(&synth_busy);
         let sw_cancel_flag = Arc::clone(&cancel_flag);
+        let vipocket_scales = Arc::new(Mutex::new(ViPocketScales::default()));
+        let sw_scales = Arc::clone(&vipocket_scales);
         thread::Builder::new()
             .name("audiocpp-tts-worker".to_string())
             .spawn(move || {
-                run_synth_worker(synth_rx, sw_status, sw_sinks, sw_busy, sw_cancel_flag);
+                run_synth_worker(synth_rx, sw_status, sw_sinks, sw_busy, sw_cancel_flag, sw_scales);
             })
             .expect("failed to spawn TTS synth worker thread");
 
@@ -302,7 +403,14 @@ impl EngineManager {
             sinks,
             synth_busy,
             cancel_flag,
+            vipocket_scales,
         }
+    }
+
+    pub fn set_vipocket_scales(&self, scales: ViPocketScales) -> Result<(), String> {
+        let validated = scales.validate()?;
+        *self.vipocket_scales.lock().unwrap() = validated;
+        Ok(())
     }
 
     pub fn set_status_callback(&self, cb: StatusCallback) {
@@ -325,6 +433,23 @@ impl EngineManager {
         threads: i32,
         backend: ComputeBackendPreference,
     ) -> Result<EngineStatus, String> {
+        self.init_engine_with_options(
+            asset_root,
+            threads,
+            backend,
+            LocalTtsEngineKind::VieNeuV3Turbo,
+            "ngoc_huyen".to_string(),
+        )
+    }
+
+    pub fn init_engine_with_options(
+        &self,
+        asset_root: PathBuf,
+        threads: i32,
+        backend: ComputeBackendPreference,
+        engine: LocalTtsEngineKind,
+        voice_id: String,
+    ) -> Result<EngineStatus, String> {
         if self
             .synth_busy
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -340,6 +465,8 @@ impl EngineManager {
                 asset_root,
                 threads: threads.max(1),
                 backend,
+                engine,
+                voice_id,
                 reply: reply_tx,
             })
             .is_err()
@@ -430,9 +557,9 @@ fn run_synth_worker(
     sinks: EventSinks,
     synth_busy: Arc<AtomicBool>,
     cancel_flag: Arc<AtomicBool>,
+    vipocket_scales: Arc<Mutex<ViPocketScales>>,
 ) {
-    let mut loaded: Option<LoadedSession> = None;
-    let mut g2p: Option<G2pFrontend> = None;
+    let mut active: Option<ActiveBackend> = None;
 
     while let Ok(cmd) = rx.recv() {
         match cmd {
@@ -440,6 +567,8 @@ fn run_synth_worker(
                 asset_root,
                 threads,
                 backend,
+                engine,
+                voice_id,
                 reply,
             } => {
                 update_status(&status, &sinks, |s| {
@@ -447,21 +576,31 @@ fn run_synth_worker(
                     s.last_error = None;
                 });
 
-                let res =
-                    init_session_on_worker(&asset_root, threads, backend, &mut loaded, &mut g2p);
+                let res = init_session_on_worker(
+                    &asset_root,
+                    threads,
+                    backend,
+                    engine,
+                    &voice_id,
+                    &mut active,
+                );
 
                 let final_status = match res {
-                    Ok((active_backend, fallback_reason)) => update_status(&status, &sinks, |s| {
-                        s.phase = EnginePhase::Ready;
-                        s.asset_root = Some(asset_root.display().to_string());
-                        s.threads = threads;
-                        s.active_backend = Some(active_backend);
-                        s.backend_fallback_reason = fallback_reason;
-                        s.last_error = None;
-                    }),
+                    Ok((active_backend, fallback_reason, resolved_voice)) => {
+                        update_status(&status, &sinks, |s| {
+                            s.phase = EnginePhase::Ready;
+                            s.asset_root = Some(asset_root.display().to_string());
+                            s.threads = threads;
+                            s.active_backend = Some(active_backend);
+                            s.backend_fallback_reason = fallback_reason;
+                            s.last_error = None;
+                            s.active_engine = engine;
+                            s.active_voice = resolved_voice;
+                            s.sample_rate = engine.sample_rate();
+                        })
+                    }
                     Err(err) => {
-                        loaded = None;
-                        g2p = None;
+                        active = None;
                         update_status(&status, &sinks, |s| {
                             s.phase = EnginePhase::Error;
                             s.active_backend = None;
@@ -488,17 +627,35 @@ fn run_synth_worker(
                     s.last_error = None;
                 });
 
-                let outcome = match (loaded.as_ref(), g2p.as_ref()) {
-                    (Some(sess), Some(g2p_fe)) => run_synthesize_to_wav(
-                        sess,
-                        g2p_fe,
+                let outcome = match active.as_mut() {
+                    Some(ActiveBackend::VieNeu { session, g2p }) => run_synthesize_to_wav(
+                        session,
+                        g2p,
                         &text,
                         &cache_wav_path,
                         trailing_pause_ms,
                         &sinks,
                         &cancel_flag,
                     ),
-                    _ => Err("Engine is not initialized".to_string()),
+                    Some(ActiveBackend::ViPocket {
+                        session,
+                        dict,
+                        vocab,
+                    }) => {
+                        let scales = *vipocket_scales.lock().unwrap();
+                        run_vipocket_synthesize_to_wav(
+                            session,
+                            dict,
+                            vocab,
+                            scales,
+                            &text,
+                            &cache_wav_path,
+                            trailing_pause_ms,
+                            &sinks,
+                            &cancel_flag,
+                        )
+                    }
+                    None => Err("Engine is not initialized".to_string()),
                 };
 
                 synth_busy.store(false, Ordering::Release);
@@ -542,9 +699,46 @@ fn init_session_on_worker(
     asset_root: &Path,
     threads: i32,
     backend_pref: ComputeBackendPreference,
-    loaded: &mut Option<LoadedSession>,
-    g2p: &mut Option<G2pFrontend>,
-) -> Result<(String, Option<String>), String> {
+    engine: LocalTtsEngineKind,
+    _voice_id: &str,
+    active: &mut Option<ActiveBackend>,
+) -> Result<(String, Option<String>, String), String> {
+    *active = None;
+
+    match engine {
+        LocalTtsEngineKind::ViPocketV1 => {
+            let assets = check_assets_for_engine(asset_root, engine, "vipocket_v1");
+            if !assets.all_ready {
+                let missing: Vec<String> = assets
+                    .items
+                    .iter()
+                    .filter(|i| !i.ok)
+                    .map(|i| format!("{} ({})", i.label, i.detail))
+                    .collect();
+                return Err(format!(
+                    "Missing or invalid ViPocket-TTS v1 assets: {}",
+                    missing.join(", ")
+                ));
+            }
+            let g2p_path = resolve_sea_g2p_path(asset_root)
+                .ok_or_else(|| "Missing SEA-G2P dictionary (sea_g2p.bin)".to_string())?;
+            let model_path = asset_root.join("models").join("vipocket_tts_v1_fp16.onnx");
+
+            let dict = SeaDictionary::from_file(&g2p_path)
+                .map_err(|e| format!("Failed to load SEA-G2P dictionary {}: {e}", g2p_path.display()))?;
+            let vocab = VocabConfig::default_vipocket_v1()
+                .map_err(|e| format!("Failed to load ViPocket-TTS v1 vocab: {e}"))?;
+            let onnx_session = ViPocketOnnxSession::load(&model_path, threads)?;
+            *active = Some(ActiveBackend::ViPocket {
+                session: onnx_session,
+                dict,
+                vocab,
+            });
+            return Ok(("cpu".to_string(), None, "vipocket_v1".to_string()));
+        }
+        LocalTtsEngineKind::VieNeuV3Turbo => {}
+    }
+
     let assets = check_assets(asset_root);
     if !assets.all_ready {
         let missing: Vec<String> = assets
@@ -568,8 +762,6 @@ fn init_session_on_worker(
         .join("voices")
         .join("ngoc_huyen")
         .join("speaker.emb.txt");
-
-    *loaded = None;
 
     let c_model_path = ffi::c_string(
         model_path
@@ -643,17 +835,82 @@ fn init_session_on_worker(
                 }
             };
 
-        *loaded = Some(LoadedSession {
-            registry,
-            model,
-            session,
-            ref_codes_path: ref_codes_path.display().to_string(),
-            speaker_emb_path: speaker_emb_path.display().to_string(),
+        *active = Some(ActiveBackend::VieNeu {
+            session: LoadedSession {
+                registry,
+                model,
+                session,
+                ref_codes_path: ref_codes_path.display().to_string(),
+                speaker_emb_path: speaker_emb_path.display().to_string(),
+            },
+            g2p: g2p_frontend,
         });
-
-        *g2p = Some(g2p_frontend);
-        return Ok((chosen_backend, fallback_reason));
+        return Ok((chosen_backend, fallback_reason, "ngoc_huyen".to_string()));
     }
+}
+
+fn run_vipocket_synthesize_to_wav(
+    session: &mut ViPocketOnnxSession,
+    dict: &SeaDictionary,
+    vocab: &VocabConfig,
+    scales: ViPocketScales,
+    raw_text: &str,
+    cache_wav_path: &str,
+    trailing_pause_ms: u32,
+    sinks: &EventSinks,
+    cancel_flag: &AtomicBool,
+) -> Result<(StreamingMetricsEvent, Option<WavWriteResult>), String> {
+    let out = phonemize_chunks(raw_text, dict, vocab)
+        .map_err(|e| format!("ViPocket phonemization failed: {e}"))?;
+    if out.chunks.is_empty() {
+        return Err("Input text produced empty ViPocket phonemes".to_string());
+    }
+    let phonemes_preview = out
+        .chunks
+        .iter()
+        .map(|c| c.phonemes.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let start = Instant::now();
+    let wav_res = session.synthesize_chunks_to_wav(
+        &out.chunks,
+        scales,
+        Path::new(cache_wav_path),
+        trailing_pause_ms,
+        cancel_flag,
+    )?;
+    let elapsed_s = start.elapsed().as_secs_f64();
+
+    let total_audio_s = wav_res
+        .as_ref()
+        .map(|w| (w.duration_ms as f64) / 1000.0)
+        .unwrap_or(0.0);
+    let speech_audio_s = (total_audio_s - (trailing_pause_ms as f64) / 1000.0).max(0.0);
+    let rtf = if speech_audio_s > 0.0 {
+        Some(elapsed_s / speech_audio_s)
+    } else if total_audio_s > 0.0 {
+        Some(elapsed_s / total_audio_s)
+    } else {
+        None
+    };
+
+    let event = StreamingMetricsEvent {
+        phase: if cancel_flag.load(Ordering::Acquire) {
+            "cancelled".to_string()
+        } else {
+            "completed".to_string()
+        },
+        ttfa_ms: Some(elapsed_s * 1000.0),
+        frames: out.chunks.len() as u64,
+        audio_duration_s: total_audio_s,
+        elapsed_s,
+        rtf,
+        phonemes_preview: Some(phonemes_preview),
+        error: None,
+    };
+    sinks.emit_metrics(&event);
+    Ok((event, wav_res))
 }
 
 struct StreamCallbackCtx<'a> {
@@ -1126,5 +1383,34 @@ mod tests {
         mgr.cancel_synthesis().unwrap();
         assert!(mgr.cancel_flag.load(Ordering::Acquire));
         assert_eq!(mgr.get_status().phase, EnginePhase::Stopping);
+    }
+
+    #[test]
+    #[ignore = "requires downloaded models/vipocket_tts_v1_fp16.onnx, g2p/sea_g2p.bin, and onnxruntime.dll"]
+    fn vipocket_v1_real_model_smoke_test() {
+        let asset_root = default_asset_root();
+        let mgr = EngineManager::new();
+        let status = mgr
+            .init_engine_with_options(
+                asset_root,
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV1,
+                "vipocket_v1".to_string(),
+            )
+            .expect("init ViPocketV1 engine");
+        assert_eq!(status.phase, EnginePhase::Ready);
+        assert_eq!(status.sample_rate, 24_000);
+        assert_eq!(status.active_engine, LocalTtsEngineKind::ViPocketV1);
+
+        let text = "Hôm nay trời Hà Nội mát mẻ, bạn cần kiểm tra lại API key trong phần settings.".to_string();
+        let out_wav = std::env::temp_dir().join("onas_vipocket_smoke.wav");
+        let res = mgr
+            .synthesize_to_wav(text, out_wav.display().to_string(), 150)
+            .expect("synthesize ViPocketV1")
+            .expect("non-empty wav");
+        assert!(res.duration_ms > 500);
+        assert!(res.size_bytes > 4096);
+        let _ = std::fs::remove_file(out_wav);
     }
 }

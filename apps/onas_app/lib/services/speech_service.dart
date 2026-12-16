@@ -1,5 +1,6 @@
 import '../src/rust/api.dart' as rust_api;
 import '../src/rust/engine.dart';
+import '../src/rust/vipocket_onnx.dart';
 
 export '../src/rust/engine.dart'
     show
@@ -8,14 +9,24 @@ export '../src/rust/engine.dart'
         ComputeBackendPreference,
         EnginePhase,
         EngineStatus,
+        LocalTtsEngineKind,
         StreamingMetricsEvent;
+export '../src/rust/vipocket_onnx.dart' show ViPocketScales;
 
 /// Abstract contract for the pure 1x speech synthesis engine, allowing `mockito`
 /// injection in unit and widget tests without loading native libraries.
 abstract class SpeechEngineService {
   Future<String> defaultAssetRoot();
 
+  Future<void> setViPocketScales(ViPocketScales scales);
+
   Future<AssetStatus> checkAssets(String assetRoot);
+
+  Future<AssetStatus> checkAssetsForEngine({
+    required String assetRoot,
+    required LocalTtsEngineKind engine,
+    required String voiceId,
+  });
 
   Future<EngineStatus> getStatus();
 
@@ -23,6 +34,8 @@ abstract class SpeechEngineService {
     required String assetRoot,
     required int threads,
     ComputeBackendPreference backend = ComputeBackendPreference.cpu,
+    LocalTtsEngineKind engine = LocalTtsEngineKind.vieNeuV3Turbo,
+    String voiceId = 'ngoc_huyen',
   });
 
   Future<rust_api.WavCacheInfo?> synthesizeToWav({
@@ -55,8 +68,23 @@ class FrbSpeechEngineService implements SpeechEngineService {
   Future<String> defaultAssetRoot() => rust_api.defaultAssetRoot();
 
   @override
+  Future<void> setViPocketScales(ViPocketScales scales) =>
+      rust_api.setVipocketScales(scales: scales);
+
+  @override
   Future<AssetStatus> checkAssets(String assetRoot) =>
       rust_api.checkAssets(assetRoot: assetRoot);
+
+  @override
+  Future<AssetStatus> checkAssetsForEngine({
+    required String assetRoot,
+    required LocalTtsEngineKind engine,
+    required String voiceId,
+  }) => rust_api.checkAssetsForEngine(
+    assetRoot: assetRoot,
+    engineKind: engine,
+    voiceId: voiceId,
+  );
 
   @override
   Future<EngineStatus> getStatus() => rust_api.getStatus();
@@ -66,11 +94,24 @@ class FrbSpeechEngineService implements SpeechEngineService {
     required String assetRoot,
     required int threads,
     ComputeBackendPreference backend = ComputeBackendPreference.cpu,
-  }) => rust_api.initEngine(
-    assetRoot: assetRoot,
-    threads: threads,
-    backend: backend,
-  );
+    LocalTtsEngineKind engine = LocalTtsEngineKind.vieNeuV3Turbo,
+    String voiceId = 'ngoc_huyen',
+  }) {
+    if (engine == LocalTtsEngineKind.vieNeuV3Turbo && voiceId == 'ngoc_huyen') {
+      return rust_api.initEngine(
+        assetRoot: assetRoot,
+        threads: threads,
+        backend: backend,
+      );
+    }
+    return rust_api.initEngineWithOptions(
+      assetRoot: assetRoot,
+      threads: threads,
+      backend: backend,
+      engineKind: engine,
+      voiceId: voiceId,
+    );
+  }
 
   @override
   Future<rust_api.WavCacheInfo?> synthesizeToWav({

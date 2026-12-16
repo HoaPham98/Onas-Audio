@@ -16,6 +16,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
+import 'vipocket_onnx.dart';
+
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustLibApiImplPlatform({
     required super.handler,
@@ -52,6 +54,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  ViPocketScales dco_decode_box_autoadd_vi_pocket_scales(dynamic raw);
+
+  @protected
   WavCacheInfo dco_decode_box_autoadd_wav_cache_info(dynamic raw);
 
   @protected
@@ -65,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EngineStatus dco_decode_engine_status(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -85,6 +93,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  LocalTtsEngineKind dco_decode_local_tts_engine_kind(dynamic raw);
 
   @protected
   MergeSegmentRequest dco_decode_merge_segment_request(dynamic raw);
@@ -115,6 +126,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  ViPocketScales dco_decode_vi_pocket_scales(dynamic raw);
 
   @protected
   WavCacheInfo dco_decode_wav_cache_info(dynamic raw);
@@ -149,6 +163,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  ViPocketScales sse_decode_box_autoadd_vi_pocket_scales(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WavCacheInfo sse_decode_box_autoadd_wav_cache_info(
     SseDeserializer deserializer,
   );
@@ -168,6 +187,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EngineStatus sse_decode_engine_status(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -192,6 +214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  LocalTtsEngineKind sse_decode_local_tts_engine_kind(
+    SseDeserializer deserializer,
+  );
 
   @protected
   MergeSegmentRequest sse_decode_merge_segment_request(
@@ -230,6 +257,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  ViPocketScales sse_decode_vi_pocket_scales(SseDeserializer deserializer);
 
   @protected
   WavCacheInfo sse_decode_wav_cache_info(SseDeserializer deserializer);
@@ -271,6 +301,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_vi_pocket_scales(
+    ViPocketScales self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_wav_cache_info(
     WavCacheInfo self,
     SseSerializer serializer,
@@ -293,6 +329,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_engine_status(EngineStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -321,6 +360,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_tts_engine_kind(
+    LocalTtsEngineKind self,
     SseSerializer serializer,
   );
 
@@ -365,6 +410,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vi_pocket_scales(
+    ViPocketScales self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_wav_cache_info(WavCacheInfo self, SseSerializer serializer);

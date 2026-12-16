@@ -53,6 +53,13 @@ void main(List<String> args) async {
         targetOS: targetOS,
         binDir: audiocppBinDir,
       );
+      if (targetOS == OS.windows) {
+        await _bundleOptionalWindowsOnnxRuntime(
+          input: input,
+          output: output,
+          repoRoot: repoRoot,
+        );
+      }
     }
 
     await FlutterRustBridgeNativeAssetsBuilder(
@@ -90,6 +97,42 @@ Future<void> _bundlePrebuiltNativeAssets({
       targetOS: targetOS,
       binDir: prebuiltDir,
     );
+    if (targetOS == OS.windows) {
+      await _bundleOptionalWindowsOnnxRuntime(
+        input: input,
+        output: output,
+        repoRoot: Directory.fromUri(input.packageRoot.resolve('../..')).path,
+        prebuiltDir: prebuiltDir,
+      );
+    }
+  }
+}
+
+Future<void> _bundleOptionalWindowsOnnxRuntime({
+  required BuildInput input,
+  required BuildOutputBuilder output,
+  required String repoRoot,
+  String? prebuiltDir,
+}) async {
+  final envDir = Platform.environment['ONNXRUNTIME_BIN_DIR']?.trim();
+  final candidates = <String>[
+    if (envDir != null && envDir.isNotEmpty) envDir,
+    '$repoRoot${Platform.pathSeparator}third_party${Platform.pathSeparator}onnxruntime${Platform.pathSeparator}windows-x64',
+    if (prebuiltDir != null && prebuiltDir.isNotEmpty) prebuiltDir,
+  ];
+  for (final dir in candidates) {
+    final dllFile = File('$dir${Platform.pathSeparator}onnxruntime.dll');
+    if (await dllFile.exists()) {
+      await _copyAndAddCodeAsset(
+        input: input,
+        output: output,
+        srcDir: dir,
+        fileName: 'onnxruntime.dll',
+        assetName: 'onnxruntime',
+        missingHint: '',
+      );
+      return;
+    }
   }
 }
 

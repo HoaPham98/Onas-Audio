@@ -12,6 +12,7 @@ import 'package:onas_app/services/audio_player_backend.dart' as _i4;
 import 'package:onas_app/services/speech_service.dart' as _i5;
 import 'package:onas_app/src/rust/api.dart' as _i3;
 import 'package:onas_app/src/rust/engine.dart' as _i2;
+import 'package:onas_app/src/rust/vipocket_onnx.dart' as _i8;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -74,6 +75,14 @@ class MockSpeechEngineService extends _i1.Mock
   ) as _i6.Future<String>);
 
   @override
+  _i6.Future<void> setViPocketScales(_i8.ViPocketScales? scales) =>
+      (super.noSuchMethod(
+        Invocation.method(#setViPocketScales, [scales]),
+        returnValue: _i6.Future<void>.value(),
+        returnValueForMissingStub: _i6.Future<void>.value(),
+      ) as _i6.Future<void>);
+
+  @override
   _i6.Future<_i2.AssetStatus> checkAssets(String? assetRoot) =>
       (super.noSuchMethod(
         Invocation.method(#checkAssets, [assetRoot]),
@@ -84,6 +93,29 @@ class MockSpeechEngineService extends _i1.Mock
           ),
         ),
       ) as _i6.Future<_i2.AssetStatus>);
+
+  @override
+  _i6.Future<_i2.AssetStatus> checkAssetsForEngine({
+    required String? assetRoot,
+    required _i2.LocalTtsEngineKind? engine,
+    required String? voiceId,
+  }) => (super.noSuchMethod(
+    Invocation.method(#checkAssetsForEngine, [], {
+      #assetRoot: assetRoot,
+      #engine: engine,
+      #voiceId: voiceId,
+    }),
+    returnValue: _i6.Future<_i2.AssetStatus>.value(
+      _FakeAssetStatus_0(
+        this,
+        Invocation.method(#checkAssetsForEngine, [], {
+          #assetRoot: assetRoot,
+          #engine: engine,
+          #voiceId: voiceId,
+        }),
+      ),
+    ),
+  ) as _i6.Future<_i2.AssetStatus>);
 
   @override
   _i6.Future<_i2.EngineStatus> getStatus() => (super.noSuchMethod(
@@ -98,11 +130,15 @@ class MockSpeechEngineService extends _i1.Mock
     required String? assetRoot,
     required int? threads,
     _i2.ComputeBackendPreference? backend = _i2.ComputeBackendPreference.cpu,
+    _i2.LocalTtsEngineKind? engine = _i2.LocalTtsEngineKind.vieNeuV3Turbo,
+    String? voiceId = 'ngoc_huyen',
   }) => (super.noSuchMethod(
     Invocation.method(#initEngine, [], {
       #assetRoot: assetRoot,
       #threads: threads,
       #backend: backend,
+      #engine: engine,
+      #voiceId: voiceId,
     }),
     returnValue: _i6.Future<_i2.EngineStatus>.value(
       _FakeEngineStatus_1(
@@ -111,6 +147,8 @@ class MockSpeechEngineService extends _i1.Mock
           #assetRoot: assetRoot,
           #threads: threads,
           #backend: backend,
+          #engine: engine,
+          #voiceId: voiceId,
         }),
       ),
     ),

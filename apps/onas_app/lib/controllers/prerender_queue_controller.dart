@@ -21,6 +21,7 @@ class PreRenderQueueController extends ChangeNotifier {
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
     String Function()? voiceIdProvider,
+    int Function()? sampleRateProvider,
     Future<String> Function()? assetRootResolver,
     TtsProviderMode Function()? providerModeProvider,
   }) : _speech = speechService,
@@ -28,6 +29,7 @@ class PreRenderQueueController extends ChangeNotifier {
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
+       _sampleRateProvider = sampleRateProvider,
        _assetRootResolver = assetRootResolver,
        _providerModeProvider = providerModeProvider {
     _scheduler =
@@ -46,6 +48,7 @@ class PreRenderQueueController extends ChangeNotifier {
   final EngineTelemetryTracker? _telemetryTracker;
   late final SynthesisScheduler _scheduler;
   final String Function() _voiceIdProvider;
+  final int Function()? _sampleRateProvider;
   final Future<String> Function()? _assetRootResolver;
   final TtsProviderMode Function()? _providerModeProvider;
 
@@ -274,6 +277,7 @@ class PreRenderQueueController extends ChangeNotifier {
           voiceId: voiceId,
           packingSignature: sig,
           utterances: utterances,
+          defaultSampleRate: _sampleRateProvider?.call() ?? 48000,
         );
         if (assembled != null) {
           await _cacheManager.setChapterPinned(

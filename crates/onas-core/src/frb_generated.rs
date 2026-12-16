@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1198992348;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 122226852;
 
 // Section: executor
 
@@ -106,6 +106,46 @@ fn wire__crate__api__check_assets_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::check_assets(api_asset_root))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__check_assets_for_engine_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "check_assets_for_engine",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_asset_root = <String>::sse_decode(&mut deserializer);
+            let api_engine_kind =
+                <crate::engine::LocalTtsEngineKind>::sse_decode(&mut deserializer);
+            let api_voice_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::check_assets_for_engine(
+                        api_asset_root,
+                        api_engine_kind,
+                        api_voice_id,
+                    ))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -213,6 +253,51 @@ fn wire__crate__api__init_engine_impl(
         },
     )
 }
+fn wire__crate__api__init_engine_with_options_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "init_engine_with_options",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_asset_root = <String>::sse_decode(&mut deserializer);
+            let api_threads = <i32>::sse_decode(&mut deserializer);
+            let api_backend =
+                <crate::engine::ComputeBackendPreference>::sse_decode(&mut deserializer);
+            let api_engine_kind =
+                <crate::engine::LocalTtsEngineKind>::sse_decode(&mut deserializer);
+            let api_voice_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::init_engine_with_options(
+                        api_asset_root,
+                        api_threads,
+                        api_backend,
+                        api_engine_kind,
+                        api_voice_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__merge_chapter_wav_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -247,6 +332,39 @@ fn wire__crate__api__merge_chapter_wav_impl(
                         api_output_path,
                         api_default_sample_rate,
                     )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__set_vipocket_scales_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_vipocket_scales",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_scales = <crate::vipocket_onnx::ViPocketScales>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::set_vipocket_scales(api_scales)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -536,6 +654,9 @@ impl SseDecode for crate::engine::EngineStatus {
         let mut var_activeBackend = <Option<String>>::sse_decode(deserializer);
         let mut var_backendFallbackReason = <Option<String>>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
+        let mut var_activeEngine = <crate::engine::LocalTtsEngineKind>::sse_decode(deserializer);
+        let mut var_activeVoice = <String>::sse_decode(deserializer);
+        let mut var_sampleRate = <u32>::sse_decode(deserializer);
         return crate::engine::EngineStatus {
             phase: var_phase,
             asset_root: var_assetRoot,
@@ -544,7 +665,17 @@ impl SseDecode for crate::engine::EngineStatus {
             active_backend: var_activeBackend,
             backend_fallback_reason: var_backendFallbackReason,
             last_error: var_lastError,
+            active_engine: var_activeEngine,
+            active_voice: var_activeVoice,
+            sample_rate: var_sampleRate,
         };
+    }
+}
+
+impl SseDecode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_f32::<NativeEndian>().unwrap()
     }
 }
 
@@ -607,6 +738,18 @@ impl SseDecode for Vec<u8> {
             ans_.push(<u8>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::engine::LocalTtsEngineKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::engine::LocalTtsEngineKind::VieNeuV3Turbo,
+            1 => crate::engine::LocalTtsEngineKind::ViPocketV1,
+            _ => unreachable!("Invalid variant for LocalTtsEngineKind: {}", inner),
+        };
     }
 }
 
@@ -722,6 +865,20 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::vipocket_onnx::ViPocketScales {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_noiseScale = <f32>::sse_decode(deserializer);
+        let mut var_lengthScale = <f32>::sse_decode(deserializer);
+        let mut var_noiseScaleW = <f32>::sse_decode(deserializer);
+        return crate::vipocket_onnx::ViPocketScales {
+            noise_scale: var_noiseScale,
+            length_scale: var_lengthScale,
+            noise_scale_w: var_noiseScaleW,
+        };
+    }
+}
+
 impl SseDecode for crate::api::WavCacheInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -747,14 +904,17 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         1 => wire__crate__api__cancel_synthesis_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__check_assets_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__default_asset_root_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__get_status_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__init_engine_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__merge_chapter_wav_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__subscribe_metrics_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__subscribe_status_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__synthesize_to_wav_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__write_silence_wav_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__check_assets_for_engine_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__default_asset_root_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__get_status_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__init_engine_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__init_engine_with_options_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__merge_chapter_wav_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__set_vipocket_scales_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__subscribe_metrics_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__subscribe_status_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__synthesize_to_wav_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__write_silence_wav_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -888,6 +1048,9 @@ impl flutter_rust_bridge::IntoDart for crate::engine::EngineStatus {
             self.active_backend.into_into_dart().into_dart(),
             self.backend_fallback_reason.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
+            self.active_engine.into_into_dart().into_dart(),
+            self.active_voice.into_into_dart().into_dart(),
+            self.sample_rate.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -897,6 +1060,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::engine::EngineStatus>
     for crate::engine::EngineStatus
 {
     fn into_into_dart(self) -> crate::engine::EngineStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::engine::LocalTtsEngineKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::VieNeuV3Turbo => 0.into_dart(),
+            Self::ViPocketV1 => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::engine::LocalTtsEngineKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::engine::LocalTtsEngineKind>
+    for crate::engine::LocalTtsEngineKind
+{
+    fn into_into_dart(self) -> crate::engine::LocalTtsEngineKind {
         self
     }
 }
@@ -965,6 +1149,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::engine::StreamingMetricsEvent>
     for crate::engine::StreamingMetricsEvent
 {
     fn into_into_dart(self) -> crate::engine::StreamingMetricsEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::vipocket_onnx::ViPocketScales {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.noise_scale.into_into_dart().into_dart(),
+            self.length_scale.into_into_dart().into_dart(),
+            self.noise_scale_w.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::vipocket_onnx::ViPocketScales
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::vipocket_onnx::ViPocketScales>
+    for crate::vipocket_onnx::ViPocketScales
+{
+    fn into_into_dart(self) -> crate::vipocket_onnx::ViPocketScales {
         self
     }
 }
@@ -1103,6 +1309,16 @@ impl SseEncode for crate::engine::EngineStatus {
         <Option<String>>::sse_encode(self.active_backend, serializer);
         <Option<String>>::sse_encode(self.backend_fallback_reason, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);
+        <crate::engine::LocalTtsEngineKind>::sse_encode(self.active_engine, serializer);
+        <String>::sse_encode(self.active_voice, serializer);
+        <u32>::sse_encode(self.sample_rate, serializer);
+    }
+}
+
+impl SseEncode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_f32::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -1157,6 +1373,22 @@ impl SseEncode for Vec<u8> {
         for item in self {
             <u8>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::engine::LocalTtsEngineKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::engine::LocalTtsEngineKind::VieNeuV3Turbo => 0,
+                crate::engine::LocalTtsEngineKind::ViPocketV1 => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -1246,6 +1478,15 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::vipocket_onnx::ViPocketScales {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f32>::sse_encode(self.noise_scale, serializer);
+        <f32>::sse_encode(self.length_scale, serializer);
+        <f32>::sse_encode(self.noise_scale_w, serializer);
+    }
 }
 
 impl SseEncode for crate::api::WavCacheInfo {

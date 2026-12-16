@@ -337,6 +337,9 @@ void main() {
           phase: EnginePhase.uninitialized,
           threads: 4,
           buildVersion: 'dev',
+          activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+          activeVoice: 'ngoc_huyen',
+          sampleRate: 48000,
         ),
       );
       when(
@@ -354,6 +357,9 @@ void main() {
           threads: t,
           buildVersion: 'dev',
           activeBackend: b == ComputeBackendPreference.gpu ? 'vulkan' : 'cpu',
+          activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+          activeVoice: 'ngoc_huyen',
+          sampleRate: 48000,
         );
       });
 

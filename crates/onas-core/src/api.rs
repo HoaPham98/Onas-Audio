@@ -4,8 +4,9 @@ use std::sync::{Arc, OnceLock};
 
 pub use crate::engine::{
     AssetFileStatus, AssetStatus, ComputeBackendPreference, EnginePhase, EngineStatus,
-    StreamingMetricsEvent,
+    LocalTtsEngineKind, StreamingMetricsEvent,
 };
+pub use crate::vipocket_onnx::ViPocketScales;
 
 static ENGINE: OnceLock<EngineManager> = OnceLock::new();
 
@@ -17,8 +18,20 @@ pub fn default_asset_root() -> String {
     engine::default_asset_root().display().to_string()
 }
 
+pub fn set_vipocket_scales(scales: ViPocketScales) -> Result<(), String> {
+    engine().set_vipocket_scales(scales)
+}
+
 pub fn check_assets(asset_root: String) -> AssetStatus {
     engine::check_assets(PathBuf::from(asset_root).as_path())
+}
+
+pub fn check_assets_for_engine(
+    asset_root: String,
+    engine_kind: LocalTtsEngineKind,
+    voice_id: String,
+) -> AssetStatus {
+    engine::check_assets_for_engine(PathBuf::from(asset_root).as_path(), engine_kind, &voice_id)
 }
 
 pub fn get_status() -> EngineStatus {
@@ -31,6 +44,22 @@ pub fn init_engine(
     backend: ComputeBackendPreference,
 ) -> Result<EngineStatus, String> {
     engine().init_engine(PathBuf::from(asset_root), threads, backend)
+}
+
+pub fn init_engine_with_options(
+    asset_root: String,
+    threads: i32,
+    backend: ComputeBackendPreference,
+    engine_kind: LocalTtsEngineKind,
+    voice_id: String,
+) -> Result<EngineStatus, String> {
+    engine().init_engine_with_options(
+        PathBuf::from(asset_root),
+        threads,
+        backend,
+        engine_kind,
+        voice_id,
+    )
 }
 
 pub fn subscribe_status(sink: crate::frb_generated::StreamSink<EngineStatus>) -> Result<(), String> {

@@ -40,11 +40,23 @@ class TtsAssetManifest {
 
   static const String modelUrl =
       'https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/main/gguf/vieneu-v3-turbo-q8_0.gguf';
+  static const String viPocketModelUrl =
+      'https://huggingface.co/mahpaoh/ViPocket-TTS-v1/resolve/main/onnx/vipocket_tts_v1_fp16.onnx';
   static const String g2pDictUrl =
       'https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin';
   static const String pr234VoicesJsonUrl =
       'https://github.com/pnnbao97/VieNeu-TTS/raw/34b1d4495aace58fd5caed6ca36146396129ec2d/src/vieneu/assets/voices_v3_turbo.json';
   static const String voicePresetKey = 'Ngọc Huyền';
+
+  static const TtsAssetDescriptor viPocketModelEntry = TtsAssetDescriptor(
+    id: 'vipocket_model',
+    label: 'ViPocket-TTS v1 FP16 ONNX',
+    relativePath: 'models/vipocket_tts_v1_fp16.onnx',
+    defaultUrl: viPocketModelUrl,
+    expectedBytes: 21201948,
+    sha256:
+        '3842a6720ca1b8c25627ed8d0dc0d66bbdedc4c1658ac8fadda8429dca762cee',
+  );
 
   static const List<TtsAssetDescriptor> entries = [
     TtsAssetDescriptor(
@@ -88,6 +100,15 @@ class TtsAssetManifest {
   static int get totalExpectedBytes =>
       entries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
 
+  static List<TtsAssetDescriptor> entriesForEngine(LocalTtsEngineKind engine) {
+    switch (engine) {
+      case LocalTtsEngineKind.vieNeuV3Turbo:
+        return entries;
+      case LocalTtsEngineKind.viPocketV1:
+        return <TtsAssetDescriptor>[viPocketModelEntry, entries[1]];
+    }
+  }
+
   static Uri resolveUri(
     TtsAssetDescriptor entry, {
     String? baseUrlOverride,
@@ -128,6 +149,7 @@ class TtsAssetManager extends ChangeNotifier {
   TtsAssetManager(
     this._speech, {
     Future<Directory> Function()? supportDirProvider,
+    Future<Directory?> Function()? externalDirProvider,
     http.Client Function()? clientFactory,
     List<TtsAssetDescriptor>? entries,
     String? baseUrl,
@@ -140,18 +162,26 @@ class TtsAssetManager extends ChangeNotifier {
     Future<void> Function(File partFile, String targetPath)? renameFileOverride,
   }) : _supportDirProvider =
            supportDirProvider ?? getApplicationSupportDirectory,
+       _externalDirProvider =
+           externalDirProvider ?? _defaultExternalDirProvider,
        _clientFactory = clientFactory ?? createDefaultHttpClient,
-       _entries = entries ?? TtsAssetManifest.entries,
+       _customEntries = entries,
        _baseUrl = (baseUrl != null && baseUrl.trim().isNotEmpty)
            ? baseUrl.trim()
            : TtsAssetManifest.defaultBaseUrl,
        _verifySha256 = verifySha256,
        _renameFileOverride = renameFileOverride;
 
+  static Future<Directory?> _defaultExternalDirProvider() async {
+    if (!Platform.isAndroid) return null;
+    return getExternalStorageDirectory();
+  }
+
   final SpeechEngineService _speech;
   final Future<Directory> Function() _supportDirProvider;
+  final Future<Directory?> Function() _externalDirProvider;
   final http.Client Function() _clientFactory;
-  final List<TtsAssetDescriptor> _entries;
+  final List<TtsAssetDescriptor>? _customEntries;
   final bool _verifySha256;
   final int maxDownloadRetries;
   final Duration retryBaseDelay;
@@ -205,6 +235,33 @@ class TtsAssetManager extends ChangeNotifier {
       return trimmed;
     }
 
+    if (Platform.isAndroid) {
+      Directory? extDir;
+      try {
+        extDir = await _externalDirProvider();
+        if (extDir != null) {
+          final extVi = p.join(extDir.path, 'vieneu');
+          if (Directory(extVi).existsSync()) {
+            _resolvedRoot = extVi;
+            return extVi;
+          }
+        }
+      } catch (_) {}
+      try {
+        final supportDir = await _supportDirProvider();
+        final supportVi = p.join(supportDir.path, 'vieneu');
+        if (Directory(supportVi).existsSync()) {
+          _resolvedRoot = supportVi;
+          return supportVi;
+        }
+      } catch (_) {}
+      if (extDir != null) {
+        final extVi = p.join(extDir.path, 'vieneu');
+        _resolvedRoot = extVi;
+        return extVi;
+      }
+    }
+
     String devRoot = '';
     try {
       devRoot = await _speech.defaultAssetRoot();
@@ -246,29 +303,62 @@ class TtsAssetManager extends ChangeNotifier {
     return status;
   }
 
-  /// Downloads any missing VieNeu-TTS v3 Turbo files into [targetRoot] (or
-  /// [resolveAssetRoot]) with HTTP `Range` resume, `.part` atomic writes, and
-  /// SHA-256 verification.
+  /// Resolves the shared local TTS asset root for [engine].
+  Future<String> resolveAssetRootForEngine(
+    LocalTtsEngineKind engine, {
+    String? customRoot,
+  }) => resolveAssetRoot(customRoot: customRoot);
+
+  Future<AssetStatus> checkAssetsForEngine({
+    required LocalTtsEngineKind engine,
+    String voiceId = 'ngoc_huyen',
+    String? customRoot,
+  }) async {
+    if (engine == LocalTtsEngineKind.vieNeuV3Turbo) {
+      return checkResolvedAssets(customRoot: customRoot);
+    }
+    final root = await resolveAssetRootForEngine(engine, customRoot: customRoot);
+    final status = await _speech.checkAssetsForEngine(
+      assetRoot: root,
+      engine: engine,
+      voiceId: voiceId,
+    );
+    _assetStatus = status;
+    if (!isDownloading) {
+      _phase = status.allReady
+          ? TtsAssetDownloadPhase.ready
+          : TtsAssetDownloadPhase.idle;
+    }
+    notifyListeners();
+    return status;
+  }
+
+  /// Downloads any missing local TTS files for [engine] into [targetRoot]
+  /// (or [resolveAssetRoot]) with HTTP `Range` resume, `.part` atomic writes,
+  /// and SHA-256 verification.
   Future<bool> downloadMissingAssets({
+    LocalTtsEngineKind engine = LocalTtsEngineKind.vieNeuV3Turbo,
     String? targetRoot,
     String? baseUrlOverride,
   }) async {
     if (isDownloading) return false;
 
-    final root = await resolveAssetRoot(customRoot: targetRoot);
+    final activeEntries =
+        _customEntries ?? TtsAssetManifest.entriesForEngine(engine);
+    final root = await resolveAssetRootForEngine(engine, customRoot: targetRoot);
     final urlBase = (baseUrlOverride ?? _baseUrl).trim();
     _cancelRequested = false;
     _errorMessage = null;
     _phase = TtsAssetDownloadPhase.downloading;
-    _totalBytes = _entries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
-    _downloadedBytes = _computeExistingBytes(root);
+    _totalBytes = activeEntries.fold<int>(0, (sum, e) => sum + e.expectedBytes);
+    _downloadedBytes = _computeExistingBytes(root, activeEntries);
     notifyListeners();
 
     final client = _clientFactory();
     _activeClient = client;
     try {
       var completedBytesBase = 0;
-      for (final entry in _entries) {
+      for (final entry in activeEntries) {
         if (_cancelRequested) {
           _phase = TtsAssetDownloadPhase.cancelled;
           notifyListeners();
@@ -306,7 +396,13 @@ class TtsAssetManager extends ChangeNotifier {
       _currentFileLabel = '';
       notifyListeners();
 
-      final status = await _speech.checkAssets(root);
+      final status = engine == LocalTtsEngineKind.vieNeuV3Turbo
+          ? await _speech.checkAssets(root)
+          : await _speech.checkAssetsForEngine(
+              assetRoot: root,
+              engine: engine,
+              voiceId: 'vipocket_v1',
+            );
       _assetStatus = status;
       if (status.allReady) {
         _phase = TtsAssetDownloadPhase.ready;
@@ -341,25 +437,47 @@ class TtsAssetManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteDownloadedAssets({String? targetRoot}) async {
+  Future<void> deleteDownloadedAssets({
+    LocalTtsEngineKind? engine,
+    String? targetRoot,
+  }) async {
     if (isDownloading) {
       cancelDownload();
     }
     final root = await resolveAssetRoot(customRoot: targetRoot);
-    for (final subdir in const ['models', 'g2p', 'voices']) {
-      final dir = Directory(p.join(root, subdir));
-      if (await dir.exists()) {
-        await dir.delete(recursive: true);
+    if (engine == LocalTtsEngineKind.viPocketV1) {
+      final modelFile = File(
+        p.join(root, 'models', 'vipocket_tts_v1_fp16.onnx'),
+      );
+      if (await modelFile.exists()) {
+        await modelFile.delete();
+      }
+    } else {
+      for (final subdir in const ['models', 'g2p', 'voices']) {
+        final dir = Directory(p.join(root, subdir));
+        if (await dir.exists()) {
+          await dir.delete(recursive: true);
+        }
       }
     }
     _downloadedBytes = 0;
     _errorMessage = null;
-    await checkResolvedAssets(customRoot: root);
+    if (engine != null) {
+      await checkAssetsForEngine(
+        engine: engine,
+        voiceId: engine == LocalTtsEngineKind.viPocketV1
+            ? 'vipocket_v1'
+            : 'ngoc_huyen',
+        customRoot: root,
+      );
+    } else {
+      await checkResolvedAssets(customRoot: root);
+    }
   }
 
-  int _computeExistingBytes(String root) {
+  int _computeExistingBytes(String root, List<TtsAssetDescriptor> entries) {
     var total = 0;
-    for (final entry in _entries) {
+    for (final entry in entries) {
       final f = File(p.joinAll([root, ...entry.relativePath.split('/')]));
       if (f.existsSync()) {
         total += f.lengthSync();
