@@ -176,7 +176,7 @@ jobs:
         if: matrix.target == 'linux-x64' && steps.check-native.outputs.hit != 'true' && steps.check-cpp.outputs.hit != 'true'
         shell: bash
         run: |
-          sudo apt-get update && sudo apt-get install -y ninja-build cmake libvulkan-dev glslc
+          sudo apt-get update && sudo apt-get install -y ninja-build cmake libvulkan-dev glslc spirv-headers
           cmake -G Ninja -S third_party/audio.cpp -B build-cpp \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
@@ -199,7 +199,7 @@ jobs:
           cmake -S third_party/audio.cpp -B build-cpp \
             -DCMAKE_SYSTEM_NAME=Darwin \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
             -DAUDIOCPP_BUILD_C_API=ON \
@@ -211,6 +211,7 @@ jobs:
             -DGGML_METAL=ON \
             -DGGML_METAL_EMBED_LIBRARY=ON \
             -DENGINE_ENABLE_OPENMP=OFF \
+            -DGGML_OPENMP=OFF \
             -DENGINE_ENABLE_ANE=OFF
           cmake --build build-cpp --config Release --target audiocpp -j 4
           DYLIB=$(find build-cpp -name "libaudiocpp.dylib" | head -n 1)
@@ -244,7 +245,8 @@ jobs:
           case "${{ matrix.target }}" in
             windows-x64)
               curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-win-x64-${ORT_VERSION}.zip" -o ort.zip
-              unzip -q ort.zip -d ort-tmp
+              mkdir -p ort-tmp
+              powershell.exe -NoProfile -Command "Expand-Archive -Path 'ort.zip' -DestinationPath 'ort-tmp' -Force"
               cp ort-tmp/onnxruntime-win-x64-${ORT_VERSION}/lib/onnxruntime.dll ort-bin/onnxruntime.dll
               ;;
             linux-x64)
@@ -260,12 +262,15 @@ jobs:
               cp "$DYLIB_FILE" ort-bin/libonnxruntime.dylib
               ;;
             ios-arm64)
-              curl -fsSL "https://download.onnxruntime.ai/pod-archive-onnxruntime-c-${ORT_VERSION}.zip" -o ort-ios.zip
-              unzip -q ort-ios.zip -d ort-tmp
-              IOS_LIB=$(find ort-tmp -path "*ios-arm64/*" -name "onnxruntime" -type f | head -n 1)
+              curl -fsSL "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg" -o ort-ios.nupkg
+              mkdir -p ort-tmp ort-xcf
+              unzip -q ort-ios.nupkg "runtimes/ios/native/onnxruntime.xcframework.zip" -d ort-tmp
+              unzip -q ort-tmp/runtimes/ios/native/onnxruntime.xcframework.zip -d ort-xcf
+              IOS_LIB=$(find ort-xcf -path "*ios-arm64/*" -name "onnxruntime" -type f | head -n 1)
               if [ -z "$IOS_LIB" ]; then
-                IOS_LIB=$(find ort-tmp -name "*onnxruntime*.a" -type f | head -n 1)
+                IOS_LIB=$(find ort-xcf -name "*onnxruntime*.a" -type f | head -n 1)
               fi
+              test -n "$IOS_LIB"
               cp "$IOS_LIB" ort-bin/libonnxruntime.a
               ;;
           esac
