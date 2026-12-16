@@ -22,4 +22,4 @@ sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", tag = "v0.11.0", def
 ort = { version = "2.0.0-rc.10", default-features = false, features = ["load-dynamic"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-ort = { version = "2.0.0-rc.10", default-features = false }
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["std"] }
