@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../controllers/player_controller.dart';
 import '../controllers/prerender_queue_controller.dart';
@@ -11,6 +11,8 @@ import '../layout/onas_adaptive_layout.dart';
 import '../models/audiobook_models.dart';
 import '../theme/onas_theme.dart';
 import '../utils/vietnamese_nfc.dart';
+import '../widgets/ereader_chrome.dart';
+import '../widgets/player_sheets.dart';
 import '../widgets/prerender_queue_card.dart';
 
 /// Reader workspace with chapter Table of Contents, Hybrid Editorial Book/Focus
@@ -36,6 +38,8 @@ class ReaderScreen extends StatefulWidget {
 
 class _ReaderScreenState extends State<ReaderScreen> {
   late final ThemeController _fallbackThemeController = ThemeController();
+  bool _ereaderAudioVisible = true;
+  bool _ereaderLightSheet = false;
 
   ThemeController get _themeController =>
       widget.themeController ?? _fallbackThemeController;
@@ -74,16 +78,349 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  Color _ereaderSheetBg(OnasPalette palette, OnasComponentTokens tokens) {
+    return _ereaderLightSheet ? palette.surface : tokens.readerSheetBg;
+  }
+
+  void _toggleEreaderAudio() {
+    setState(() => _ereaderAudioVisible = !_ereaderAudioVisible);
+  }
+
+  void _toggleEreaderSheetContrast() {
+    setState(() => _ereaderLightSheet = !_ereaderLightSheet);
+  }
+
+  Widget _buildEreaderCompactHeader(
+    BuildContext context,
+    OnasPalette palette,
+    Audiobook book,
+    Chapter chapter,
+  ) {
+    final fontFamily = _themeController.readerFontFamily;
+    return Padding(
+      key: const Key('ereaderReaderCreamHeader'),
+      padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  normalizeVietnameseNfc(book.title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OnasFontResolver.display(
+                    fontFamily,
+                    base: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  chapter.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OnasFontResolver.ui(
+                    fontFamily,
+                    base: TextStyle(
+                      color: palette.primary,
+                      fontSize: 12,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ExcludeSemantics(
+            child: Icon(
+              Icons.bookmark_border_rounded,
+              color: palette.secondary,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  _SentenceReaderPane _buildEreaderReaderPane(
+    BuildContext context, {
+    required Audiobook book,
+    required Chapter chapter,
+    Widget? audioOverlay,
+  }) {
+    return _SentenceReaderPane(
+      book: book,
+      chapter: chapter,
+      chapterNumber: widget.controller.chapterIndex + 1,
+      activeRangeStart: widget.controller.activeRangeStart,
+      activeRangeEnd: widget.controller.activeRangeEnd,
+      isPlaying: widget.controller.isPlaying,
+      showTocButton:
+          widget.spec.isTabletop || !widget.spec.hasVerticalSplit,
+      viewMode: _themeController.readerViewMode,
+      fontFamily: _themeController.readerFontFamily,
+      fontSize: _themeController.readerFontSize,
+      onOpenToc: () => _openTocSheet(context, book),
+      onOpenAppearance: () => _openAppearanceSheet(context),
+      onSelectSentence: widget.controller.selectSentence,
+      ereaderMode: true,
+      lightSheet: _ereaderLightSheet,
+      audioVisible: _ereaderAudioVisible,
+      onToggleAudio: _toggleEreaderAudio,
+      onToggleContrast: _toggleEreaderSheetContrast,
+      ereaderAudioOverlay: audioOverlay,
+    );
+  }
+
+  Widget _buildEreaderTocDock(
+    BuildContext context,
+    OnasPalette palette,
+    OnasComponentTokens tokens,
+    Audiobook book,
+  ) {
+    return Material(
+      color: palette.background,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // On short viewports (e.g. phone landscape), place the audio dock
+          // above the TOC inside a scroll view so it stays immediately visible
+          // without vertical overflow.
+          if (constraints.maxHeight < 460) {
+            return SingleChildScrollView(
+              key: const PageStorageKey<String>('ereader_reader_dock_scroll'),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_ereaderAudioVisible) ...[
+                    const SizedBox(height: 10),
+                    EreaderAudioDock(
+                      controller: widget.controller,
+                      fontFamily: _themeController.readerFontFamily,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  _ChapterTocList(
+                    book: book,
+                    activeIndex: widget.controller.chapterIndex,
+                    preRenderQueueController: widget.preRenderQueueController,
+                    onSelect: widget.controller.selectChapter,
+                    ereaderMode: true,
+                    embedded: true,
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 56,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned(
+                      right: -28,
+                      top: -36,
+                      child: EreaderOrb(
+                        size: 112,
+                        orbColor: palette.accent,
+                        ringColor: palette.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _ChapterTocList(
+                    book: book,
+                    activeIndex: widget.controller.chapterIndex,
+                    preRenderQueueController: widget.preRenderQueueController,
+                    onSelect: widget.controller.selectChapter,
+                    ereaderMode: true,
+                    embedded: false,
+                  ),
+                ),
+              ),
+              if (_ereaderAudioVisible)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  child: EreaderAudioDock(
+                    controller: widget.controller,
+                    fontFamily: _themeController.readerFontFamily,
+                  ),
+                )
+              else
+                const SizedBox(height: 16),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEreaderWorkspace(
+    BuildContext context,
+    OnasPalette palette,
+    OnasComponentTokens tokens,
+    Audiobook book,
+    Chapter chapter,
+  ) {
+    final sheetBg = _ereaderSheetBg(palette, tokens);
+    final fontFamily = _themeController.readerFontFamily;
+
+    if (widget.spec.isTabletop) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final hinge = widget.spec.horizontalHalfOpenedHinge!;
+          final box = context.findRenderObject() as RenderBox?;
+          final originY = (box == null || !box.attached || !box.hasSize)
+              ? MediaQuery.paddingOf(context).top + 96.0
+              : box.localToGlobal(Offset.zero).dy;
+          final gap = hinge.bounds.height.clamp(0.0, 48.0);
+          final localTop = (hinge.bounds.top - originY)
+              .clamp(0.0, math.max(0.0, constraints.maxHeight - gap))
+              .toDouble();
+          final pane = _buildEreaderReaderPane(
+            context,
+            book: book,
+            chapter: chapter,
+          );
+          return Column(
+            children: [
+              SizedBox(
+                height: localTop,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(tokens.readerSheetRadius),
+                    child: ColoredBox(color: sheetBg, child: pane),
+                  ),
+                ),
+              ),
+              SizedBox(height: gap),
+              Expanded(
+                child: _ereaderAudioVisible
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                        child: EreaderAudioDock(
+                          controller: widget.controller,
+                          fontFamily: fontFamily,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    if (widget.spec.hasVerticalSplit) {
+      final pane = _buildEreaderReaderPane(
+        context,
+        book: book,
+        chapter: chapter,
+      );
+      return OnasTwoPane(
+        spec: widget.spec,
+        startPaneFraction: 0.60,
+        minStartPaneWidth: 420,
+        maxStartPaneWidth: 780,
+        startPane: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ClipRRect(
+            borderRadius: BorderRadius.only(
+              topRight: Radius.circular(tokens.readerSheetRadius),
+            ),
+            child: ColoredBox(color: sheetBg, child: pane),
+          ),
+        ),
+        endPane: _buildEreaderTocDock(context, palette, tokens, book),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final short =
+            constraints.maxHeight < 430 || widget.spec.isShortLandscape;
+        final overlay = _ereaderAudioVisible
+            ? EreaderInlineAudioBar(
+                controller: widget.controller,
+                fontFamily: fontFamily,
+              )
+            : null;
+        final pane = _buildEreaderReaderPane(
+          context,
+          book: book,
+          chapter: chapter,
+          audioOverlay: overlay,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!short)
+              _buildEreaderCompactHeader(context, palette, book, chapter),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  short ? 10 : 0,
+                  16,
+                  _ereaderAudioVisible ? 0 : 12,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(tokens.readerSheetRadius),
+                  child: ColoredBox(color: sheetBg, child: pane),
+                ),
+              ),
+            ),
+            if (_ereaderAudioVisible)
+              EreaderCompactAudioFooter(
+                controller: widget.controller,
+                fontFamily: fontFamily,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.controller, _themeController]),
       builder: (context, _) {
+        final palette = OnasThemeExtension.of(context);
+        final tokens = OnasComponentTokens.of(context);
         final book = widget.controller.activeBook;
         final chapter = widget.controller.activeChapter;
         if (book == null || chapter == null) {
           return const Center(
             child: Text('Chọn một cuốn sách từ Thư viện để đọc.'),
+          );
+        }
+
+        if (tokens.usesEreaderLayout) {
+          return _buildEreaderWorkspace(
+            context,
+            palette,
+            tokens,
+            book,
+            chapter,
           );
         }
 
@@ -126,12 +463,16 @@ class _ChapterTocList extends StatelessWidget {
     required this.activeIndex,
     required this.onSelect,
     this.preRenderQueueController,
+    this.ereaderMode = false,
+    this.embedded = false,
   });
 
   final Audiobook book;
   final int activeIndex;
   final ValueChanged<int> onSelect;
   final PreRenderQueueController? preRenderQueueController;
+  final bool ereaderMode;
+  final bool embedded;
 
   void _openPrepareOfflineSheet(BuildContext context) {
     final queue = preRenderQueueController;
@@ -153,9 +494,8 @@ class _ChapterTocList extends StatelessWidget {
                 header: true,
                 child: Text(
                   'Chuẩn bị nghe offline',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
@@ -190,9 +530,7 @@ class _ChapterTocList extends StatelessWidget {
             ListTile(
               minTileHeight: 48,
               leading: const Icon(Icons.download_for_offline_outlined),
-              title: Text(
-                'Tất cả chương còn lại (${remaining.length} chương)',
-              ),
+              title: Text('Tất cả chương còn lại (${remaining.length} chương)'),
               onTap: () {
                 Navigator.of(ctx).pop();
                 unawaited(
@@ -214,7 +552,7 @@ class _ChapterTocList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -227,9 +565,8 @@ class _ChapterTocList extends StatelessWidget {
                   'Mục lục • ${book.title}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (queue != null)
@@ -251,14 +588,24 @@ class _ChapterTocList extends StatelessWidget {
             child: PreRenderQueueCard(queue: queue, palette: palette),
           ),
         const Divider(height: 1),
-        Expanded(
-          child: queue != null
+        if (embedded)
+          queue != null
               ? ListenableBuilder(
                   listenable: queue,
-                  builder: (context, _) => _buildChapterListView(palette, queue),
+                  builder: (context, _) =>
+                      _buildChapterListView(palette, queue),
                 )
-              : _buildChapterListView(palette, null),
-        ),
+              : _buildChapterListView(palette, null)
+        else
+          Expanded(
+            child: queue != null
+                ? ListenableBuilder(
+                    listenable: queue,
+                    builder: (context, _) =>
+                        _buildChapterListView(palette, queue),
+                  )
+                : _buildChapterListView(palette, null),
+          ),
       ],
     );
   }
@@ -267,9 +614,14 @@ class _ChapterTocList extends StatelessWidget {
     OnasPalette palette,
     PreRenderQueueController? queue,
   ) {
-    return ListView.builder(
-      key: const PageStorageKey<String>('reader_toc_list'),
-      itemCount: book.chapters.length,
+    return Material(
+      type: MaterialType.transparency,
+      clipBehavior: Clip.hardEdge,
+      child: ListView.builder(
+        key: embedded ? null : const PageStorageKey<String>('reader_toc_list'),
+        shrinkWrap: embedded,
+        physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        itemCount: book.chapters.length,
       itemBuilder: (context, index) {
         final ch = book.chapters[index];
         final selected = index == activeIndex;
@@ -305,18 +657,20 @@ class _ChapterTocList extends StatelessWidget {
               ],
               Text(
                 PlayerController.formatDuration(ch.totalDurationSeconds),
-                style: OnasTheme.tabular(
-                  Theme.of(context).textTheme.labelSmall ??
-                      const TextStyle(fontSize: 11),
-                ).copyWith(
-                  color: selected ? palette.foreground : palette.primary,
-                ),
+                style:
+                    OnasTheme.tabular(
+                      Theme.of(context).textTheme.labelSmall ??
+                          const TextStyle(fontSize: 11),
+                    ).copyWith(
+                      color: selected ? palette.foreground : palette.primary,
+                    ),
               ),
             ],
           ),
           onTap: () => onSelect(index),
         );
       },
+      ),
     );
   }
 }
@@ -343,9 +697,8 @@ class _ReaderAppearanceSheet extends StatelessWidget {
                 header: true,
                 child: Text(
                   'Giao diện đọc',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(height: 16),
@@ -393,24 +746,38 @@ class _ReaderAppearanceSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              SegmentedButton<ReaderFontFamily>(
-                key: const Key('readerFontFamilyToggle'),
-                segments: const [
-                  ButtonSegment(
-                    value: ReaderFontFamily.serif,
-                    label: Text('Serif (Sách giấy)'),
-                  ),
-                  ButtonSegment(
-                    value: ReaderFontFamily.sans,
-                    label: Text('Sans (Hiện đại)'),
-                  ),
-                ],
-                selected: {themeController.readerFontFamily},
-                onSelectionChanged: (families) {
-                  if (families.isNotEmpty) {
-                    themeController.setReaderFontFamily(families.first);
-                  }
-                },
+              SingleChildScrollView(
+                key: const PageStorageKey<String>(
+                  'readerFontFamilyChooserScroll',
+                ),
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  key: const Key('readerFontFamilyToggle'),
+                  children: [
+                    for (final family in ReaderFontFamily.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: Key('readerFontFamilyChip_${family.name}'),
+                          label: Text(family.label),
+                          labelStyle: OnasFontResolver.ui(
+                            family,
+                            base: TextStyle(
+                              fontSize: 14,
+                              fontWeight:
+                                  themeController.readerFontFamily == family
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          selected: themeController.readerFontFamily == family,
+                          onSelected: (_) =>
+                              themeController.setReaderFontFamily(family),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               Row(
@@ -506,6 +873,12 @@ class _SentenceReaderPane extends StatefulWidget {
     required this.onOpenToc,
     required this.onOpenAppearance,
     required this.onSelectSentence,
+    this.ereaderMode = false,
+    this.lightSheet = false,
+    this.audioVisible = false,
+    this.onToggleAudio,
+    this.onToggleContrast,
+    this.ereaderAudioOverlay,
   });
 
   final Audiobook book;
@@ -521,6 +894,12 @@ class _SentenceReaderPane extends StatefulWidget {
   final VoidCallback onOpenToc;
   final VoidCallback onOpenAppearance;
   final ValueChanged<int> onSelectSentence;
+  final bool ereaderMode;
+  final bool lightSheet;
+  final bool audioVisible;
+  final VoidCallback? onToggleAudio;
+  final VoidCallback? onToggleContrast;
+  final Widget? ereaderAudioOverlay;
 
   @override
   State<_SentenceReaderPane> createState() => _SentenceReaderPaneState();
@@ -744,7 +1123,8 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
 
     final paraOrigin = renderObj.localToGlobal(Offset.zero, ancestor: listBox);
     final sentenceTopInViewport = paraOrigin.dy + boxes.first.top;
-    final desiredTopInViewport = _scrollController.position.viewportDimension * 0.28;
+    final desiredTopInViewport =
+        _scrollController.position.viewportDimension * 0.28;
     final delta = sentenceTopInViewport - desiredTopInViewport;
     final targetOffset = (_scrollController.offset + delta).clamp(
       0.0,
@@ -770,25 +1150,289 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     return true;
   }
 
-  TextStyle _readingBaseStyle(BuildContext context, OnasPalette palette) {
+  ({
+    Color titleColor,
+    Color bodyColor,
+    Color mutedColor,
+    Color accentColor,
+    Color hairlineColor,
+    Color highlightBg,
+    Color highlightFg,
+  }) _resolveSheetColors(OnasPalette palette, OnasComponentTokens tokens) {
+    if (!widget.ereaderMode) {
+      return (
+        titleColor: palette.foreground,
+        bodyColor: palette.foreground,
+        mutedColor: palette.primary,
+        accentColor: palette.accent,
+        hairlineColor: palette.border,
+        highlightBg: palette.accentSoft,
+        highlightFg: palette.foreground,
+      );
+    }
+    if (widget.lightSheet) {
+      return (
+        titleColor: palette.foreground,
+        bodyColor: palette.foreground,
+        mutedColor: palette.primary,
+        accentColor: palette.secondary,
+        hairlineColor: palette.border,
+        highlightBg: palette.accentSoft,
+        highlightFg: palette.foreground,
+      );
+    }
+    return (
+      titleColor: tokens.readerSheetText,
+      bodyColor: tokens.readerSheetBody,
+      mutedColor: tokens.readerSheetBody,
+      accentColor: tokens.readerSheetAccent,
+      hairlineColor: tokens.readerSheetHairline,
+      highlightBg: tokens.readerSheetHighlightBg,
+      highlightFg: tokens.readerSheetHighlightFg,
+    );
+  }
+
+  TextStyle _readingBaseStyle(
+    BuildContext context,
+    Color bodyColor,
+  ) {
     final base = Theme.of(context).textTheme.bodyLarge ?? const TextStyle();
     final styled = base.copyWith(
       fontSize: widget.fontSize,
       height: widget.viewMode == ReaderViewMode.bookPage ? 1.7 : 1.55,
-      color: palette.foreground,
+      color: bodyColor,
     );
-    return widget.fontFamily == ReaderFontFamily.serif
-        ? GoogleFonts.lora(textStyle: styled)
-        : GoogleFonts.inter(textStyle: styled);
+    return OnasFontResolver.prose(widget.fontFamily, base: styled);
+  }
+
+  Widget _buildEreaderToolbar(
+    BuildContext context,
+    Color fgColor,
+    Color accentColor,
+    Color hairlineColor,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+          child: Row(
+            children: [
+              if (widget.showTocButton)
+                TextButton.icon(
+                  onPressed: widget.onOpenToc,
+                  style: TextButton.styleFrom(
+                    foregroundColor: fgColor,
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: const Icon(Icons.list_rounded, size: 18),
+                  label: Text(
+                    'Mục lục',
+                    style: OnasFontResolver.ui(
+                      widget.fontFamily,
+                      base: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              IconButton(
+                key: const Key('ereaderAudioToggleBtn'),
+                tooltip: widget.audioVisible
+                    ? 'Ẩn trình phát sách nói'
+                    : 'Hiện trình phát sách nói',
+                onPressed: widget.onToggleAudio,
+                color: widget.audioVisible ? accentColor : fgColor,
+                icon: Icon(
+                  widget.audioVisible
+                      ? Icons.mic_rounded
+                      : Icons.mic_none_rounded,
+                ),
+              ),
+              IconButton(
+                key: const Key('ereaderContrastToggleBtn'),
+                tooltip: widget.lightSheet
+                    ? 'Chuyển nền đọc than chì'
+                    : 'Chuyển nền đọc sáng',
+                onPressed: widget.onToggleContrast,
+                color: fgColor,
+                icon: const Icon(Icons.contrast_rounded),
+              ),
+              TextButton(
+                key: const Key('readerAppearanceButton'),
+                onPressed: widget.onOpenAppearance,
+                style: TextButton.styleFrom(
+                  foregroundColor: fgColor,
+                  minimumSize: const Size(48, 48),
+                ),
+                child: Semantics(
+                  button: true,
+                  label: 'Cỡ chữ & kiểu đọc',
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'Aa ⌄',
+                      style: OnasFontResolver.ui(
+                        widget.fontFamily,
+                        base: TextStyle(
+                          color: fgColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: SizedBox(
+            height: 1,
+            width: double.infinity,
+            child: ColoredBox(color: hairlineColor),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
+    final tokens = OnasComponentTokens.of(context);
+    final sheetColors = _resolveSheetColors(palette, tokens);
     final isBookMode = widget.viewMode == ReaderViewMode.bookPage;
-    final baseStyle = _readingBaseStyle(context, palette);
+    final baseStyle = _readingBaseStyle(context, sheetColors.bodyColor);
     final itemCount =
         1 + (isBookMode ? _paragraphs.length : widget.chapter.sentences.length);
+
+    final listContent = FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Stack(
+        children: [
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(1),
+            child: NotificationListener<UserScrollNotification>(
+              key: const PageStorageKey<String>('reader_sentence_list'),
+              onNotification: (notification) {
+                if (!_programmaticScrolling &&
+                    notification.direction != ScrollDirection.idle &&
+                    !_autoScrollPaused) {
+                  setState(() => _autoScrollPaused = true);
+                }
+                return false;
+              },
+              child: ListView.builder(
+                key: ValueKey<String>(
+                  'reader_${widget.chapter.id}_${widget.viewMode.name}',
+                ),
+                controller: _scrollController,
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  24,
+                  20,
+                  widget.ereaderAudioOverlay != null ? 24 : 96,
+                ),
+                itemCount: itemCount,
+                itemBuilder: (context, itemIndex) {
+                  if (itemIndex == 0) {
+                    return _buildEditorialHeader(
+                      context,
+                      palette,
+                      titleColor: sheetColors.titleColor,
+                      mutedColor: sheetColors.mutedColor,
+                      accentColor: sheetColors.accentColor,
+                      hairlineColor: sheetColors.hairlineColor,
+                    );
+                  }
+                  if (isBookMode) {
+                    final paraIndex = itemIndex - 1;
+                    return _buildBookParagraphItem(
+                      context,
+                      palette,
+                      baseStyle,
+                      itemIndex,
+                      paraIndex,
+                      accentColor: sheetColors.accentColor,
+                      mutedColor: sheetColors.mutedColor,
+                      hairlineColor: sheetColors.hairlineColor,
+                      highlightColor: sheetColors.highlightBg,
+                      activeTextColor: sheetColors.highlightFg,
+                    );
+                  }
+                  final sentenceIndex = itemIndex - 1;
+                  return _buildFocusSentenceItem(
+                    context,
+                    palette,
+                    baseStyle,
+                    itemIndex,
+                    sentenceIndex,
+                    accentColor: sheetColors.accentColor,
+                    mutedColor: sheetColors.mutedColor,
+                    highlightColor: sheetColors.highlightBg,
+                    activeTextColor: sheetColors.highlightFg,
+                  );
+                },
+              ),
+            ),
+          ),
+          if (_autoScrollPaused)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 16,
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(0),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: FloatingActionButton.extended(
+                      heroTag: 'reader_resume_autoscroll',
+                      onPressed: () {
+                        setState(() => _autoScrollPaused = false);
+                        _scheduleScrollToActive();
+                      },
+                      icon: const Icon(Icons.my_location_rounded),
+                      label: const Text('Quay lại câu đang phát'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (widget.ereaderMode) {
+      return Stack(
+        children: [
+          Positioned(
+            left: -10,
+            top: -12,
+            child: EreaderHerringboneBadge(
+              size: 78,
+              strokeColor: sheetColors.hairlineColor,
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildEreaderToolbar(
+                context,
+                sheetColors.titleColor,
+                sheetColors.accentColor,
+                sheetColors.hairlineColor,
+              ),
+              Expanded(child: listContent),
+              if (widget.ereaderAudioOverlay != null)
+                widget.ereaderAudioOverlay!,
+            ],
+          ),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -807,19 +1451,19 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                         widget.chapter.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: palette.secondary,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: palette.secondary,
+                            ),
                       ),
                     ),
                     Text(
                       '${widget.book.title} — ${widget.book.author}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: palette.primary),
                     ),
                   ],
                 ),
@@ -842,89 +1486,19 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
           ),
         ),
         const Divider(height: 1),
-        Expanded(
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
-            child: Stack(
-              children: [
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: NotificationListener<UserScrollNotification>(
-                    key: const PageStorageKey<String>('reader_sentence_list'),
-                    onNotification: (notification) {
-                      if (!_programmaticScrolling &&
-                          notification.direction != ScrollDirection.idle &&
-                          !_autoScrollPaused) {
-                        setState(() => _autoScrollPaused = true);
-                      }
-                      return false;
-                    },
-                    child: ListView.builder(
-                      key: ValueKey<String>(
-                        'reader_${widget.chapter.id}_${widget.viewMode.name}',
-                      ),
-                      controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 96),
-                      itemCount: itemCount,
-                      itemBuilder: (context, itemIndex) {
-                        if (itemIndex == 0) {
-                          return _buildEditorialHeader(context, palette);
-                        }
-                        if (isBookMode) {
-                          final paraIndex = itemIndex - 1;
-                          return _buildBookParagraphItem(
-                            context,
-                            palette,
-                            baseStyle,
-                            itemIndex,
-                            paraIndex,
-                          );
-                        }
-                        final sentenceIndex = itemIndex - 1;
-                        return _buildFocusSentenceItem(
-                          context,
-                          palette,
-                          baseStyle,
-                          itemIndex,
-                          sentenceIndex,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                if (_autoScrollPaused)
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: Align(
-                      alignment: Alignment.bottomRight,
-                      child: FocusTraversalOrder(
-                        order: const NumericFocusOrder(0),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: FloatingActionButton.extended(
-                            heroTag: 'reader_resume_autoscroll',
-                            onPressed: () {
-                              setState(() => _autoScrollPaused = false);
-                              _scheduleScrollToActive();
-                            },
-                            icon: const Icon(Icons.my_location_rounded),
-                            label: const Text('Quay lại câu đang phát'),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        Expanded(child: listContent),
       ],
     );
   }
 
-  Widget _buildEditorialHeader(BuildContext context, OnasPalette palette) {
+  Widget _buildEditorialHeader(
+    BuildContext context,
+    OnasPalette palette, {
+    required Color titleColor,
+    required Color mutedColor,
+    required Color accentColor,
+    required Color hairlineColor,
+  }) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680),
@@ -936,24 +1510,24 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
               Text(
                 'CHƯƠNG ${widget.chapterNumber} • ${widget.book.title.toUpperCase()}',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: palette.primary,
+                  color: mutedColor,
                   letterSpacing: 1.1,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                normalizeVietnameseNfc(widget.chapter.title),
-                style:
-                    (widget.fontFamily == ReaderFontFamily.serif
-                            ? GoogleFonts.lora
-                            : GoogleFonts.inter)(
-                      textStyle: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: palette.foreground,
-                          ),
+              Semantics(
+                header: true,
+                child: Text(
+                  normalizeVietnameseNfc(widget.chapter.title),
+                  style: OnasFontResolver.display(
+                    widget.fontFamily,
+                    base: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
                     ),
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
               Row(
@@ -962,14 +1536,12 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                     width: 40,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: palette.accent,
+                      color: accentColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(height: 1, color: palette.border),
-                  ),
+                  Expanded(child: Container(height: 1, color: hairlineColor)),
                 ],
               ),
             ],
@@ -984,8 +1556,13 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     OnasPalette palette,
     TextStyle baseStyle,
     int itemIndex,
-    int paraIndex,
-  ) {
+    int paraIndex, {
+    required Color accentColor,
+    required Color mutedColor,
+    required Color hairlineColor,
+    required Color highlightColor,
+    required Color activeTextColor,
+  }) {
     final block = _paragraphs[paraIndex];
     final hasActiveSentence =
         widget.activeRangeEnd >= block.startIndex &&
@@ -1000,20 +1577,20 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
         fontSize: widget.fontSize + 3,
         fontWeight: FontWeight.w700,
         height: 1.4,
-        color: palette.secondary,
+        color: accentColor,
       );
     } else if (isQuote) {
       blockStyle = baseStyle.copyWith(
         fontStyle: FontStyle.italic,
-        color: palette.primary,
+        color: mutedColor,
       );
     } else {
       blockStyle = baseStyle;
     }
 
     final barColor = hasActiveSentence
-        ? palette.accent
-        : (isQuote ? palette.border : Colors.transparent);
+        ? accentColor
+        : (isQuote ? hairlineColor : Colors.transparent);
 
     return Center(
       key: _keyForItem(itemIndex),
@@ -1032,9 +1609,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
               left: (hasActiveSentence || isQuote) ? 14 : 0,
             ),
             decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: barColor, width: 3),
-              ),
+              border: Border(left: BorderSide(color: barColor, width: 3)),
             ),
             child: Semantics(
               container: true,
@@ -1048,8 +1623,8 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                 baseStyle: blockStyle,
                 activeRangeStart: widget.activeRangeStart,
                 activeRangeEnd: widget.activeRangeEnd,
-                highlightColor: palette.accentSoft,
-                activeTextColor: palette.foreground,
+                highlightColor: highlightColor,
+                activeTextColor: activeTextColor,
                 onSelectSentence: (sentenceIdx) {
                   if (_autoScrollPaused) {
                     setState(() => _autoScrollPaused = false);
@@ -1069,8 +1644,12 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     OnasPalette palette,
     TextStyle baseStyle,
     int itemIndex,
-    int sentenceIndex,
-  ) {
+    int sentenceIndex, {
+    required Color accentColor,
+    required Color mutedColor,
+    required Color highlightColor,
+    required Color activeTextColor,
+  }) {
     final sentence = widget.chapter.sentences[sentenceIndex];
     final isActive =
         sentenceIndex >= widget.activeRangeStart &&
@@ -1103,11 +1682,11 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                   constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   decoration: BoxDecoration(
-                    color: isActive ? palette.accentSoft : Colors.transparent,
+                    color: isActive ? highlightColor : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                     border: Border(
                       left: BorderSide(
-                        color: isActive ? palette.accent : Colors.transparent,
+                        color: isActive ? accentColor : Colors.transparent,
                         width: 3,
                       ),
                     ),
@@ -1115,7 +1694,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                   child: Text(
                     sentence.text,
                     style: baseStyle.copyWith(
-                      color: isActive ? palette.foreground : palette.primary,
+                      color: isActive ? activeTextColor : mutedColor,
                       fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),

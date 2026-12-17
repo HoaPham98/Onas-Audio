@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onas Audio — Prototype 3 (E.reader Layered Hybrid)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,300;0,6..12,400;0,6..12,600;1,6..12,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --canvas: #e4dace;
+      --bg: #f5ece2;
+      --dark-sheet: #4a4a4a;
+      --coral: #df5149;
+      --ink: #3d3d3d;
+      --ink-light: #f5f2ee;
+      --body-light: #d6d3cf;
+      --ghost: #dec2b8;
+      --ghost-dark: #737373;
+      --rule-dark: #3d3d3d;
+      --rule-light: #8a8a8a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Nunito Sans", system-ui, sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 36px;
+    }
+
+    .proto-bar {
+      width: 100%;
+      max-width: 400px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .proto-bar strong {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .proto-nav-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 400px;
+      margin-bottom: 12px;
+    }
+
+    .pill-btn {
+      border: 1px solid #cbbeb0;
+      background: #f5ece2;
+      color: #3d3d3d;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: #4a4a4a;
+      color: #f5f2ee;
+      border-color: #4a4a4a;
+    }
+
+    .phone {
+      width: 100%;
+      max-width: 385px;
+      height: 785px;
+      background: var(--bg);
+      border-radius: 26px;
+      box-shadow: 0 20px 50px rgba(35, 30, 26, 0.16);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    .screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Standard Top Chrome */
+    .chrome {
+      padding: 18px 20px 0;
+      position: relative;
+      z-index: 5;
+      flex-shrink: 0;
+    }
+
+    .chrome-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--rule-dark);
+    }
+
+    .brand {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .menu-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      padding: 3px;
+    }
+
+    .menu-btn span {
+      display: block;
+      height: 1.5px;
+      background: var(--ink);
+    }
+
+    .chrome-sub {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--rule-dark);
+      min-height: 36px;
+      gap: 8px;
+    }
+
+    .back-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 17px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 6px 0 0;
+    }
+
+    .search-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid rgba(61, 61, 61, 0.35);
+      padding-bottom: 2px;
+    }
+
+    .search-inline input {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 11.5px;
+      color: var(--ink);
+      width: 118px;
+      outline: none;
+    }
+
+    .import-link {
+      border: 1px solid var(--coral);
+      background: transparent;
+      color: var(--coral);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    /* Decorative Shapes */
+    .orb {
+      position: absolute;
+      border-radius: 999px;
+      background: var(--coral);
+      pointer-events: none;
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 999px;
+      border: 1px solid var(--coral);
+      pointer-events: none;
+    }
+
+    .white-arc {
+      position: absolute;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      pointer-events: none;
+    }
+
+    .zigzag-badge {
+      position: absolute;
+      width: 80px;
+      height: 80px;
+      pointer-events: none;
+      opacity: 0.7;
+      z-index: 1;
+    }
+
+    /* Overlapping Dark Sheet */
+    .dark-sheet {
+      background: var(--dark-sheet);
+      color: var(--ink-light);
+      border-radius: 28px 28px 0 0;
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .coral-arrow {
+      border: none;
+      background: transparent;
+      color: var(--coral);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      padding: 0;
+    }
+
+    .coral-arrow .arr { font-size: 22px; line-height: 0.9; font-weight: 300; }
+    .coral-arrow .lbl { font-size: 10.5px; color: var(--body-light); }
+
+    /* Screen 1: Library Selection */
+    .s1-hero {
+      position: relative;
+      padding: 22px 20px 24px;
+      z-index: 2;
+    }
+
+    .s1-hero h2 {
+      position: relative;
+      z-index: 2;
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.25;
+    }
+
+    .s1-hero h2 strong {
+      display: block;
+      font-size: 22px;
+      font-weight: 400;
+    }
+
+    .s1-list {
+      padding: 10px 22px 16px;
+      overflow-y: auto;
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      scrollbar-width: none;
+    }
+    .s1-list::-webkit-scrollbar { display: none; }
+
+    .s1-item {
+      padding: 14px 0 16px;
+      border-bottom: 1px solid var(--rule-light);
+      cursor: pointer;
+    }
+
+    .s1-item:last-child { border-bottom: none; }
+
+    .s1-item h3 {
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--ink-light);
+      margin-bottom: 5px;
+    }
+
+    .s1-item p {
+      font-size: 11.5px;
+      line-height: 1.48;
+      color: var(--body-light);
+      margin-bottom: 10px;
+      max-width: 88%;
+    }
+
+    .s1-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 10.5px;
+      color: var(--body-light);
+    }
+
+    /* Screen 2: Book Detail & Chapter Selection */
+    .s2-hero {
+      position: relative;
+      padding: 14px 20px 22px;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 2;
+    }
+
+    .s2-author {
+      text-align: right;
+      font-size: 14.5px;
+      color: var(--ink);
+      position: relative;
+      z-index: 2;
+    }
+
+    .s2-nums {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+    }
+
+    .s2-active-num { padding-left: 8px; }
+    .s2-active-num .cap { font-size: 11px; color: var(--ink-light); }
+    .s2-active-num .num { font-size: 54px; font-weight: 300; line-height: 0.92; color: var(--ink); }
+
+    .s2-ghost-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .s2-ghosts {
+      display: flex;
+      gap: 18px;
+      color: var(--ghost);
+    }
+
+    .s2-ghosts span { display: block; }
+    .s2-ghosts .g-cap { font-size: 8px; }
+    .s2-ghosts .g-num { font-size: 27px; font-weight: 300; line-height: 1; }
+
+    .stepper {
+      display: flex;
+      gap: 28px;
+    }
+
+    .stepper button {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .s2-inner {
+      padding: 20px 22px 18px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .s2-inner::-webkit-scrollbar { display: none; }
+
+    .s2-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .s2-title-row h3 {
+      font-size: 19px;
+      font-weight: 400;
+      line-height: 1.25;
+      color: var(--ink-light);
+    }
+
+    .toc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .toc-row.active { color: var(--coral); font-weight: 600; }
+
+    /* Screen 3 & 4: Reader + Audio */
+    .s3-header {
+      position: relative;
+      padding: 12px 20px 16px;
+      z-index: 2;
+    }
+
+    .s3-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      position: relative;
+      z-index: 2;
+    }
+
+    .s3-title-row h3 {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.25;
+    }
+
+    .reader-card {
+      background: var(--dark-sheet);
+      color: var(--ink-light);
+      border-radius: 26px;
+      margin: 0 16px;
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .reader-card.light-mode {
+      background: #fbf7f1;
+      color: #2e2e2e;
+      border: 1px solid #d9cfc2;
+    }
+
+    .reader-card.light-mode .reader-tools,
+    .reader-card.light-mode .reader-tools button {
+      color: #2e2e2e;
+      border-color: #cfc4b7;
+    }
+
+    .reader-card.light-mode .reader-copy h4 { color: #1e1e1e; }
+    .reader-card.light-mode .sentence { color: #3d3d3d; }
+
+    .reader-tools {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 16px 9px;
+      border-bottom: 1px solid var(--rule-light);
+      margin: 0 16px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .reader-tools button {
+      border: none;
+      background: transparent;
+      color: var(--ink-light);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    .reader-copy {
+      padding: 14px 18px 14px;
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .reader-copy::-webkit-scrollbar { display: none; }
+
+    .reader-copy h4 {
+      font-size: 18px;
+      font-weight: 400;
+      margin-bottom: 10px;
+      color: var(--ink-light);
+    }
+
+    .sentence {
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: var(--body-light);
+      padding: 4px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+      margin-bottom: 6px;
+      transition: background 140ms ease, opacity 160ms ease;
+    }
+
+    .reader-copy.size-lg .sentence { font-size: 14.5px; }
+
+    .sentence.active {
+      background: rgba(223, 81, 73, 0.25);
+      color: #ffffff;
+    }
+
+    .reader-card.light-mode .sentence.active {
+      background: rgba(223, 81, 73, 0.16);
+      color: #1e1e1e;
+    }
+
+    .sentence.dimmed { opacity: 0.34; }
+
+    .page-count {
+      text-align: right;
+      font-size: 11px;
+      color: var(--coral);
+      padding-top: 6px;
+    }
+
+    .audio-overlay {
+      padding: 10px 4px 4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .audio-skip {
+      border: none;
+      background: transparent;
+      color: var(--ink-light);
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .audio-track {
+      flex: 1;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.35);
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .audio-fill {
+      height: 2px;
+      background: var(--coral);
+      transition: width 200ms ease;
+    }
+
+    .audio-play-btn {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: none;
+      background: var(--coral);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .audio-footer {
+      padding: 12px 20px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      position: relative;
+      z-index: 2;
+    }
+
+    .credits { font-size: 10.5px; color: var(--ink); line-height: 1.35; }
+    .credits strong { display: block; font-size: 12.5px; font-weight: 400; }
+
+    .timer-block { text-align: right; }
+    .timer-main { font-size: 17px; font-weight: 400; color: var(--ink); }
+    .timer-rem { font-size: 10.5px; color: var(--coral); }
+
+    /* Screen 5: Engine & Settings (Profile Layout) */
+    .profile-hero {
+      position: relative;
+      padding: 18px 20px 22px;
+      min-height: 162px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      z-index: 2;
+    }
+
+    .profile-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--dark-sheet);
+      color: var(--bg);
+      display: grid;
+      place-items: center;
+      margin-bottom: 8px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .setting-dark-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 12px;
+    }
+
+    .dark-pill {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: transparent;
+      color: var(--ink-light);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .dark-pill.coral {
+      border-color: var(--coral);
+      background: var(--coral);
+      color: #fff;
+    }
+
+    .toast {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 18px;
+      background: #2b2d30;
+      color: #f5f2ee;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      text-align: center;
+      z-index: 40;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <strong>Prototype 3 — Onas Audio (E.reader 1:1)</strong>
+    <span style="font-size:11.5px; color:#6b645b;">Không Bottom Bar • Layered Paper &amp; Charcoal</span>
+  </div>
+
+  <div class="proto-nav-pills" aria-label="Chuyển nhanh màn hình">
+    <button class="pill-btn active" type="button" data-go="library">1. Thư viện</button>
+    <button class="pill-btn" type="button" data-go="detail">2. Sách &amp; Chương</button>
+    <button class="pill-btn" type="button" data-go="read">3. Đọc</button>
+    <button class="pill-btn" type="button" data-go="audio">4. Đọc &amp; Nghe</button>
+    <button class="pill-btn" type="button" data-go="engine">5. Engine &amp; Cài đặt</button>
+  </div>
+
+  <!-- Herringbone Zigzag Pattern -->
+  <svg width="0" height="0" style="position:absolute;">
+    <defs>
+      <pattern id="herringbone" width="14" height="14" patternUnits="userSpaceOnUse">
+        <path d="M0 7 L7 0 L14 7 M0 14 L7 7 L14 14" fill="none" stroke="#858585" stroke-width="1.3" />
+      </pattern>
+    </defs>
+  </svg>
+
+  <div class="phone">
+    <!-- SCREEN 1: LIBRARY (Selection Screen) -->
+    <div class="screen" data-screen="library">
+      <div class="chrome">
+        <div class="chrome-top">
+          <span class="brand">Onas.reader</span>
+          <button class="menu-btn" type="button" data-go="engine" title="Engine &amp; Cài đặt">
+            <span style="width:18px;"></span>
+            <span style="width:11px;"></span>
+          </button>
+        </div>
+        <div class="chrome-sub">
+          <div class="search-inline">
+            <input id="searchInput" type="search" placeholder="Tìm sách EPUB..." />
+            <span style="font-size:12px;">⌕</span>
+          </div>
+          <button class="import-link" id="importBtn" type="button">+ Nhập EPUB</button>
+        </div>
+      </div>
+
+      <div class="s1-hero">
+        <div class="orb" style="width:142px; height:142px; right:-36px; top:-10px;"></div>
+        <div class="ring" style="width:128px; height:128px; right:28px; top:-36px;"></div>
+        <div class="white-arc" style="width:94px; height:94px; right:14px; top:38px;"></div>
+        <h2>Thư Viện Sách Nói<strong>Của Riêng Bạn</strong></h2>
+      </div>
+
+      <div class="dark-sheet">
+        <svg class="zigzag-badge" style="right:-6px; top:-8px;" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+        </svg>
+        <div class="s1-list" id="bookList"></div>
+      </div>
+    </div>
+
+    <!-- SCREEN 2: BOOK DETAIL & CHAPTERS (Read nr.) -->
+    <div class="screen hidden" data-screen="detail">
+      <div class="chrome">
+        <div class="chrome-top">
+          <span class="brand">Onas.reader</span>
+          <button class="menu-btn" type="button" data-go="engine">
+            <span style="width:18px;"></span>
+            <span style="width:11px;"></span>
+          </button>
+        </div>
+        <div class="chrome-sub">
+          <button class="back-btn" type="button" data-go="library">←</button>
+          <span style="font-size:11px;" class="tabular" id="detailProgress">Tiến độ: 68%</span>
+        </div>
+      </div>
+
+      <div class="s2-hero">
+        <div class="orb" style="width:186px; height:186px; left:-36px; top:-20px;"></div>
+        <div class="ring" style="width:160px; height:160px; left:64px; top:-52px;"></div>
+        <div class="white-arc" style="width:110px; height:110px; left:60px; top:108px;"></div>
+
+        <div class="s2-author" id="detailAuthor">Nguyễn Nhật Minh</div>
+
+        <div class="s2-nums">
+          <div class="s2-active-num">
+            <div class="cap">Sách số</div>
+            <div class="num tabular" id="detailBookIdx">01</div>
+          </div>
+
+          <div class="s2-ghost-wrap">
+            <div class="s2-ghosts tabular">
+              <div>
+                <span class="g-cap">Sách số</span>
+                <span class="g-num" id="detailNext1">02</span>
+              </div>
+              <div>
+                <span class="g-cap">Sách số</span>
+                <span class="g-num" id="detailNext2">03</span>
+              </div>
+            </div>
+            <div class="stepper">
+              <button type="button" id="prevBookBtn" aria-label="Sách trước">←</button>
+              <button type="button" id="nextBookBtn" aria-label="Sách tiếp">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dark-sheet">
+        <svg class="zigzag-badge" style="left:-8px; bottom:-10px;" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+        </svg>
+        <div class="s2-inner">
+          <div>
+            <div class="s2-title-row">
+              <h3 id="detailTitle">Biển Lặng Phương Nam</h3>
+              <button class="dark-pill" id="deleteBookBtn" type="button">Xóa</button>
+            </div>
+
+            <div id="detailToc"></div>
+          </div>
+
+          <button class="coral-arrow" style="align-self:flex-end; margin-top:12px;" type="button" data-go="audio">
+            <span class="arr">→</span>
+            <span class="lbl">Đọc &amp; Nghe tiếp</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 3 & 4: READER + AUDIO READ-ALONG -->
+    <div class="screen hidden" data-screen="read">
+      <div class="chrome">
+        <div class="chrome-top">
+          <span class="brand">Onas.reader</span>
+          <button class="menu-btn" type="button" data-go="engine">
+            <span style="width:18px;"></span>
+            <span style="width:11px;"></span>
+          </button>
+        </div>
+        <div class="chrome-sub">
+          <button class="back-btn" type="button" data-go="detail">←</button>
+          <span style="font-size:11px;" class="tabular" id="readerBookBadge">Chương 12 / 18</span>
+        </div>
+      </div>
+
+      <div class="s3-header">
+        <div class="orb" style="width:136px; height:136px; right:-36px; top:10px;"></div>
+        <div class="ring" style="width:128px; height:128px; right:30px; top:-20px;"></div>
+        <div class="s3-title-row">
+          <h3 id="readerTitle">Biển Lặng Phương Nam</h3>
+          <span style="font-size:14px;">🔖</span>
+        </div>
+      </div>
+
+      <div class="reader-card" id="readerCard">
+        <svg class="zigzag-badge" style="left:-8px; top:-10px;" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+        </svg>
+
+        <div class="reader-tools">
+          <button type="button" id="toggleAudioBtn" title="Bật/Tắt chế độ Nghe Audio">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" />
+            </svg>
+          </button>
+          <button type="button" id="toggleContrastBtn" title="Đổi nền Đọc Sáng/Tối">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />
+            </svg>
+          </button>
+          <button type="button" id="toggleSizeBtn" title="Đổi cỡ chữ">Aa⌄</button>
+        </div>
+
+        <div class="reader-copy" id="readerCopy">
+          <div>
+            <h4 id="readerChapterName">Chương 12: Ánh Đèn Hải Đăng Cũ</h4>
+            <div id="sentenceContainer"></div>
+          </div>
+
+          <div class="page-count tabular" id="pageCount">Câu 2/4</div>
+
+          <div class="audio-overlay hidden" id="audioOverlay">
+            <button class="audio-skip" id="rewindBtn" type="button" title="Lùi 15s">⏮</button>
+            <div class="audio-track">
+              <div class="audio-fill" id="audioFill" style="width:38%;"></div>
+              <button class="audio-play-btn" id="playBtn" type="button">▶</button>
+            </div>
+            <button class="audio-skip" id="forwardBtn" type="button" title="Tới 15s">⏭</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="audio-footer hidden" id="audioFooter">
+        <div class="credits">
+          <span id="voiceCredit">Giọng: Minh Khôi (ViPocket)</span>
+          <strong id="speedCredit" style="cursor:pointer;">Tốc độ: 1.0× (chạm đổi)</strong>
+        </div>
+        <div class="timer-block tabular">
+          <div class="timer-main" id="timeElapsed">04:12</div>
+          <div class="timer-rem" id="timeRem">-06:53</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 5: ENGINE & SETTINGS (Profile Layout) -->
+    <div class="screen hidden" data-screen="engine">
+      <div class="chrome">
+        <div class="chrome-top">
+          <span class="brand">Onas.reader</span>
+          <button class="menu-btn" type="button" data-go="library">
+            <span style="width:18px;"></span>
+            <span style="width:11px;"></span>
+          </button>
+        </div>
+        <div class="chrome-sub">
+          <button class="back-btn" type="button" data-go="library">←</button>
+          <span style="font-size:11px;">Engine &amp; Cài đặt</span>
+        </div>
+      </div>
+
+      <div class="profile-hero">
+        <div class="orb" style="width:146px; height:146px; right:-36px; top:-8px;"></div>
+        <div class="ring" style="width:130px; height:130px; right:30px; top:-32px;"></div>
+        <span style="position:absolute; right:26px; top:52px; font-size:12px; color:#f5ece2; z-index:2;">ViPocket</span>
+
+        <div class="profile-badge">⚡</div>
+        <div style="font-size:19px; position:relative; z-index:2;">Onas TTS Engine</div>
+        <div style="font-size:11px; color:var(--coral); position:relative; z-index:2;">Trạng thái: Sẵn sàng (Offline ONNX)</div>
+      </div>
+
+      <div class="dark-sheet">
+        <svg class="zigzag-badge" style="left:-8px; top:-8px;" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+        </svg>
+        <div class="s2-inner">
+          <div>
+            <div class="s2-title-row">
+              <h3>Cấu hình đọc &amp; giọng nói</h3>
+            </div>
+
+            <div class="setting-dark-row">
+              <span>Giọng đọc TTS</span>
+              <button class="dark-pill" id="engineVoiceBtn" type="button">Minh Khôi</button>
+            </div>
+
+            <div class="setting-dark-row">
+              <span>Tốc độ phát</span>
+              <button class="dark-pill tabular" id="engineSpeedBtn" type="button">1.0×</button>
+            </div>
+
+            <div class="setting-dark-row">
+              <span>Hàng đợi Pre-render</span>
+              <button class="dark-pill coral tabular" id="engineQueueBtn" type="button">2/3 chương • Chạy tiếp</button>
+            </div>
+
+            <div class="setting-dark-row">
+              <span>Gói dữ liệu Offline</span>
+              <span style="color:var(--body-light);">48 MB • Đã tải</span>
+            </div>
+
+            <div class="setting-dark-row" id="devTapRow" style="cursor:pointer; border-bottom:none;">
+              <span>Phiên bản ứng dụng</span>
+              <span class="tabular" style="color:var(--body-light);">v0.4.0+7</span>
+            </div>
+          </div>
+
+          <button class="coral-arrow" style="align-self:flex-end;" type="button" data-go="audio">
+            <span class="arr">→</span>
+            <span class="lbl">Quay lại nghe</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <script>
+    const books = [
+      {
+        title: "Biển Lặng Phương Nam",
+        author: "Nguyễn Nhật Minh",
+        pct: 68,
+        summary: "Khám phá hành trình lặng lẽ bên ngọn hải đăng cũ qua giọng đọc truyền cảm đồng bộ từng câu.",
+        chapters: [
+          { name: "Chương 11: Con Thuyền Neo Bến", rendered: true },
+          { name: "Chương 12: Ánh Đèn Hải Đăng Cũ", rendered: true },
+          { name: "Chương 13: Bức Thư Trong Chai", rendered: false },
+        ],
+        sentences: [
+          "Mỗi buổi chiều khi thủy triều rút khỏi bãi đá đen, ngọn hải đăng cũ lại hiện ra như một dấu chấm than lặng lẽ giữa đường chân trời.",
+          "Không ai còn nhớ người gác đèn cuối cùng rời đi vào năm nào, chỉ biết ánh đèn vẫn đều đặn quét qua mặt biển mỗi đêm.",
+          "Âm thanh của sóng vỗ vào chân tháp giữ nguyên nhịp điệu chậm rãi ấy — thứ nhịp điệu khiến người ta nhận ra thời gian không hề vội vã.",
+          "Sự bình yên không nằm ở nơi không có gió, mà ở cách ta neo con thuyền của mình."
+        ]
+      },
+      {
+        title: "Những Bức Thư Không Gửi",
+        author: "Trần Thanh Hà",
+        pct: 42,
+        summary: "Tập tản văn nhẹ nhàng về ký ức Hà Nội và những trang viết chưa từng gửi đi.",
+        chapters: [
+          { name: "Chương 4: Mùa Thu Hà Nội", rendered: true },
+          { name: "Chương 5: Quán Cà Phê Cũ", rendered: false },
+        ],
+        sentences: [
+          "Có những lá thư được viết ra không phải để gửi đến tay một người cụ thể, mà để giữ lại một phiên bản chân thành nhất của chính mình.",
+          "Buổi sáng tháng Mười, mùi hoa sữa thoảng qua khung cửa sổ gỗ khiến trang giấy trắng bỗng mang thêm nhịp thở."
+        ]
+      },
+      {
+        title: "Nghệ Thuật Sống Chậm",
+        author: "Lê Hoàng Nam",
+        pct: 0,
+        summary: "Thực hành sự chú tâm trong từng trang sách và nhịp sống thường nhật.",
+        chapters: [
+          { name: "Chương 1: Khoảng Lặng Đầu Ngày", rendered: false }
+        ],
+        sentences: [
+          "Sống chậm không phải là làm mọi thứ chậm chạp, mà là làm từng việc với trọn vẹn sự chú tâm của mình."
+        ]
+      }
+    ];
+
+    let activeIdx = 0;
+    let activeChapterIdx = 1;
+    let activeSentIdx = 1;
+    let audioMode = false;
+    let isPlaying = false;
+    let elapsedSec = 252;
+    const totalSec = 665;
+    let timerId = null;
+    const speeds = [0.8, 1.0, 1.25, 1.5];
+    let speedIdx = 1;
+    const voices = ["Minh Khôi", "Ngọc Lan", "Hoàng Dũng"];
+    let voiceIdx = 0;
+    let devTaps = 0;
+
+    function fmt(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(t._tid);
+      t._tid = setTimeout(() => t.classList.add("hidden"), 2200);
+    }
+
+    function goScreen(name) {
+      const target = name === "audio" ? "read" : name;
+      document.querySelectorAll("[data-screen]").forEach((s) => {
+        s.classList.toggle("hidden", s.dataset.screen !== target);
+      });
+      document.querySelectorAll("[data-go]").forEach((b) => {
+        if (b.classList.contains("pill-btn")) {
+          b.classList.toggle("active", b.dataset.go === name);
+        }
+      });
+      if (name === "read") setAudioMode(false);
+      if (name === "audio") setAudioMode(true);
+    }
+
+    function setAudioMode(on) {
+      audioMode = on;
+      document.getElementById("pageCount").classList.toggle("hidden", on);
+      document.getElementById("audioOverlay").classList.toggle("hidden", !on);
+      document.getElementById("audioFooter").classList.toggle("hidden", !on);
+      document.getElementById("readerCard").style.marginBottom = on ? "0px" : "18px";
+      renderSentences();
+    }
+
+    function renderLibrary() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const list = document.getElementById("bookList");
+      const items = books
+        .map((b, i) => ({ b, i }))
+        .filter(({ b }) => !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q));
+
+      list.innerHTML = items.map(({ b, i }) => `
+        <div class="s1-item" data-pick-book="${i}">
+          <h3>${b.title}</h3>
+          <p>${b.summary}</p>
+          <div class="s1-foot">
+            <span class="tabular">${b.author} • Tiến độ: ${b.pct}%</span>
+            <button class="coral-arrow" type="button">
+              <span class="arr">→</span>
+              <span class="lbl">Mở sách</span>
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-pick-book]").forEach((el) => {
+        el.addEventListener("click", () => {
+          activeIdx = Number(el.dataset.pickBook);
+          activeChapterIdx = 0;
+          activeSentIdx = 0;
+          renderDetail();
+          renderReader();
+          goScreen("detail");
+        });
+      });
+    }
+
+    function renderDetail() {
+      const b = books[activeIdx];
+      document.getElementById("detailAuthor").textContent = b.author;
+      document.getElementById("detailTitle").textContent = b.title;
+      document.getElementById("detailProgress").textContent = `Tiến độ: ${b.pct}%`;
+      document.getElementById("detailBookIdx").textContent = String(activeIdx + 1).padStart(2, "0");
+      document.getElementById("detailNext1").textContent = String(((activeIdx + 1) % books.length) + 1).padStart(2, "0");
+      document.getElementById("detailNext2").textContent = String(((activeIdx + 2) % books.length) + 1).padStart(2, "0");
+
+      const toc = document.getElementById("detailToc");
+      toc.innerHTML = b.chapters.map((c, idx) => `
+        <div class="toc-row ${idx === activeChapterIdx ? "active" : ""}" data-ch-idx="${idx}">
+          <span>${c.name}</span>
+          <span style="font-size:10.5px; opacity:0.85;">${c.rendered ? "✓ Đã tạo audio" : "Chưa tạo"}</span>
+        </div>
+      `).join("");
+
+      toc.querySelectorAll("[data-ch-idx]").forEach((row) => {
+        row.addEventListener("click", () => {
+          activeChapterIdx = Number(row.dataset.chIdx);
+          renderDetail();
+          renderReader();
+          goScreen("read");
+        });
+      });
+    }
+
+    function renderSentences() {
+      const b = books[activeIdx];
+      const container = document.getElementById("sentenceContainer");
+      container.innerHTML = b.sentences.map((s, idx) => {
+        const isLastDim = audioMode && idx === b.sentences.length - 1;
+        return `<p class="sentence ${idx === activeSentIdx ? "active" : ""} ${isLastDim ? "dimmed" : ""}" data-sent="${idx}">${s}</p>`;
+      }).join("");
+
+      document.getElementById("pageCount").textContent = `Câu ${activeSentIdx + 1}/${b.sentences.length}`;
+
+      container.querySelectorAll("[data-sent]").forEach((p) => {
+        p.addEventListener("click", () => {
+          activeSentIdx = Number(p.dataset.sent);
+          renderSentences();
+        });
+      });
+    }
+
+    function renderReader() {
+      const b = books[activeIdx];
+      const ch = b.chapters[activeChapterIdx] || b.chapters[0];
+      document.getElementById("readerTitle").textContent = b.title;
+      document.getElementById("readerBookBadge").textContent = `Chương ${activeChapterIdx + 1} / ${b.chapters.length}`;
+      document.getElementById("readerChapterName").textContent = ch ? ch.name : "Chương 1";
+      renderSentences();
+    }
+
+    function updateTimers() {
+      document.getElementById("timeElapsed").textContent = fmt(elapsedSec);
+      document.getElementById("timeRem").textContent = `-${fmt(Math.max(0, totalSec - elapsedSec))}`;
+      document.getElementById("audioFill").style.width = `${Math.min(100, (elapsedSec / totalSec) * 100)}%`;
+    }
+
+    // Bind navigation
+    document.querySelectorAll("[data-go]").forEach((btn) => {
+      btn.addEventListener("click", () => goScreen(btn.dataset.go));
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderLibrary);
+
+    document.getElementById("importBtn").addEventListener("click", () => {
+      books.unshift({
+        title: "Hành Trình Phương Đông",
+        author: "Nguyễn Văn A",
+        pct: 0,
+        summary: "Tệp EPUB vừa nhập, sẵn sàng tách câu và tạo giọng đọc offline ViPocket.",
+        chapters: [{ name: "Chương 1: Khởi Hành", rendered: false }],
+        sentences: ["Tệp EPUB đã được phân tích thành công và sẵn sàng phát sách nói."]
+      });
+      activeIdx = 0;
+      renderLibrary();
+      renderDetail();
+      showToast("Đã nhập EPUB: Hành Trình Phương Đông");
+    });
+
+    document.getElementById("prevBookBtn").addEventListener("click", () => {
+      activeIdx = (activeIdx + books.length - 1) % books.length;
+      activeChapterIdx = 0;
+      renderDetail();
+      renderReader();
+    });
+
+    document.getElementById("nextBookBtn").addEventListener("click", () => {
+      activeIdx = (activeIdx + 1) % books.length;
+      activeChapterIdx = 0;
+      renderDetail();
+      renderReader();
+    });
+
+    document.getElementById("deleteBookBtn").addEventListener("click", () => {
+      if (books.length <= 1) {
+        showToast("Cần giữ ít nhất 1 cuốn sách trong thư viện");
+        return;
+      }
+      const removed = books.splice(activeIdx, 1)[0];
+      activeIdx = 0;
+      renderLibrary();
+      renderDetail();
+      goScreen("library");
+      showToast(`Đã xóa: ${removed.title}`);
+    });
+
+    document.getElementById("toggleAudioBtn").addEventListener("click", () => {
+      goScreen(audioMode ? "read" : "audio");
+    });
+
+    document.getElementById("toggleContrastBtn").addEventListener("click", () => {
+      document.getElementById("readerCard").classList.toggle("light-mode");
+    });
+
+    document.getElementById("toggleSizeBtn").addEventListener("click", () => {
+      document.getElementById("readerCopy").classList.toggle("size-lg");
+    });
+
+    document.getElementById("playBtn").addEventListener("click", (e) => {
+      isPlaying = !isPlaying;
+      e.target.textContent = isPlaying ? "❚❚" : "▶";
+      if (isPlaying) {
+        timerId = setInterval(() => {
+          elapsedSec = (elapsedSec + 1) % totalSec;
+          updateTimers();
+        }, 1000);
+      } else {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    });
+
+    document.getElementById("rewindBtn").addEventListener("click", () => {
+      elapsedSec = Math.max(0, elapsedSec - 15);
+      updateTimers();
+    });
+
+    document.getElementById("forwardBtn").addEventListener("click", () => {
+      elapsedSec = Math.min(totalSec, elapsedSec + 15);
+      updateTimers();
+    });
+
+    function cycleSpeed() {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      document.getElementById("speedCredit").textContent = `Tốc độ: ${speeds[speedIdx]}× (chạm đổi)`;
+      document.getElementById("engineSpeedBtn").textContent = `${speeds[speedIdx]}×`;
+    }
+    document.getElementById("speedCredit").addEventListener("click", cycleSpeed);
+    document.getElementById("engineSpeedBtn").addEventListener("click", cycleSpeed);
+
+    document.getElementById("engineVoiceBtn").addEventListener("click", (e) => {
+      voiceIdx = (voiceIdx + 1) % voices.length;
+      e.target.textContent = voices[voiceIdx];
+      document.getElementById("voiceCredit").textContent = `Giọng: ${voices[voiceIdx]} (ViPocket)`;
+      showToast(`Đã đổi giọng: ${voices[voiceIdx]}`);
+    });
+
+    document.getElementById("engineQueueBtn").addEventListener("click", (e) => {
+      e.target.textContent = "3/3 chương • Hoàn tất";
+      showToast("Đã pre-render xong toàn bộ chương");
+    });
+
+    document.getElementById("devTapRow").addEventListener("click", () => {
+      devTaps++;
+      if (devTaps >= 7) {
+        devTaps = 0;
+        showToast("Đã bật Developer Mode (Engine Telemetry)");
+      }
+    });
+
+    renderLibrary();
+    renderDetail();
+    renderReader();
+    updateTimers();
+  </script>
+</body>
+</html>

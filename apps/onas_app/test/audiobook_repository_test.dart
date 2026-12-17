@@ -28,119 +28,128 @@ void main() {
   });
 
   group('AudiobookRepository (Drift)', () {
-    test('seedIfEmpty populates starter books once and loads chapters lazily', () async {
-      await repo.seedIfEmpty();
-      await repo.seedIfEmpty(); // idempotent
+    test(
+      'seedIfEmpty populates starter books once and loads chapters lazily',
+      () async {
+        await repo.seedIfEmpty();
+        await repo.seedIfEmpty(); // idempotent
 
-      final books = await repo.watchBooks().first;
-      expect(books.length, 4);
-      expect(books.first.chapters.first.sentences, isEmpty);
+        final books = await repo.watchBooks().first;
+        expect(books.length, 4);
+        expect(books.first.chapters.first.sentences, isEmpty);
 
-      final sentences = await repo.loadChapterSentences(
-        books.first.chapters.first.id,
-      );
-      expect(sentences, isNotEmpty);
-    });
+        final sentences = await repo.loadChapterSentences(
+          books.first.chapters.first.id,
+        );
+        expect(sentences, isNotEmpty);
+      },
+    );
 
-    test('importParsedEpub persists and deleteBook cascades all child rows', () async {
-      const parsed = ParsedEpub(
-        title: 'Sách Kiểm Thử',
-        author: 'Tác Giả A',
-        language: 'VI',
-        chapters: [
-          ParsedChapter(
-            orderIndex: 0,
-            title: 'Chương 1',
-            paragraphs: [ParsedParagraph(orderIndex: 0, kind: 'body')],
-            sentences: [
-              ParsedSentence(
-                orderIndex: 0,
-                paragraphOrder: 0,
-                displayText: 'Câu thử nghiệm dài hơn năm âm tiết.',
-                durationSeconds: 5,
-              ),
-            ],
-            utterances: [
-              PackedUtterance(
-                orderIndex: 0,
-                firstSentenceOrder: 0,
-                lastSentenceOrder: 0,
-                speechText: 'Câu thử nghiệm dài hơn năm âm tiết.',
-                pauseMs: 0,
-                isSpeakable: true,
-              ),
-            ],
-            totalDurationSeconds: 5,
-          ),
-        ],
-      );
+    test(
+      'importParsedEpub persists and deleteBook cascades all child rows',
+      () async {
+        const parsed = ParsedEpub(
+          title: 'Sách Kiểm Thử',
+          author: 'Tác Giả A',
+          language: 'VI',
+          chapters: [
+            ParsedChapter(
+              orderIndex: 0,
+              title: 'Chương 1',
+              paragraphs: [ParsedParagraph(orderIndex: 0, kind: 'body')],
+              sentences: [
+                ParsedSentence(
+                  orderIndex: 0,
+                  paragraphOrder: 0,
+                  displayText: 'Câu thử nghiệm dài hơn năm âm tiết.',
+                  durationSeconds: 5,
+                ),
+              ],
+              utterances: [
+                PackedUtterance(
+                  orderIndex: 0,
+                  firstSentenceOrder: 0,
+                  lastSentenceOrder: 0,
+                  speechText: 'Câu thử nghiệm dài hơn năm âm tiết.',
+                  pauseMs: 0,
+                  isSpeakable: true,
+                ),
+              ],
+              totalDurationSeconds: 5,
+            ),
+          ],
+        );
 
-      final imported = await repo.importParsedEpub(parsed);
-      expect((await repo.watchBooks().first).length, 1);
+        final imported = await repo.importParsedEpub(parsed);
+        expect((await repo.watchBooks().first).length, 1);
 
-      await repo.deleteBook(imported.id);
-      expect(await repo.watchBooks().first, isEmpty);
-      expect(await db.select(db.chapters).get(), isEmpty);
-      expect(await db.select(db.paragraphs).get(), isEmpty);
-      expect(await db.select(db.sentences).get(), isEmpty);
-      expect(await db.select(db.ttsUtterances).get(), isEmpty);
-    });
+        await repo.deleteBook(imported.id);
+        expect(await repo.watchBooks().first, isEmpty);
+        expect(await db.select(db.chapters).get(), isEmpty);
+        expect(await db.select(db.paragraphs).get(), isEmpty);
+        expect(await db.select(db.sentences).get(), isEmpty);
+        expect(await db.select(db.ttsUtterances).get(), isEmpty);
+      },
+    );
 
-    test('loadOrRepackUtterances re-packs chapter when packing config changes', () async {
-      const parsed = ParsedEpub(
-        title: 'Sách Re-pack',
-        author: 'Tác Giả B',
-        language: 'VI',
-        chapters: [
-          ParsedChapter(
-            orderIndex: 0,
-            title: 'Chương 1',
-            paragraphs: [ParsedParagraph(orderIndex: 0, kind: 'body')],
-            sentences: [
-              ParsedSentence(
-                orderIndex: 0,
-                paragraphOrder: 0,
-                displayText: 'Tôi đi.',
-                durationSeconds: 2,
-              ),
-              ParsedSentence(
-                orderIndex: 1,
-                paragraphOrder: 0,
-                displayText: 'Trời hôm nay rất đẹp.',
-                durationSeconds: 3,
-              ),
-            ],
-            utterances: [
-              PackedUtterance(
-                orderIndex: 0,
-                firstSentenceOrder: 0,
-                lastSentenceOrder: 1,
-                speechText: 'Tôi đi. Trời hôm nay rất đẹp.',
-                pauseMs: 0,
-                isSpeakable: true,
-              ),
-            ],
-            totalDurationSeconds: 5,
-          ),
-        ],
-      );
+    test(
+      'loadOrRepackUtterances re-packs chapter when packing config changes',
+      () async {
+        const parsed = ParsedEpub(
+          title: 'Sách Re-pack',
+          author: 'Tác Giả B',
+          language: 'VI',
+          chapters: [
+            ParsedChapter(
+              orderIndex: 0,
+              title: 'Chương 1',
+              paragraphs: [ParsedParagraph(orderIndex: 0, kind: 'body')],
+              sentences: [
+                ParsedSentence(
+                  orderIndex: 0,
+                  paragraphOrder: 0,
+                  displayText: 'Tôi đi.',
+                  durationSeconds: 2,
+                ),
+                ParsedSentence(
+                  orderIndex: 1,
+                  paragraphOrder: 0,
+                  displayText: 'Trời hôm nay rất đẹp.',
+                  durationSeconds: 3,
+                ),
+              ],
+              utterances: [
+                PackedUtterance(
+                  orderIndex: 0,
+                  firstSentenceOrder: 0,
+                  lastSentenceOrder: 1,
+                  speechText: 'Tôi đi. Trời hôm nay rất đẹp.',
+                  pauseMs: 0,
+                  isSpeakable: true,
+                ),
+              ],
+              totalDurationSeconds: 5,
+            ),
+          ],
+        );
 
-      final book = await repo.importParsedEpub(parsed);
-      final chapterId = book.chapters.first.id;
+        final book = await repo.importParsedEpub(parsed);
+        final chapterId = book.chapters.first.id;
 
-      // Default config -> 1 merged utterance.
-      final initial = await repo.loadOrRepackUtterances(chapterId);
-      expect(initial.length, 1);
+        // Default config -> 1 merged utterance.
+        final initial = await repo.loadOrRepackUtterances(chapterId);
+        expect(initial.length, 1);
 
-      // Custom config with minSyllables=2, minChars=5 -> re-packs into 2 utterances.
-      const custom = UtterancePackingConfig(minSyllables: 2, minChars: 5);
-      final repacked = await repo.loadOrRepackUtterances(
-        chapterId,
-        config: custom,
-      );
-      expect(repacked.length, 2);
-      expect(repacked[0].speechText, 'Tôi đi.');
-    });
+        // Custom config with minSyllables=2, minChars=5 -> re-packs into 2 utterances.
+        const custom = UtterancePackingConfig(minSyllables: 2, minChars: 5);
+        final repacked = await repo.loadOrRepackUtterances(
+          chapterId,
+          config: custom,
+        );
+        expect(repacked.length, 2);
+        expect(repacked[0].speechText, 'Tôi đi.');
+      },
+    );
 
     test('persists reading progress and app settings', () async {
       await repo.seedIfEmpty();
@@ -177,23 +186,81 @@ void main() {
       expect(settings.audioPlayerEngine, AudioPlayerEngine.soloud);
     });
 
-    test('persists reader typography settings and loads paragraph metadata', () async {
-      await repo.seedIfEmpty();
-      final books = await repo.watchBooks().first;
-      final sentences = await repo.loadChapterSentences(books.first.chapters.first.id);
-      expect(sentences, isNotEmpty);
-      expect(sentences.first.paragraphId, isNotNull);
-      expect(sentences.first.paragraphKind, isNotEmpty);
+    test(
+      'persists reader typography settings and loads paragraph metadata',
+      () async {
+        await repo.seedIfEmpty();
+        final books = await repo.watchBooks().first;
+        final sentences = await repo.loadChapterSentences(
+          books.first.chapters.first.id,
+        );
+        expect(sentences, isNotEmpty);
+        expect(sentences.first.paragraphId, isNotNull);
+        expect(sentences.first.paragraphKind, isNotEmpty);
 
-      await repo.saveReaderViewMode(ReaderViewMode.focus);
-      await repo.saveReaderFontFamily(ReaderFontFamily.sans);
-      await repo.saveReaderFontSize(21.0);
+        await repo.saveReaderViewMode(ReaderViewMode.focus);
+        for (final family in ReaderFontFamily.values) {
+          await repo.saveReaderFontFamily(family);
+          final settings = await repo.loadAppSettings();
+          expect(settings.readerFontFamily, family);
+        }
+        await repo.saveReaderFontSize(21.0);
+        await repo.saveLightPreset(OnasLightPreset.ereaderCream);
 
-      final settings = await repo.loadAppSettings();
-      expect(settings.readerViewMode, ReaderViewMode.focus);
-      expect(settings.readerFontFamily, ReaderFontFamily.sans);
-      expect(settings.readerFontSize, 21.0);
-    });
+        final settings = await repo.loadAppSettings();
+        expect(settings.readerViewMode, ReaderViewMode.focus);
+        expect(settings.readerFontFamily, ReaderFontFamily.newsreader);
+        expect(settings.readerFontSize, 21.0);
+        expect(settings.lightPreset, OnasLightPreset.ereaderCream);
+      },
+    );
+
+    test(
+      'loadAppSettings migrates legacy sans/serif font values cleanly',
+      () async {
+        Future<void> putRaw(String key, String value) async {
+          await db
+              .into(db.appSettings)
+              .insertOnConflictUpdate(
+                AppSettingsCompanion.insert(key: key, value: value),
+              );
+        }
+
+        final defaults = await repo.loadAppSettings();
+        expect(defaults.readerFontFamily, ReaderFontFamily.beVietnamPro);
+        expect(defaults.lightPreset, OnasLightPreset.ivoryOnSand);
+
+        await putRaw('readerFontFamily', 'sans');
+        expect(
+          (await repo.loadAppSettings()).readerFontFamily,
+          ReaderFontFamily.beVietnamPro,
+        );
+
+        await putRaw('readerFontFamily', 'serif');
+        expect(
+          (await repo.loadAppSettings()).readerFontFamily,
+          ReaderFontFamily.newsreader,
+        );
+
+        await putRaw('readerFontFamily', 'outfitDmSans');
+        expect(
+          (await repo.loadAppSettings()).readerFontFamily,
+          ReaderFontFamily.outfitDmSans,
+        );
+
+        await putRaw('lightPreset', 'ereaderCream');
+        expect(
+          (await repo.loadAppSettings()).lightPreset,
+          OnasLightPreset.ereaderCream,
+        );
+
+        await putRaw('lightPreset', 'legacyUnknownPreset');
+        expect(
+          (await repo.loadAppSettings()).lightPreset,
+          OnasLightPreset.ivoryOnSand,
+        );
+      },
+    );
 
     test('persists synthesis policy and telemetry totals', () async {
       await repo.saveSynthesisPolicy(PlaybackSynthesisPolicy.alwaysPrerender);
@@ -208,11 +275,26 @@ void main() {
     });
 
     test('computes DeviceComputeSpecs recommendations and persists backend/threads with clamping', () async {
-      const specs2 = DeviceComputeSpecs(logicalCores: 2, isApplePlatform: false);
-      const specs4 = DeviceComputeSpecs(logicalCores: 4, isApplePlatform: false);
-      const specs8 = DeviceComputeSpecs(logicalCores: 8, isApplePlatform: false);
-      const specs16 = DeviceComputeSpecs(logicalCores: 16, isApplePlatform: false);
-      const specs24 = DeviceComputeSpecs(logicalCores: 24, isApplePlatform: true);
+      const specs2 = DeviceComputeSpecs(
+        logicalCores: 2,
+        isApplePlatform: false,
+      );
+      const specs4 = DeviceComputeSpecs(
+        logicalCores: 4,
+        isApplePlatform: false,
+      );
+      const specs8 = DeviceComputeSpecs(
+        logicalCores: 8,
+        isApplePlatform: false,
+      );
+      const specs16 = DeviceComputeSpecs(
+        logicalCores: 16,
+        isApplePlatform: false,
+      );
+      const specs24 = DeviceComputeSpecs(
+        logicalCores: 24,
+        isApplePlatform: true,
+      );
 
       expect(specs2.recommendedThreads, 2);
       expect(specs4.recommendedThreads, 2);
@@ -280,210 +362,203 @@ void main() {
 
     test('resolves PrefetchBudget across normal local, alwaysStream, and deep-buffer RTF', () {
       final tracker = EngineTelemetryTracker();
-      expect(
-        tracker.effectivePrefetchBudget(),
-        PrefetchBudget.localNormal,
-      );
+      expect(tracker.effectivePrefetchBudget(), PrefetchBudget.localNormal);
 
       // Push local weighted avgRtf into deep-buffer [0.85, 1.30)
       tracker.recordSynthesis(synthMs: 1000, audioMs: 1000);
-      expect(
-        tracker.effectivePrefetchBudget(),
-        PrefetchBudget.localDeepBuffer,
-      );
+      expect(tracker.effectivePrefetchBudget(), PrefetchBudget.localDeepBuffer);
 
       // alwaysStream overrides deep-buffer back to localNormal
       tracker.setPolicy(PlaybackSynthesisPolicy.alwaysStream);
-      expect(
-        tracker.effectivePrefetchBudget(),
-        PrefetchBudget.localNormal,
-      );
+      expect(tracker.effectivePrefetchBudget(), PrefetchBudget.localNormal);
     });
   });
 
   group('AudioCacheManager protection & batch lookup', () {
-    test(
-      'supports batch lookup, LRU pin protection, onUtteranceCached stream, and deferred fragment cleanup',
-      () async {
-        final cacheRoot = await Directory.systemTemp.createTemp(
-          'onas_cache_protect_',
-        );
-        try {
-          await db.into(db.books).insert(
-            BooksCompanion.insert(
-              id: 'b_cache',
-              title: 'Book Cache',
-              author: 'Author',
-              coverColor: 0xFF112233,
-            ),
-          );
-          await db.into(db.chapters).insert(
-            ChaptersCompanion.insert(
-              id: 'c_cache',
-              bookId: 'b_cache',
-              orderIndex: 0,
-              title: 'Ch Cache',
-            ),
-          );
-
-          final cache = AudioCacheManager(
-            db,
-            cacheRootProvider: () async => cacheRoot,
-            maxCacheBytes: 150,
-            mergeChapterWavFn: ({
-              required segments,
-              required outputPath,
-              required defaultSampleRate,
-            }) async {
-              await File(outputPath).parent.create(recursive: true);
-              await File(outputPath).writeAsBytes(List<int>.filled(60, 9));
-              return rust_api.MergedChapterInfo(
-                filePath: outputPath,
-                durationMs: BigInt.from(2000),
-                sizeBytes: BigInt.from(60),
-                segmentOffsets: [
-                  rust_api.ChapterSegmentOffset(
-                    index: 0,
-                    startMs: BigInt.zero,
-                    endMs: BigInt.from(1000),
-                  ),
-                  rust_api.ChapterSegmentOffset(
-                    index: 1,
-                    startMs: BigInt.from(1000),
-                    endMs: BigInt.from(2000),
-                  ),
-                ],
-              );
-            },
-          );
-
-          final events = <UtteranceCachedEvent>[];
-          final sub = cache.onUtteranceCached.listen(events.add);
-
-          // Old unpinned entry (100 bytes) that should be evicted when budget tightens.
-          final oldPath = await cache.buildUtteranceWavPath(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'old_u',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-          );
-          await File(oldPath).writeAsBytes(List<int>.filled(100, 1));
-          await cache.recordUtteranceCache(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'old_u',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-            filePath: oldPath,
-            durationMs: 500,
-            sizeBytes: 100,
-            pinned: false,
-            accessedAt: DateTime(2025, 1, 1),
-          );
-
-          // Pinned pre-render fragments (2 x 60 bytes = 120 bytes > 150 total with old_u).
-          final u0Path = await cache.buildUtteranceWavPath(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'c_cache_u_0',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-          );
-          await File(u0Path).writeAsBytes(List<int>.filled(60, 2));
-          await cache.recordUtteranceCache(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'c_cache_u_0',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-            filePath: u0Path,
-            durationMs: 1000,
-            sizeBytes: 60,
-            pinned: true,
-          );
-
-          final u1Path = await cache.buildUtteranceWavPath(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'c_cache_u_1',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-          );
-          await File(u1Path).writeAsBytes(List<int>.filled(60, 3));
-          await cache.recordUtteranceCache(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            utteranceId: 'c_cache_u_1',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-            filePath: u1Path,
-            durationMs: 1000,
-            sizeBytes: 60,
-            pinned: true,
-          );
-
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-          expect(events.length, 3);
-          expect(events.last.utteranceId, 'c_cache_u_1');
-
-          // Batch lookup sees pinned fragments intact while old unpinned entry was evicted.
-          final batch = await cache.lookupChapterUtteranceCaches(
-            chapterId: 'c_cache',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-          );
-          expect(batch.containsKey('old_u'), isFalse);
-          expect(batch.keys, containsAll(['c_cache_u_0', 'c_cache_u_1']));
-
-          // Protect chapter while Path B is playing, then assemble archive.
-          cache.protectChapterUtterances('c_cache');
-          final assembled = await cache.assembleChapterArchive(
-            bookId: 'b_cache',
-            chapterId: 'c_cache',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-            pinned: true,
-            utterances: const [
-              PackedUtterance(
+    test('supports batch lookup, LRU pin protection, onUtteranceCached stream, and deferred fragment cleanup', () async {
+      final cacheRoot = await Directory.systemTemp.createTemp(
+        'onas_cache_protect_',
+      );
+      try {
+        await db
+            .into(db.books)
+            .insert(
+              BooksCompanion.insert(
+                id: 'b_cache',
+                title: 'Book Cache',
+                author: 'Author',
+                coverColor: 0xFF112233,
+              ),
+            );
+        await db
+            .into(db.chapters)
+            .insert(
+              ChaptersCompanion.insert(
+                id: 'c_cache',
+                bookId: 'b_cache',
                 orderIndex: 0,
-                firstSentenceOrder: 0,
-                lastSentenceOrder: 0,
-                speechText: 'One.',
-                pauseMs: 0,
-                isSpeakable: true,
+                title: 'Ch Cache',
               ),
-              PackedUtterance(
-                orderIndex: 1,
-                firstSentenceOrder: 1,
-                lastSentenceOrder: 1,
-                speechText: 'Two.',
-                pauseMs: 0,
-                isSpeakable: true,
-              ),
-            ],
-          );
-          expect(assembled, isNotNull);
-          expect(File(u0Path).existsSync(), isTrue);
-          expect(File(u1Path).existsSync(), isTrue);
+            );
 
-          // Releasing chapter cleans up redundant fragments while keeping archive.
-          await cache.releaseChapterUtterances(
-            chapterId: 'c_cache',
-            voiceId: 'v1',
-            packingSignature: 'sig',
-          );
-          expect(File(u0Path).existsSync(), isFalse);
-          expect(File(u1Path).existsSync(), isFalse);
-          expect(File(assembled!.row.filePath).existsSync(), isTrue);
+        final cache = AudioCacheManager(
+          db,
+          cacheRootProvider: () async => cacheRoot,
+          maxCacheBytes: 150,
+          mergeChapterWavFn:
+              ({
+                required segments,
+                required outputPath,
+                required defaultSampleRate,
+              }) async {
+                await File(outputPath).parent.create(recursive: true);
+                await File(outputPath).writeAsBytes(List<int>.filled(60, 9));
+                return rust_api.MergedChapterInfo(
+                  filePath: outputPath,
+                  durationMs: BigInt.from(2000),
+                  sizeBytes: BigInt.from(60),
+                  segmentOffsets: [
+                    rust_api.ChapterSegmentOffset(
+                      index: 0,
+                      startMs: BigInt.zero,
+                      endMs: BigInt.from(1000),
+                    ),
+                    rust_api.ChapterSegmentOffset(
+                      index: 1,
+                      startMs: BigInt.from(1000),
+                      endMs: BigInt.from(2000),
+                    ),
+                  ],
+                );
+              },
+        );
 
-          await sub.cancel();
-        } finally {
-          if (cacheRoot.existsSync()) {
-            await cacheRoot.delete(recursive: true);
-          }
+        final events = <UtteranceCachedEvent>[];
+        final sub = cache.onUtteranceCached.listen(events.add);
+
+        // Old unpinned entry (100 bytes) that should be evicted when budget tightens.
+        final oldPath = await cache.buildUtteranceWavPath(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'old_u',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+        );
+        await File(oldPath).writeAsBytes(List<int>.filled(100, 1));
+        await cache.recordUtteranceCache(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'old_u',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+          filePath: oldPath,
+          durationMs: 500,
+          sizeBytes: 100,
+          pinned: false,
+          accessedAt: DateTime(2025, 1, 1),
+        );
+
+        // Pinned pre-render fragments (2 x 60 bytes = 120 bytes > 150 total with old_u).
+        final u0Path = await cache.buildUtteranceWavPath(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'c_cache_u_0',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+        );
+        await File(u0Path).writeAsBytes(List<int>.filled(60, 2));
+        await cache.recordUtteranceCache(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'c_cache_u_0',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+          filePath: u0Path,
+          durationMs: 1000,
+          sizeBytes: 60,
+          pinned: true,
+        );
+
+        final u1Path = await cache.buildUtteranceWavPath(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'c_cache_u_1',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+        );
+        await File(u1Path).writeAsBytes(List<int>.filled(60, 3));
+        await cache.recordUtteranceCache(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          utteranceId: 'c_cache_u_1',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+          filePath: u1Path,
+          durationMs: 1000,
+          sizeBytes: 60,
+          pinned: true,
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(events.length, 3);
+        expect(events.last.utteranceId, 'c_cache_u_1');
+
+        // Batch lookup sees pinned fragments intact while old unpinned entry was evicted.
+        final batch = await cache.lookupChapterUtteranceCaches(
+          chapterId: 'c_cache',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+        );
+        expect(batch.containsKey('old_u'), isFalse);
+        expect(batch.keys, containsAll(['c_cache_u_0', 'c_cache_u_1']));
+
+        // Protect chapter while Path B is playing, then assemble archive.
+        cache.protectChapterUtterances('c_cache');
+        final assembled = await cache.assembleChapterArchive(
+          bookId: 'b_cache',
+          chapterId: 'c_cache',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+          pinned: true,
+          utterances: const [
+            PackedUtterance(
+              orderIndex: 0,
+              firstSentenceOrder: 0,
+              lastSentenceOrder: 0,
+              speechText: 'One.',
+              pauseMs: 0,
+              isSpeakable: true,
+            ),
+            PackedUtterance(
+              orderIndex: 1,
+              firstSentenceOrder: 1,
+              lastSentenceOrder: 1,
+              speechText: 'Two.',
+              pauseMs: 0,
+              isSpeakable: true,
+            ),
+          ],
+        );
+        expect(assembled, isNotNull);
+        expect(File(u0Path).existsSync(), isTrue);
+        expect(File(u1Path).existsSync(), isTrue);
+
+        // Releasing chapter cleans up redundant fragments while keeping archive.
+        await cache.releaseChapterUtterances(
+          chapterId: 'c_cache',
+          voiceId: 'v1',
+          packingSignature: 'sig',
+        );
+        expect(File(u0Path).existsSync(), isFalse);
+        expect(File(u1Path).existsSync(), isFalse);
+        expect(File(assembled!.row.filePath).existsSync(), isTrue);
+
+        await sub.cancel();
+      } finally {
+        if (cacheRoot.existsSync()) {
+          await cacheRoot.delete(recursive: true);
         }
-      },
-    );
+      }
+    });
   });
 }

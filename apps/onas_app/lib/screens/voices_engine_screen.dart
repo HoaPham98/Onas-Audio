@@ -268,6 +268,7 @@ class _ReadingAppearanceCard extends StatelessWidget {
                       children: OnasLightPreset.values
                           .map(
                             (preset) => ChoiceChip(
+                              key: Key('settingsLightPresetChip_${preset.name}'),
                               label: Text(preset.label),
                               materialTapTargetSize:
                                   MaterialTapTargetSize.padded,
@@ -276,6 +277,47 @@ class _ReadingAppearanceCard extends StatelessWidget {
                                 preset,
                                 activateLight: true,
                               ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'KIỂU CHỮ ĐỌC',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: palette.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: ReaderFontFamily.values
+                          .map(
+                            (family) => ChoiceChip(
+                              key: Key('settingsFontFamilyChip_${family.name}'),
+                              label: Text(family.label),
+                              labelStyle: OnasFontResolver.ui(
+                                family,
+                                base: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight:
+                                      themeController.readerFontFamily ==
+                                          family
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              selected:
+                                  themeController.readerFontFamily == family,
+                              onSelected: (_) =>
+                                  themeController.setReaderFontFamily(family),
                             ),
                           )
                           .toList(),
@@ -1184,7 +1226,9 @@ class _EngineTelemetryCard extends StatelessWidget {
                               Icon(
                                 backendIcon,
                                 size: 16,
-                                color: isGpu ? palette.accent : palette.primary,
+                                color: isGpu
+                                    ? palette.secondary
+                                    : palette.primary,
                               ),
                               const SizedBox(width: 6),
                               Flexible(

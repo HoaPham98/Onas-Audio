@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
+import 'package:google_fonts/google_fonts.dart';
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
@@ -15,6 +16,10 @@ import 'package:onas_app/theme/onas_theme.dart';
 import 'tts_controller_test.mocks.dart';
 
 void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   MockSpeechEngineService buildMockSpeech() {
     final mockSpeech = MockSpeechEngineService();
     when(

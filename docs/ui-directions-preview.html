@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onas Audio — 1:1 Concept Rebuild (CHAPTER / ONE &amp; E.reader)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Nunito+Sans:ital,opsz,wght@0,6..12,300;0,6..12,400;0,6..12,600;1,6..12,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --studio-bg: #ebe5dc;
+      --studio-bar: #f7f3ec;
+      --studio-border: #d8d0c4;
+      --studio-ink: #1c2530;
+      --studio-muted: #6f6a63;
+      --studio-pill: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+      background: var(--studio-bg);
+      color: var(--studio-ink);
+      min-height: 100dvh;
+    }
+
+    /* Studio Top Bar */
+    .studio-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: color-mix(in srgb, var(--studio-bar) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--studio-border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .studio-brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .studio-brand h1 {
+      font-family: "Libre Baskerville", serif;
+      font-size: 19px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+
+    .studio-brand span {
+      font-size: 11.5px;
+      color: var(--studio-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .studio-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--studio-bg);
+      border: 1px solid var(--studio-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--studio-muted);
+      font-family: "DM Sans", sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .segmented button[aria-pressed="true"] {
+      background: var(--studio-pill);
+      color: var(--studio-ink);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Comparison Stage */
+    .stage {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(320px, 1fr));
+      gap: 36px;
+      align-items: start;
+    }
+
+    .stage[data-view="d1"] {
+      grid-template-columns: minmax(320px, 420px);
+      justify-content: center;
+    }
+    .stage[data-view="d1"] .col-d3 {
+      display: none;
+    }
+
+    .stage[data-view="d3"] {
+      grid-template-columns: minmax(320px, 420px);
+      justify-content: center;
+    }
+    .stage[data-view="d3"] .col-d1 {
+      display: none;
+    }
+
+    @media (max-width: 880px) {
+      .stage {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+    }
+
+    .direction-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .direction-meta {
+      width: 100%;
+      max-width: 375px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .direction-meta h2 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .direction-meta .tag {
+      font-size: 11px;
+      color: var(--studio-muted);
+    }
+
+    .screen-jump-bar {
+      width: 100%;
+      max-width: 375px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .jump-pill {
+      border: 1px solid var(--studio-border);
+      background: var(--studio-bar);
+      color: var(--studio-muted);
+      font-family: "DM Sans", sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .jump-pill.active {
+      background: #1c2530;
+      color: #ffffff;
+      border-color: #1c2530;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================
+       DIRECTION 1: CHAPTER / ONE (1:1 Rebuild)
+       ===================================================== */
+    .d1-phone {
+      width: 100%;
+      max-width: 375px;
+      height: 760px;
+      background: #fbf8f3;
+      border-radius: 30px;
+      border: 1px solid #ece5dc;
+      box-shadow: 0 18px 44px rgba(45, 35, 25, 0.1);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      color: #1c2530;
+      font-family: "DM Sans", sans-serif;
+    }
+
+    .d1-topbar {
+      padding: 20px 22px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .d1-wordmark {
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #1c2530;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .d1-wordmark .slash {
+      color: #b64e2e;
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .d1-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .d1-icon-btn {
+      border: none;
+      background: transparent;
+      color: #1c2530;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      padding: 2px;
+    }
+
+    .d1-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #233344;
+      color: #fbf8f3;
+      display: grid;
+      place-items: center;
+    }
+
+    .d1-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 22px 18px;
+      scrollbar-width: none;
+    }
+    .d1-body::-webkit-scrollbar {
+      display: none;
+    }
+
+    .d1-page-title {
+      font-family: "Libre Baskerville", "Cormorant Garamond", serif;
+      font-size: 26px;
+      font-weight: 400;
+      letter-spacing: -0.025em;
+      color: #1c2530;
+      margin-bottom: 16px;
+    }
+
+    /* D1 Home: Continue reading */
+    .d1-cover-center {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .d1-hero-cover {
+      width: 214px;
+      height: 316px;
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 14px 30px rgba(25, 48, 66, 0.22);
+      background: #eae0d2;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      text-align: center;
+      padding: 24px 18px 26px;
+    }
+
+    .d1-hero-cover svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .d1-hero-cover-text {
+      position: relative;
+      z-index: 2;
+      color: #f6efe4;
+    }
+
+    .d1-hero-cover-text .small {
+      font-family: "Libre Baskerville", serif;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      display: block;
+      margin-bottom: 6px;
+      opacity: 0.92;
+    }
+
+    .d1-hero-cover-text .title {
+      font-family: "Libre Baskerville", serif;
+      font-size: 17px;
+      letter-spacing: 0.1em;
+      line-height: 1.3;
+      font-weight: 400;
+      display: block;
+      margin-bottom: 10px;
+    }
+
+    .d1-hero-cover-text .novel {
+      font-size: 8.5px;
+      letter-spacing: 0.22em;
+      opacity: 0.85;
+    }
+
+    .d1-book-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    .d1-book-row h3 {
+      font-family: "Libre Baskerville", serif;
+      font-size: 18px;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+    }
+
+    .d1-book-row span {
+      font-family: "Libre Baskerville", serif;
+      font-size: 17px;
+      color: #1c2530;
+    }
+
+    .d1-progress-track {
+      width: 100%;
+      height: 4px;
+      background: #e7dfd5;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .d1-progress-fill {
+      height: 100%;
+      background: #b64e2e;
+      border-radius: 999px;
+      transition: width 220ms ease;
+    }
+
+    .d1-meta-split {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #807b75;
+      margin-bottom: 18px;
+    }
+
+    .d1-cta-pill {
+      width: 100%;
+      height: 46px;
+      border-radius: 999px;
+      border: none;
+      background: #b64e2e;
+      color: #ffffff;
+      font-family: "DM Sans", sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* D1 Chips */
+    .d1-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .d1-chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .d1-chip {
+      border: none;
+      background: #efeae2;
+      color: #4e5359;
+      font-family: "DM Sans", sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .d1-chip.active {
+      background: #b64e2e;
+      color: #ffffff;
+    }
+
+    /* D1 Library List */
+    .d1-lib-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .d1-lib-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 0;
+      border-bottom: 1px solid #ede6dd;
+      cursor: pointer;
+    }
+
+    .d1-lib-row:last-child {
+      border-bottom: none;
+    }
+
+    .d1-thumb {
+      width: 56px;
+      height: 68px;
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+      position: relative;
+      background: #eae0d2;
+    }
+
+    .d1-lib-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .d1-lib-info strong {
+      display: block;
+      font-family: "Libre Baskerville", serif;
+      font-size: 15.5px;
+      font-weight: 400;
+      color: #1c2530;
+      margin-bottom: 4px;
+    }
+
+    .d1-lib-info span {
+      display: block;
+      font-size: 12px;
+      color: #807b75;
+    }
+
+    .d1-mini-bar {
+      width: 118px;
+      height: 3.5px;
+      background: #e7dfd5;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 7px;
+    }
+
+    .d1-mini-bar > div {
+      height: 100%;
+      width: 68%;
+      background: #b64e2e;
+      border-radius: 999px;
+    }
+
+    .d1-chev {
+      color: #807b75;
+      font-size: 16px;
+      font-weight: 300;
+    }
+
+    /* D1 Notes Cards */
+    .d1-notes-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .d1-note-card {
+      background: #fcf9f5;
+      border: 1px solid #eae2d8;
+      border-radius: 14px;
+      padding: 15px 15px 13px;
+      box-shadow: 0 2px 8px rgba(45, 35, 25, 0.04);
+    }
+
+    .d1-quote-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .d1-quote-top blockquote {
+      font-family: "Libre Baskerville", serif;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: #1c2530;
+    }
+
+    .d1-reflection-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .d1-ref-thumb {
+      width: 56px;
+      height: 76px;
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .d1-ref-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .d1-ref-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .d1-ref-head strong {
+      font-family: "Libre Baskerville", serif;
+      font-size: 14px;
+      font-weight: 400;
+      color: #1c2530;
+    }
+
+    .d1-ref-content p {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #4e5359;
+      margin-bottom: 8px;
+    }
+
+    .d1-note-foot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #807b75;
+    }
+
+    /* D1 Bottom Navigation (4 Tabs) */
+    .d1-bottom-nav {
+      height: 62px;
+      background: #fdfbf7;
+      border-top: 1px solid #ede6dd;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 10px 8px;
+      flex-shrink: 0;
+    }
+
+    .d1-tab-btn {
+      border: none;
+      background: transparent;
+      color: #807b75;
+      font-family: "DM Sans", sans-serif;
+      font-size: 10.5px;
+      font-weight: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .d1-tab-btn.active {
+      color: #b64e2e;
+    }
+
+    /* =====================================================
+       DIRECTION 3: E.READER — Mehvish Iqbal (1:1 Rebuild)
+       ===================================================== */
+    .d3-phone {
+      width: 100%;
+      max-width: 375px;
+      height: 760px;
+      background: #f5ece2;
+      border-radius: 26px;
+      box-shadow: 0 18px 44px rgba(35, 30, 26, 0.14);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      color: #3d3d3d;
+      font-family: "Nunito Sans", sans-serif;
+    }
+
+    .d3-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Standard Top Chrome */
+    .d3-chrome {
+      padding: 18px 20px 0;
+      position: relative;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+
+    .d3-chrome-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #3d3d3d;
+    }
+
+    .d3-brand {
+      font-size: 12px;
+      font-weight: 600;
+      color: #3d3d3d;
+      letter-spacing: -0.01em;
+    }
+
+    .d3-menu-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      padding: 2px;
+    }
+
+    .d3-menu-btn span {
+      display: block;
+      height: 1.4px;
+      background: #3d3d3d;
+    }
+
+    .d3-chrome-sub {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #3d3d3d;
+      min-height: 34px;
+    }
+
+    .d3-back {
+      border: none;
+      background: transparent;
+      color: #3d3d3d;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 6px 0 0;
+    }
+
+    .d3-sub-right {
+      font-size: 11px;
+      color: #3d3d3d;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .d3-search-input {
+      border: none;
+      border-bottom: 1px solid rgba(61, 61, 61, 0.4);
+      background: transparent;
+      font-family: "Nunito Sans", sans-serif;
+      font-size: 11px;
+      color: #3d3d3d;
+      width: 94px;
+      padding-bottom: 2px;
+      outline: none;
+    }
+
+    /* Decorative Coral Circles & Rings */
+    .d3-orb {
+      position: absolute;
+      border-radius: 999px;
+      background: #df5149;
+      pointer-events: none;
+    }
+
+    .d3-ring {
+      position: absolute;
+      border-radius: 999px;
+      border: 1px solid #df5149;
+      pointer-events: none;
+    }
+
+    .d3-white-arc {
+      position: absolute;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      pointer-events: none;
+    }
+
+    /* Dark Overlapping Sheet */
+    .d3-dark-sheet {
+      background: #4a4a4a;
+      color: #f5f2ee;
+      border-radius: 28px 28px 0 0;
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .d3-zigzag-badge {
+      position: absolute;
+      width: 78px;
+      height: 78px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0.72;
+      z-index: 1;
+    }
+
+    .d3-coral-arrow {
+      border: none;
+      background: transparent;
+      color: #df5149;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      padding: 0;
+    }
+
+    .d3-coral-arrow .arr {
+      font-size: 22px;
+      line-height: 0.9;
+      font-weight: 300;
+    }
+
+    .d3-coral-arrow .lbl {
+      font-size: 10.5px;
+      color: #d6d3cf;
+      font-weight: 400;
+    }
+
+    /* D3 Screen 1: Selection Screen */
+    .d3-s1-hero {
+      position: relative;
+      padding: 26px 20px 30px;
+      z-index: 2;
+    }
+
+    .d3-s1-hero h3 {
+      position: relative;
+      z-index: 2;
+      font-size: 18px;
+      font-weight: 400;
+      line-height: 1.25;
+      color: #3d3d3d;
+    }
+
+    .d3-s1-hero h3 strong {
+      display: block;
+      font-size: 22px;
+      font-weight: 400;
+    }
+
+    .d3-s1-list {
+      padding: 12px 22px 18px;
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .d3-s1-item {
+      padding: 14px 0 16px;
+      border-bottom: 1px solid #8a8a8a;
+      cursor: pointer;
+    }
+
+    .d3-s1-item:last-child {
+      border-bottom: none;
+    }
+
+    .d3-s1-item h4 {
+      font-size: 20px;
+      font-weight: 400;
+      color: #f5f2ee;
+      margin-bottom: 6px;
+    }
+
+    .d3-s1-item p {
+      font-size: 11.5px;
+      line-height: 1.48;
+      color: #d6d3cf;
+      margin-bottom: 10px;
+      max-width: 88%;
+    }
+
+    .d3-s1-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 10.5px;
+      color: #d6d3cf;
+    }
+
+    /* D3 Screen 2: Chapter Selection (Read nr. 23) */
+    .d3-s2-hero {
+      position: relative;
+      padding: 14px 20px 26px;
+      min-height: 224px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 2;
+    }
+
+    .d3-s2-country {
+      text-align: right;
+      font-size: 18px;
+      font-weight: 400;
+      color: #3d3d3d;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-s2-nums {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+      margin-top: 8px;
+    }
+
+    .d3-s2-active-num {
+      padding-left: 10px;
+    }
+
+    .d3-s2-active-num .caption {
+      font-size: 11.5px;
+      color: #f5f2ee;
+      margin-bottom: 2px;
+    }
+
+    .d3-s2-active-num .num {
+      font-size: 56px;
+      font-weight: 300;
+      line-height: 0.92;
+      color: #3d3d3d;
+      letter-spacing: -0.02em;
+    }
+
+    .d3-s2-ghost-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .d3-s2-ghosts {
+      display: flex;
+      gap: 20px;
+      color: #dec2b8;
+    }
+
+    .d3-s2-ghosts .g-item {
+      text-align: left;
+    }
+
+    .d3-s2-ghosts .g-cap {
+      font-size: 8px;
+      display: block;
+    }
+
+    .d3-s2-ghosts .g-num {
+      font-size: 28px;
+      font-weight: 300;
+      line-height: 1;
+    }
+
+    .d3-stepper-arrows {
+      display: flex;
+      gap: 32px;
+    }
+
+    .d3-stepper-arrows button {
+      border: none;
+      background: transparent;
+      color: #3d3d3d;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .d3-s2-sheet-inner {
+      padding: 22px 22px 18px;
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .d3-s2-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+
+    .d3-s2-title-row h3 {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.25;
+      color: #f5f2ee;
+    }
+
+    .d3-s2-title-row h3 strong {
+      display: block;
+      font-size: 20px;
+      font-weight: 400;
+    }
+
+    .d3-s2-sheet-inner p {
+      font-size: 12px;
+      line-height: 1.56;
+      color: #d6d3cf;
+    }
+
+    /* D3 Screen 3 & 4: Chapter 1 Reader & Audio Player */
+    .d3-s3-header {
+      position: relative;
+      padding: 12px 20px 18px;
+      z-index: 2;
+    }
+
+    .d3-s3-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-s3-title-row h3 {
+      font-size: 15.5px;
+      font-weight: 400;
+      line-height: 1.25;
+      color: #3d3d3d;
+    }
+
+    .d3-s3-title-row h3 strong {
+      display: block;
+      font-size: 19px;
+      font-weight: 400;
+    }
+
+    .d3-reader-card {
+      background: #4a4a4a;
+      color: #f5f2ee;
+      border-radius: 26px;
+      margin: 0 16px;
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .d3-reader-card.light-contrast {
+      background: #fbf7f1;
+      color: #2e2e2e;
+      border: 1px solid #d9cfc2;
+    }
+
+    .d3-reader-card.light-contrast .d3-reader-tools,
+    .d3-reader-card.light-contrast .d3-reader-tools button {
+      color: #2e2e2e;
+      border-color: #cfc4b7;
+    }
+
+    .d3-reader-card.light-contrast .d3-reader-copy h4 {
+      color: #1e1e1e;
+    }
+
+    .d3-reader-card.light-contrast .d3-reader-copy p {
+      color: #3d3d3d;
+    }
+
+    .d3-reader-tools {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px 10px;
+      border-bottom: 1px solid #8a8a8a;
+      margin: 0 16px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-reader-tools button {
+      border: none;
+      background: transparent;
+      color: #f5f2ee;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 13px;
+      font-family: "Nunito Sans", sans-serif;
+    }
+
+    .d3-reader-copy {
+      padding: 16px 20px 14px;
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .d3-reader-copy h4 {
+      font-size: 20px;
+      font-weight: 400;
+      margin-bottom: 10px;
+      color: #f5f2ee;
+    }
+
+    .d3-reader-copy p {
+      font-size: 12px;
+      line-height: 1.54;
+      color: #d6d3cf;
+      margin-bottom: 10px;
+    }
+
+    .d3-reader-copy.size-lg p {
+      font-size: 13.5px;
+    }
+
+    .d3-reader-copy p.dimmed {
+      opacity: 0.34;
+    }
+
+    .d3-page-count {
+      text-align: right;
+      font-size: 11px;
+      color: #df5149;
+      padding-top: 4px;
+    }
+
+    .d3-audio-overlay {
+      padding: 8px 4px 4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .d3-audio-skip {
+      border: none;
+      background: transparent;
+      color: #f5f2ee;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .d3-audio-track {
+      flex: 1;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.35);
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .d3-audio-fill {
+      width: 50%;
+      height: 2px;
+      background: #df5149;
+    }
+
+    .d3-audio-play-btn {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: none;
+      background: #df5149;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .d3-audio-footer {
+      padding: 12px 20px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-credits {
+      font-size: 10.5px;
+      color: #3d3d3d;
+      line-height: 1.35;
+    }
+
+    .d3-credits strong {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 400;
+    }
+
+    .d3-timer-block {
+      text-align: right;
+    }
+
+    .d3-timer-main {
+      font-size: 17px;
+      font-weight: 400;
+      color: #3d3d3d;
+    }
+
+    .d3-timer-rem {
+      font-size: 10.5px;
+      color: #df5149;
+    }
+
+    /* D3 Screen 5: Profile Section */
+    .d3-profile-hero {
+      position: relative;
+      padding: 20px 20px 24px;
+      min-height: 176px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      z-index: 2;
+    }
+
+    .d3-profile-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: #4a4a4a;
+      color: #f5ece2;
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-profile-name {
+      font-size: 20px;
+      font-weight: 400;
+      color: #3d3d3d;
+      margin-bottom: 2px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-profile-title {
+      font-size: 11px;
+      color: #df5149;
+      position: relative;
+      z-index: 2;
+    }
+
+    .d3-profile-tag {
+      position: absolute;
+      right: 26px;
+      top: 56px;
+      font-size: 12.5px;
+      color: #f5ece2;
+      z-index: 2;
+    }
+
+    .d3-history-carousel {
+      display: flex;
+      align-items: flex-end;
+      gap: 24px;
+      margin: 6px 0 14px;
+    }
+
+    .d3-history-active {
+      font-size: 56px;
+      font-weight: 300;
+      line-height: 0.9;
+      color: #df5149;
+    }
+
+    .d3-history-ghosts {
+      flex: 1;
+      border-bottom: 1px solid #8a8a8a;
+      padding-bottom: 6px;
+    }
+
+    .d3-history-ghost-nums {
+      display: flex;
+      gap: 22px;
+      font-size: 28px;
+      font-weight: 300;
+      color: #737373;
+      line-height: 1;
+    }
+
+    .d3-stats-list {
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #d6d3cf;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="studio-brand">
+      <h1>Onas Audio — 1:1 Concept Rebuild</h1>
+      <span>CHAPTER / ONE &amp; E.reader (Mehvish Iqbal)</span>
+    </div>
+
+    <div class="studio-controls">
+      <div class="segmented" role="group" aria-label="Chế độ hiển thị">
+        <button type="button" data-view-btn="both" aria-pressed="true">Song song</button>
+        <button type="button" data-view-btn="d1" aria-pressed="false">Chỉ Hướng 1</button>
+        <button type="button" data-view-btn="d3" aria-pressed="false">Chỉ Hướng 3</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage" id="stage" data-view="both">
+    <!-- =====================================================
+         DIRECTION 1: CHAPTER / ONE (1:1)
+         ===================================================== -->
+    <section class="direction-col col-d1">
+      <div class="direction-meta">
+        <h2>Hướng 1 — CHAPTER / ONE</h2>
+        <span class="tag">Calm Editorial Paper</span>
+      </div>
+
+      <div class="screen-jump-bar" aria-label="Chọn màn hình Hướng 1">
+        <button type="button" class="jump-pill active" data-d1-screen="home">Home</button>
+        <button type="button" class="jump-pill" data-d1-screen="library">Your library</button>
+        <button type="button" class="jump-pill" data-d1-screen="notes">Reading notes</button>
+      </div>
+
+      <div class="d1-phone">
+        <!-- Top Header -->
+        <header class="d1-topbar">
+          <div class="d1-wordmark">
+            <span>CHAPTER</span>
+            <span class="slash">/</span>
+            <span>ONE</span>
+          </div>
+          <div class="d1-top-actions">
+            <button class="d1-icon-btn" id="d1SearchBtn" type="button" aria-label="Tìm kiếm">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+              </svg>
+            </button>
+            <div class="d1-avatar" id="d1Avatar" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+              </svg>
+            </div>
+            <button class="d1-icon-btn hidden" id="d1DotsBtn" type="button" aria-label="Tùy chọn">•••</button>
+          </div>
+        </header>
+
+        <div class="d1-body">
+          <!-- Screen 1: Home / Continue reading -->
+          <div class="d1-panel" data-d1-panel="home">
+            <h3 class="d1-page-title">Continue reading</h3>
+
+            <div class="d1-cover-center">
+              <div class="d1-hero-cover">
+                <svg viewBox="0 0 214 316" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#D9DFDE" />
+                      <stop offset="55%" stop-color="#7994A2" />
+                      <stop offset="100%" stop-color="#193042" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="214" height="316" fill="url(#sky1)" />
+                  <circle cx="136" cy="54" r="24" fill="#F2E7D8" opacity="0.88" />
+                  <path d="M0 112 Q48 84 98 118 T214 108 L214 190 L0 190 Z" fill="#193042" />
+                  <path d="M132 135 Q164 88 214 82 L214 185 L126 185 Z" fill="#C66642" />
+                  <path d="M0 158 Q74 142 146 164 T214 152 L214 316 L0 316 Z" fill="#172C3D" />
+                  <path d="M0 196 Q58 218 46 316 L0 316 Z" fill="#C66642" />
+                  <path d="M36 226 Q116 178 192 228 Q206 274 180 316 L32 316 Z" fill="#112230" />
+                </svg>
+                <div class="d1-hero-cover-text">
+                  <span class="small">THE</span>
+                  <span class="title">QUIET SEA</span>
+                  <span class="novel">A NOVEL</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="d1-book-row">
+              <h3>The Quiet Sea</h3>
+              <span class="tabular" id="d1HomePct">68%</span>
+            </div>
+
+            <div class="d1-progress-track">
+              <div class="d1-progress-fill" id="d1HomeBar" style="width: 68%;"></div>
+            </div>
+
+            <div class="d1-meta-split tabular">
+              <span id="d1ChapterLabel">Chapter 12 of 18</span>
+              <span id="d1TimeLeft">About 2 hours left</span>
+            </div>
+
+            <button class="d1-cta-pill" id="d1ContinueBtn" type="button">
+              <span>Continue reading</span>
+              <span>›</span>
+            </button>
+          </div>
+
+          <!-- Screen 2: Your library -->
+          <div class="d1-panel hidden" data-d1-panel="library">
+            <h3 class="d1-page-title">Your library</h3>
+
+            <div class="d1-chips" role="group" aria-label="Lọc sách">
+              <button class="d1-chip active" type="button" data-lib-filter="all">All</button>
+              <button class="d1-chip" type="button" data-lib-filter="reading">Reading</button>
+              <button class="d1-chip" type="button" data-lib-filter="toread">To Read</button>
+              <button class="d1-chip" type="button" data-lib-filter="finished">Finished</button>
+            </div>
+
+            <div class="d1-lib-list">
+              <div class="d1-lib-row" data-lib-status="reading" data-open-home>
+                <div class="d1-thumb">
+                  <svg viewBox="0 0 56 68" width="56" height="68">
+                    <rect width="56" height="68" fill="#7994A2" />
+                    <circle cx="36" cy="15" r="7" fill="#F2E7D8" />
+                    <path d="M0 28 Q18 18 32 32 L56 20 L56 68 L0 68 Z" fill="#193042" />
+                    <path d="M0 44 Q20 50 16 68 L0 68 Z" fill="#C66642" />
+                  </svg>
+                </div>
+                <div class="d1-lib-info">
+                  <strong>The Quiet Sea</strong>
+                  <span class="tabular">Reading • 68%</span>
+                  <div class="d1-mini-bar"><div></div></div>
+                </div>
+                <span class="d1-chev">›</span>
+              </div>
+
+              <div class="d1-lib-row" data-lib-status="toread" data-open-home>
+                <div class="d1-thumb">
+                  <svg viewBox="0 0 56 68" width="56" height="68">
+                    <rect width="56" height="68" fill="#EFE4D6" />
+                    <circle cx="40" cy="26" r="8" fill="#C66642" />
+                    <path d="M10 68 Q22 36 30 14" stroke="#193042" stroke-width="2" fill="none" />
+                    <ellipse cx="20" cy="36" rx="7" ry="3" transform="rotate(-30 20 36)" fill="#193042" />
+                    <ellipse cx="32" cy="42" rx="7" ry="3" transform="rotate(28 32 42)" fill="#193042" />
+                    <ellipse cx="18" cy="52" rx="6" ry="3" transform="rotate(-25 18 52)" fill="#193042" />
+                  </svg>
+                </div>
+                <div class="d1-lib-info">
+                  <strong>A Brighter Day</strong>
+                  <span>To Read</span>
+                </div>
+                <span class="d1-chev">›</span>
+              </div>
+
+              <div class="d1-lib-row" data-lib-status="finished" data-open-home>
+                <div class="d1-thumb">
+                  <svg viewBox="0 0 56 68" width="56" height="68">
+                    <rect width="56" height="68" fill="#172C3D" />
+                    <path d="M27 14 A7 7 0 1 0 33 24 A5.5 5.5 0 1 1 27 14 Z" fill="#F2E7D8" />
+                    <path d="M0 48 Q20 36 36 48 T56 42 L56 68 L0 68 Z" fill="#7994A2" opacity="0.7" />
+                    <path d="M0 56 Q24 50 56 58 L56 68 L0 68 Z" fill="#C66642" opacity="0.85" />
+                  </svg>
+                </div>
+                <div class="d1-lib-info">
+                  <strong>The Last Horizon</strong>
+                  <span>Finished</span>
+                </div>
+                <span class="d1-chev">›</span>
+              </div>
+
+              <div class="d1-lib-row" data-lib-status="toread" data-open-home>
+                <div class="d1-thumb">
+                  <svg viewBox="0 0 56 68" width="56" height="68">
+                    <rect width="56" height="68" fill="#EFE4D6" />
+                    <path d="M0 36 Q16 20 34 38 L56 26 L56 68 L0 68 Z" fill="#C66642" />
+                    <path d="M0 50 Q28 40 56 52 L56 68 L0 68 Z" fill="#193042" />
+                  </svg>
+                </div>
+                <div class="d1-lib-info">
+                  <strong>Small Departures</strong>
+                  <span>To Read</span>
+                </div>
+                <span class="d1-chev">›</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Screen 3: Reading notes -->
+          <div class="d1-panel hidden" data-d1-panel="notes">
+            <h3 class="d1-page-title">Reading notes</h3>
+
+            <div class="d1-chips" role="group" aria-label="Lọc ghi chú">
+              <button class="d1-chip active" type="button" data-note-filter="all">All</button>
+              <button class="d1-chip" type="button" data-note-filter="highlights">Highlights</button>
+              <button class="d1-chip" type="button" data-note-filter="reflections">Reflections</button>
+              <button class="d1-chip" type="button" data-note-filter="quotes">Quotes</button>
+            </div>
+
+            <div class="d1-notes-stack">
+              <article class="d1-note-card" data-note-type="quotes">
+                <div class="d1-quote-top">
+                  <blockquote>“ There is a kind of freedom in not knowing what comes next.”</blockquote>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B64E2E" stroke-width="1.8" style="flex-shrink:0;">
+                    <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
+                  </svg>
+                </div>
+                <div class="d1-note-foot">
+                  <span>The Quiet Sea • Chapter 8</span>
+                  <span>May 12</span>
+                </div>
+              </article>
+
+              <article class="d1-note-card" data-note-type="reflections">
+                <div class="d1-reflection-row">
+                  <div class="d1-ref-thumb">
+                    <svg viewBox="0 0 56 76" width="56" height="76">
+                      <rect width="56" height="76" fill="#D9DFDE" />
+                      <path d="M0 32 Q20 26 56 36 L56 76 L0 76 Z" fill="#5A7D8C" />
+                      <path d="M0 48 Q26 42 56 54 L56 76 L0 76 Z" fill="#193042" />
+                    </svg>
+                  </div>
+                  <div class="d1-ref-content">
+                    <div>
+                      <div class="d1-ref-head">
+                        <strong>A slower kind of life</strong>
+                        <span style="color:#807B75;">•••</span>
+                      </div>
+                      <p>The sea isn’t empty — it’s full of possibilities. A reminder to find space, even in uncertainty.</p>
+                    </div>
+                    <div class="d1-note-foot">
+                      <span>The Quiet Sea • Chapter 11</span>
+                      <span>May 9</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="d1-note-card" data-note-type="highlights">
+                <div class="d1-reflection-row">
+                  <div class="d1-ref-thumb">
+                    <svg viewBox="0 0 56 76" width="56" height="76">
+                      <rect width="56" height="76" fill="#EFE4D6" />
+                      <path d="M16 76 Q26 42 36 16" stroke="#193042" stroke-width="2" fill="none" />
+                      <ellipse cx="26" cy="36" rx="8" ry="3.5" transform="rotate(-30 26 36)" fill="#193042" />
+                      <ellipse cx="36" cy="48" rx="8" ry="3.5" transform="rotate(28 36 48)" fill="#193042" />
+                    </svg>
+                  </div>
+                  <div class="d1-ref-content">
+                    <div>
+                      <div class="d1-ref-head">
+                        <strong>On wonder</strong>
+                        <span style="color:#807B75;">•••</span>
+                      </div>
+                      <p>Not everything needs an answer. Some things are meant to be felt, not solved.</p>
+                    </div>
+                    <div class="d1-note-foot">
+                      <span>The Quiet Sea • Chapter 6</span>
+                      <span>May 4</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom 4-Tab Bar -->
+        <nav class="d1-bottom-nav" aria-label="Điều hướng CHAPTER / ONE">
+          <button class="d1-tab-btn active" type="button" data-d1-screen="home">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" />
+            </svg>
+            <span>Home</span>
+          </button>
+          <button class="d1-tab-btn" type="button" data-d1-screen="library">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="4" y="4" width="4" height="16" rx="0.8" />
+              <rect x="10" y="4" width="4" height="16" rx="0.8" />
+              <path d="M16.5 4.5 20 19.5" stroke-linecap="round" />
+            </svg>
+            <span>Library</span>
+          </button>
+          <button class="d1-tab-btn" type="button" data-d1-screen="notes">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="9" />
+              <polygon points="15.5,8.5 13.5,13.5 8.5,15.5 10.5,10.5" />
+            </svg>
+            <span>Notes</span>
+          </button>
+          <button class="d1-tab-btn" type="button" data-d1-screen="home">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+              <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+              <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+              <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+            </svg>
+            <span>More</span>
+          </button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         DIRECTION 3: E.READER — Mehvish Iqbal (1:1)
+         ===================================================== -->
+    <section class="direction-col col-d3">
+      <div class="direction-meta">
+        <h2>Hướng 3 — E.reader (Mehvish Iqbal)</h2>
+        <span class="tag">Behance / Pinterest 1:1</span>
+      </div>
+
+      <div class="screen-jump-bar" aria-label="Chọn màn hình Hướng 3">
+        <button type="button" class="jump-pill active" data-d3-screen="select">1. Selection</button>
+        <button type="button" class="jump-pill" data-d3-screen="chapter">2. Read nr. 23</button>
+        <button type="button" class="jump-pill" data-d3-screen="read">3. Reader</button>
+        <button type="button" class="jump-pill" data-d3-screen="audio">4. Audio</button>
+        <button type="button" class="jump-pill" data-d3-screen="profile">5. Profile</button>
+      </div>
+
+      <!-- Shared SVG herringbone zigzag pattern -->
+      <svg width="0" height="0" style="position:absolute;">
+        <defs>
+          <pattern id="herringbone" width="14" height="14" patternUnits="userSpaceOnUse">
+            <path d="M0 7 L7 0 L14 7 M0 14 L7 7 L14 14" fill="none" stroke="#858585" stroke-width="1.3" />
+          </pattern>
+        </defs>
+      </svg>
+
+      <div class="d3-phone">
+        <!-- SCREEN 1: Selection Screen -->
+        <div class="d3-screen" data-d3-panel="select">
+          <div class="d3-chrome">
+            <div class="d3-chrome-top">
+              <span class="d3-brand">E.reader</span>
+              <button class="d3-menu-btn" type="button" data-d3-screen="profile" title="Profile">
+                <span style="width:18px;"></span>
+                <span style="width:11px;"></span>
+              </button>
+            </div>
+            <div class="d3-chrome-sub">
+              <button class="d3-back" type="button" data-d3-screen="profile">←</button>
+              <span class="d3-sub-right">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="d3-s1-hero">
+            <div class="d3-orb" style="width:144px; height:144px; right:-36px; top:-10px;"></div>
+            <div class="d3-ring" style="width:128px; height:128px; right:30px; top:-36px;"></div>
+            <div class="d3-white-arc" style="width:94px; height:94px; right:16px; top:38px;"></div>
+            <h3>Select The History<strong>Of Your Choice</strong></h3>
+          </div>
+
+          <div class="d3-dark-sheet">
+            <svg class="d3-zigzag-badge" style="right:-6px; top:-8px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+            <div class="d3-s1-list">
+              <div class="d3-s1-item" data-d3-screen="chapter">
+                <h4>Austria</h4>
+                <p>Start from Stone Age, which dated back to 800 BC to Roman Empire, Middle Age till the First Republic of Austria.</p>
+                <div class="d3-s1-foot">
+                  <span class="tabular">Available read nr: 37</span>
+                  <button class="d3-coral-arrow" type="button">
+                    <span class="arr">→</span>
+                    <span class="lbl">Begin Reading</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="d3-s1-item" data-d3-screen="chapter">
+                <h4>Denmark</h4>
+                <p>Start from Pre-Roman Iron Age, which dated back to 500 BC, Viking to Middle Age till the Constitutional Monarchy.</p>
+                <div class="d3-s1-foot">
+                  <span class="tabular">Available read nr: 24</span>
+                  <button class="d3-coral-arrow" type="button">
+                    <span class="arr">→</span>
+                    <span class="lbl">Begin Reading</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="d3-s1-item" data-d3-screen="chapter">
+                <h4>Italy</h4>
+                <p>Start from Prehistory and antiquity, which dated back to 850,000 years ago to Middle Age till the Republic of Italy.</p>
+                <div class="d3-s1-foot">
+                  <span class="tabular">Available read nr: 23</span>
+                  <button class="d3-coral-arrow" type="button">
+                    <span class="arr">→</span>
+                    <span class="lbl">Begin Reading</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCREEN 2: Chapter Selection (Read nr. 23) -->
+        <div class="d3-screen hidden" data-d3-panel="chapter">
+          <div class="d3-chrome">
+            <div class="d3-chrome-top">
+              <span class="d3-brand">E.reader</span>
+              <button class="d3-menu-btn" type="button" data-d3-screen="profile">
+                <span style="width:18px;"></span>
+                <span style="width:11px;"></span>
+              </button>
+            </div>
+            <div class="d3-chrome-sub">
+              <button class="d3-back" type="button" data-d3-screen="select">←</button>
+              <span class="d3-sub-right">
+                <input class="d3-search-input" type="text" value="Search title" aria-label="Search title" readonly />
+                <span>⌕</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="d3-s2-hero">
+            <div class="d3-orb" style="width:190px; height:190px; left:-36px; top:-20px;"></div>
+            <div class="d3-ring" style="width:162px; height:162px; left:66px; top:-54px;"></div>
+            <div class="d3-white-arc" style="width:112px; height:112px; left:62px; top:112px;"></div>
+
+            <div class="d3-s2-country">Italy</div>
+
+            <div class="d3-s2-nums">
+              <div class="d3-s2-active-num">
+                <div class="caption">Read nr.</div>
+                <div class="num tabular" id="d3ActiveReadNum">23</div>
+              </div>
+
+              <div class="d3-s2-ghost-wrap">
+                <div class="d3-s2-ghosts tabular">
+                  <div class="g-item">
+                    <span class="g-cap">Read nr.</span>
+                    <span class="g-num" id="d3Ghost1">24</span>
+                  </div>
+                  <div class="g-item">
+                    <span class="g-cap">Read nr.</span>
+                    <span class="g-num" id="d3Ghost2">25</span>
+                  </div>
+                </div>
+                <div class="d3-stepper-arrows">
+                  <button type="button" id="d3PrevNr" aria-label="Bài trước">←</button>
+                  <button type="button" id="d3NextNr" aria-label="Bài tiếp">→</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="d3-dark-sheet">
+            <svg class="d3-zigzag-badge" style="left:-8px; bottom:-10px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+            <div class="d3-s2-sheet-inner">
+              <div>
+                <div class="d3-s2-title-row">
+                  <h3>The End Of<strong>The Roman Empire</strong></h3>
+                  <svg width="14" height="16" viewBox="0 0 24 24" fill="#F5F2EE">
+                    <path d="M5 3h14a1 1 0 0 1 1 1v17l-8-4.5L4 21V4a1 1 0 0 1 1-1z" />
+                  </svg>
+                </div>
+                <p>
+                  Rome suffered a long series of internal conflicts, conspiracies and civil wars from the late second century BC onward, while greatly extending its power beyond Italy. This was the period of the Crisis of Roman Republic. Towards the end of the era, 44 BC, Julius Caesar was perpetual dictator before being assassinated. The faction of his assassins was driven from Rome and defeated...
+                </p>
+              </div>
+
+              <button class="d3-coral-arrow" style="align-self:flex-end;" type="button" data-d3-screen="read">
+                <span class="arr">→</span>
+                <span class="lbl">Keep Reading</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCREEN 3 & 4: Chapter 1 Reader + Audio Player -->
+        <div class="d3-screen hidden" data-d3-panel="read">
+          <div class="d3-chrome">
+            <div class="d3-chrome-top">
+              <span class="d3-brand">E.reader</span>
+              <button class="d3-menu-btn" type="button" data-d3-screen="profile">
+                <span style="width:18px;"></span>
+                <span style="width:11px;"></span>
+              </button>
+            </div>
+            <div class="d3-chrome-sub">
+              <button class="d3-back" type="button" data-d3-screen="chapter">←</button>
+              <span class="d3-sub-right tabular">Read nr. 23</span>
+            </div>
+          </div>
+
+          <div class="d3-s3-header">
+            <div class="d3-orb" style="width:136px; height:136px; right:-36px; top:12px;"></div>
+            <div class="d3-ring" style="width:128px; height:128px; right:30px; top:-20px;"></div>
+            <div class="d3-s3-title-row">
+              <h3 id="d3ReaderHeading">The End Of<strong>The Roman Empire</strong></h3>
+              <svg width="14" height="16" viewBox="0 0 24 24" fill="#3D3D3D">
+                <path d="M5 3h14a1 1 0 0 1 1 1v17l-8-4.5L4 21V4a1 1 0 0 1 1-1z" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="d3-reader-card" id="d3ReaderCard">
+            <svg class="d3-zigzag-badge" style="left:-8px; top:-10px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+
+            <div class="d3-reader-tools">
+              <button type="button" id="d3ToggleAudioMode" title="Chuyển chế độ Nghe / Đọc">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" />
+                </svg>
+              </button>
+              <button type="button" id="d3ToggleContrast" title="Đổi nền Sáng / Tối">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />
+                </svg>
+              </button>
+              <button type="button" id="d3ToggleFontSize" title="Đổi cỡ chữ">
+                <span>Aa</span><span style="font-size:9px;">⌄</span>
+              </button>
+            </div>
+
+            <div class="d3-reader-copy" id="d3ReaderCopy">
+              <div>
+                <h4>Chapter 1</h4>
+                <p>
+                  Rome suffered a long series of internal conflicts, conspiracies and civil wars from the late second century BC onward, while greatly extending its power beyond Italy. This was the period of the Crisis of Roman Republic. Towards the end of the era, 44 BC, Julius Caesar was perpetual dictator before being assassinated. The faction of his assassins was driven from Rome and defeated at the Battle of Philippi in 42 BC by an army led by Mark Antony and Caesar’s adopted son Octavian.
+                </p>
+                <p id="d3Para2">
+                  Antony and Octavian’s division of the Roman world between themselves did not last and Octavian’s forces defeated those of Mark Antony and Cleopatra at the Battle of Actium in 31 BC, ending the Final War of the Roman Republic. In 27 BC the Senate and People of Rome made Octavian (“first citizen”) with proconsular imperium, thus beginning the Principate.
+                </p>
+              </div>
+
+              <!-- Reading Page Indicator (Screen 3) -->
+              <div class="d3-page-count tabular" id="d3PageCount">1/37</div>
+
+              <!-- Audio Scrubber Bar (Screen 4) -->
+              <div class="d3-audio-overlay hidden" id="d3AudioBar">
+                <button class="d3-audio-skip" id="d3RewindBtn" type="button" aria-label="Tua lùi">⏮</button>
+                <div class="d3-audio-track">
+                  <div class="d3-audio-fill" id="d3AudioFill"></div>
+                  <button class="d3-audio-play-btn" id="d3PlayBtn" type="button" aria-label="Phát hoặc tạm dừng">❚❚</button>
+                </div>
+                <button class="d3-audio-skip" id="d3ForwardBtn" type="button" aria-label="Tua tới">⏭</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Light Footer (Visible in Audio Mode - Screen 4) -->
+          <div class="d3-audio-footer hidden" id="d3AudioFooter">
+            <div class="d3-credits">
+              <span>Audio by: Sir Thomas</span>
+              <strong>Text by: Bridge Books</strong>
+            </div>
+            <div class="d3-timer-block tabular">
+              <div class="d3-timer-main" id="d3TimeElapsed">07:13:00</div>
+              <div class="d3-timer-rem" id="d3TimeRem">-06:48:00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCREEN 5: Profile Section -->
+        <div class="d3-screen hidden" data-d3-panel="profile">
+          <div class="d3-chrome">
+            <div class="d3-chrome-top">
+              <span class="d3-brand">E.reader</span>
+              <button class="d3-menu-btn" type="button" data-d3-screen="select">
+                <span style="width:18px;"></span>
+                <span style="width:11px;"></span>
+              </button>
+            </div>
+            <div class="d3-chrome-sub">
+              <button class="d3-back" type="button" data-d3-screen="select">←</button>
+              <span></span>
+            </div>
+          </div>
+
+          <div class="d3-profile-hero">
+            <div class="d3-orb" style="width:146px; height:146px; right:-36px; top:-8px;"></div>
+            <div class="d3-ring" style="width:130px; height:130px; right:30px; top:-32px;"></div>
+            <span class="d3-profile-tag">Profile</span>
+
+            <div class="d3-profile-avatar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+              </svg>
+            </div>
+            <div class="d3-profile-name">Elena. H</div>
+            <div class="d3-profile-title">E.reader Title: History-worm</div>
+          </div>
+
+          <div class="d3-dark-sheet">
+            <svg class="d3-zigzag-badge" style="left:-8px; top:-8px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+            <div class="d3-s2-sheet-inner">
+              <div>
+                <div class="d3-s2-title-row" style="margin-bottom:8px;">
+                  <h3>Your History<span style="display:block; font-size:11px; color:#d6d3cf; margin-top:4px;">Completed Read nr:</span></h3>
+                  <div style="display:flex; gap:10px; align-items:center;">
+                    <svg width="13" height="15" viewBox="0 0 24 24" fill="#F5F2EE">
+                      <path d="M5 3h14a1 1 0 0 1 1 1v17l-8-4.5L4 21V4a1 1 0 0 1 1-1z" />
+                    </svg>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F5F2EE" stroke-width="1.8">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 11v5m0-8h.01" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                </div>
+
+                <div class="d3-history-carousel">
+                  <div class="d3-history-active tabular" id="d3HistNum">07</div>
+                  <div class="d3-history-ghosts">
+                    <div class="d3-history-ghost-nums tabular">
+                      <span>12</span>
+                      <span>23</span>
+                    </div>
+                    <div class="d3-stepper-arrows" style="margin-top:6px;">
+                      <button type="button" style="color:#d6d3cf;" id="d3HistPrev">←</button>
+                      <button type="button" style="color:#d6d3cf;" id="d3HistNext">→</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="d3-s2-title-row" style="margin-bottom:6px;">
+                  <h3>Rise Of<strong>Roman Literature</strong></h3>
+                </div>
+
+                <div class="d3-stats-list tabular">
+                  <div>Covered pages: 47/47</div>
+                  <div>Time spend: 20 hours</div>
+                  <div>Listened audio: 9 hours</div>
+                  <div>Self reading: 11 hours</div>
+                </div>
+              </div>
+
+              <button class="d3-coral-arrow" style="align-self:flex-end;" type="button" data-d3-screen="read">
+                <span class="arr">→</span>
+                <span class="lbl">Read Again</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Studio view mode (both / d1 / d3)
+    const stage = document.getElementById("stage");
+    document.querySelectorAll("[data-view-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        stage.dataset.view = btn.dataset.viewBtn;
+        document.querySelectorAll("[data-view-btn]").forEach((b) => {
+          b.setAttribute("aria-pressed", String(b === btn));
+        });
+      });
+    });
+
+    // ---------------- DIRECTION 1 INTERACTIONS ----------------
+    const d1Avatar = document.getElementById("d1Avatar");
+    const d1SearchBtn = document.getElementById("d1SearchBtn");
+    const d1DotsBtn = document.getElementById("d1DotsBtn");
+
+    function setD1Screen(name) {
+      document.querySelectorAll("[data-d1-panel]").forEach((p) => {
+        p.classList.toggle("hidden", p.dataset.d1Panel !== name);
+      });
+      document.querySelectorAll("[data-d1-screen]").forEach((b) => {
+        const isTarget = b.dataset.d1Screen === name && !b.textContent.includes("More");
+        b.classList.toggle("active", isTarget);
+      });
+
+      // Top icons match each concept screen
+      d1SearchBtn.classList.toggle("hidden", name === "notes");
+      d1Avatar.classList.toggle("hidden", name !== "home");
+      d1DotsBtn.classList.toggle("hidden", name !== "notes");
+    }
+
+    document.querySelectorAll("[data-d1-screen]").forEach((btn) => {
+      btn.addEventListener("click", () => setD1Screen(btn.dataset.d1Screen));
+    });
+
+    document.querySelectorAll("[data-open-home]").forEach((row) => {
+      row.addEventListener("click", () => setD1Screen("home"));
+    });
+
+    // D1 Continue reading button increments progress slightly for live feel
+    let d1Pct = 68;
+    document.getElementById("d1ContinueBtn").addEventListener("click", () => {
+      d1Pct = d1Pct >= 100 ? 68 : d1Pct + 4;
+      document.getElementById("d1HomePct").textContent = `${d1Pct}%`;
+      document.getElementById("d1HomeBar").style.width = `${d1Pct}%`;
+    });
+
+    // D1 Library Filter Chips
+    document.querySelectorAll("[data-lib-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const filter = chip.dataset.libFilter;
+        document.querySelectorAll("[data-lib-filter]").forEach((c) => c.classList.toggle("active", c === chip));
+        document.querySelectorAll("[data-lib-status]").forEach((row) => {
+          row.classList.toggle("hidden", filter !== "all" && row.dataset.libStatus !== filter);
+        });
+      });
+    });
+
+    // D1 Notes Filter Chips
+    document.querySelectorAll("[data-note-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const filter = chip.dataset.noteFilter;
+        document.querySelectorAll("[data-note-filter]").forEach((c) => c.classList.toggle("active", c === chip));
+        document.querySelectorAll("[data-note-type]").forEach((card) => {
+          card.classList.toggle("hidden", filter !== "all" && card.dataset.noteType !== filter);
+        });
+      });
+    });
+
+    // ---------------- DIRECTION 3 INTERACTIONS ----------------
+    const d3Para2 = document.getElementById("d3Para2");
+    const d3PageCount = document.getElementById("d3PageCount");
+    const d3AudioBar = document.getElementById("d3AudioBar");
+    const d3AudioFooter = document.getElementById("d3AudioFooter");
+    const d3ReaderCard = document.getElementById("d3ReaderCard");
+    const d3ReaderCopy = document.getElementById("d3ReaderCopy");
+    let d3AudioActive = false;
+
+    function setD3AudioMode(on) {
+      d3AudioActive = on;
+      d3Para2.classList.toggle("dimmed", on);
+      d3PageCount.classList.toggle("hidden", on);
+      d3AudioBar.classList.toggle("hidden", !on);
+      d3AudioFooter.classList.toggle("hidden", !on);
+      d3ReaderCard.style.marginBottom = on ? "0px" : "18px";
+    }
+
+    function setD3Screen(name) {
+      const targetPanel = name === "audio" ? "read" : name;
+      document.querySelectorAll("[data-d3-panel]").forEach((p) => {
+        p.classList.toggle("hidden", p.dataset.d3Panel !== targetPanel);
+      });
+      document.querySelectorAll("[data-d3-screen]").forEach((b) => {
+        if (b.classList.contains("jump-pill")) {
+          b.classList.toggle("active", b.dataset.d3Screen === name);
+        }
+      });
+      if (name === "read") setD3AudioMode(false);
+      if (name === "audio") setD3AudioMode(true);
+    }
+
+    document.querySelectorAll("[data-d3-screen]").forEach((el) => {
+      el.addEventListener("click", () => setD3Screen(el.dataset.d3Screen));
+    });
+
+    document.getElementById("d3ToggleAudioMode").addEventListener("click", () => {
+      setD3Screen(d3AudioActive ? "read" : "audio");
+    });
+
+    document.getElementById("d3ToggleContrast").addEventListener("click", () => {
+      d3ReaderCard.classList.toggle("light-contrast");
+    });
+
+    document.getElementById("d3ToggleFontSize").addEventListener("click", () => {
+      d3ReaderCopy.classList.toggle("size-lg");
+    });
+
+    // Read nr stepper (23, 24, 25)
+    let currentReadNr = 23;
+    function updateReadNr(nr) {
+      currentReadNr = nr;
+      document.getElementById("d3ActiveReadNum").textContent = String(nr);
+      document.getElementById("d3Ghost1").textContent = String(nr + 1);
+      document.getElementById("d3Ghost2").textContent = String(nr + 2);
+    }
+    document.getElementById("d3PrevNr").addEventListener("click", () => updateReadNr(Math.max(1, currentReadNr - 1)));
+    document.getElementById("d3NextNr").addEventListener("click", () => updateReadNr(currentReadNr + 1));
+
+    // History stepper (07, 12, 23)
+    const histNums = ["07", "12", "23"];
+    let histIdx = 0;
+    document.getElementById("d3HistPrev").addEventListener("click", () => {
+      histIdx = (histIdx + histNums.length - 1) % histNums.length;
+      document.getElementById("d3HistNum").textContent = histNums[histIdx];
+    });
+    document.getElementById("d3HistNext").addEventListener("click", () => {
+      histIdx = (histIdx + 1) % histNums.length;
+      document.getElementById("d3HistNum").textContent = histNums[histIdx];
+    });
+
+    // Audio playback timer for Direction 3
+    let d3Playing = false;
+    let elapsedSec = 7 * 3600 + 13 * 60; // 07:13:00
+    let remSec = 6 * 3600 + 48 * 60;     // -06:48:00
+    let d3Timer = null;
+
+    function fmtHMS(total) {
+      const s = Math.max(0, total);
+      const h = String(Math.floor(s / 3600)).padStart(2, "0");
+      const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+      const sec = String(s % 60).padStart(2, "0");
+      return `${h}:${m}:${sec}`;
+    }
+
+    function renderD3Timers() {
+      document.getElementById("d3TimeElapsed").textContent = fmtHMS(elapsedSec);
+      document.getElementById("d3TimeRem").textContent = `-${fmtHMS(remSec)}`;
+    }
+
+    const d3PlayBtn = document.getElementById("d3PlayBtn");
+    d3PlayBtn.addEventListener("click", () => {
+      d3Playing = !d3Playing;
+      d3PlayBtn.textContent = d3Playing ? "❚❚" : "▶";
+      if (d3Playing) {
+        d3Timer = setInterval(() => {
+          elapsedSec += 1;
+          remSec = Math.max(0, remSec - 1);
+          renderD3Timers();
+        }, 1000);
+      } else if (d3Timer) {
+        clearInterval(d3Timer);
+        d3Timer = null;
+      }
+    });
+
+    document.getElementById("d3RewindBtn").addEventListener("click", () => {
+      elapsedSec = Math.max(0, elapsedSec - 15);
+      remSec += 15;
+      renderD3Timers();
+    });
+
+    document.getElementById("d3ForwardBtn").addEventListener("click", () => {
+      elapsedSec += 15;
+      remSec = Math.max(0, remSec - 15);
+      renderD3Timers();
+    });
+  </script>
+</body>
+</html>

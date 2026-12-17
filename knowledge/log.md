@@ -9,6 +9,12 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-17 — `E.reader` Layered UI & 3-Preset Vietnamese Typography (`ereader-ui-and-font-presets`)
+- **Three-Layer Design Tokens (`onas_theme.dart`)**: Introduced `OnasPrimitives` → `OnasPalette` → `OnasComponentTokens` and added `OnasLightPreset.ereaderCream` (`#F5ECE2` cream canvas, `#4A4A4A` charcoal sheets, `#DF5149` coral accent, `#171717` `onAccent` for `>= 4.5:1` contrast on coral controls).
+- **Three Persisted Font Presets (`ReaderFontFamily`, `OnasFontResolver`)**: Expanded `ReaderFontFamily` to `beVietnamPro` (default), `outfitDmSans`, and `newsreader` resolved via `package:google_fonts` with safe system fallbacks (`allowRuntimeFetching = false` in tests) and backwards-compatible Drift migration from legacy `'sans'`/`'serif'`.
+- **Vector-Only Chrome & Adaptive Reflow (`ereader_chrome.dart`, `onas_shell_screen.dart`, `library_screen.dart`, `reader_screen.dart`, `player_sheets.dart`, `voices_engine_screen.dart`)**: Built `EreaderOrbPainter`, `HerringboneBadgePainter`, and 2-hairline `EreaderTopChrome` (`RepaintBoundary` + `ExcludeSemantics`); added `E.reader` layered charcoal sheets, `🎙️ / ◐ / Aa ⌄` reader toolbar, inline compact audio scrubber, and side-by-side / tabletop hinge layouts; verified a11y contrast & `>= 48×48dp` targets via `flutter_a11y_agent`.
+- **Reference**: [[ui-responsive-system]]
+
 ## 2026-12-16 — Offline-Only Platform TTS Policy & 5-Platform Native Pipeline (`offline-only-platform-tts-policy`)
 - **Offline-Only Enforcement**: Deleted `OpenAiRemoteTtsClient`, `TtsProviderMode`, `RemoteTtsConfig`, remote UI cards (`_TtsProviderCard`, `_RemoteOpenAiConfigCard`), and all `isRemoteMode` branches across `TtsController`, `SynthesisScheduler`, `ChapterPlaybackCoordinator`, `PlayerController`, `PreRenderQueueController`, `AudiobookRepository`, `VoicesEngineScreen`, `PocHomeScreen`, `player_sheets.dart`, and `main.dart` (legacy `AppSettings` remote rows are harmlessly ignored).
 - **Desktop vs. Mobile Native Split (`crates/onas-core`, `hook/build.dart`)**:

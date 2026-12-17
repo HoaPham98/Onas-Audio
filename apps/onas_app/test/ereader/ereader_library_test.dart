@@ -1,0 +1,418 @@
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onas_app/controllers/library_controller.dart';
+import 'package:onas_app/controllers/player_controller.dart';
+import 'package:onas_app/layout/onas_adaptive_layout.dart';
+import 'package:onas_app/models/audiobook_models.dart';
+import 'package:onas_app/theme/onas_theme.dart';
+import 'package:onas_app/widgets/ereader_chrome.dart';
+
+import 'ereader_test_harness.dart';
+
+String? _textOf(WidgetTester tester, String key) {
+  return tester.widget<Text>(find.byKey(Key(key))).data;
+}
+
+void main() {
+  setUpAll(configureOfflineFonts);
+
+  group('E.reader Library compact layered selection', () {
+    testWidgets(
+      'renders cream hero + charcoal sheet, stepper 01/02/03, search, and import',
+      (tester) async {
+        final player = PlayerController(
+          initialBook: buildSampleLibrary().first,
+        );
+        await pumpEreaderApp(
+          tester,
+          size: const Size(375, 812),
+          playerController: player,
+        );
+
+        expect(
+          find.byKey(const Key('ereaderLibraryListSheet')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ereaderLibraryContextPane')),
+          findsNothing,
+        );
+        expect(find.byType(OnasTwoPane), findsNothing);
+        expect(find.byType(EreaderHerringboneBadge), findsOneWidget);
+        expect(find.byType(EreaderOrb), findsWidgets);
+
+        expect(_textOf(tester, 'ereaderBookIndexActive'), '01');
+        expect(_textOf(tester, 'ereaderBookIndexGhost0'), '02');
+        expect(_textOf(tester, 'ereaderBookIndexGhost1'), '03');
+        expect(find.text('Thư Viện Sách Nói'), findsOneWidget);
+        expect(find.text('Của Riêng Bạn'), findsOneWidget);
+
+        expect(
+          find.byKey(const Key('ereaderLibrarySearchField')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ereaderLibraryImportBtn')),
+          findsOneWidget,
+        );
+        expect(find.text('Nhập EPUB'), findsOneWidget);
+
+        // Charcoal sheet uses the E.reader component token background.
+        final sheetBox = tester.widget<ColoredBox>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('ereaderLibraryListSheet')),
+                matching: find.byType(ColoredBox),
+              )
+              .first,
+        );
+        expect(sheetBox.color, OnasPrimitives.charcoal700);
+        expect(tester.takeException(), isNull);
+
+        // Stepper advances/cycles the index and ghost previews.
+        await tester.tap(find.byKey(const Key('ereaderNextBookBtn')));
+        await tester.pumpAndSettle();
+        expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
+        expect(_textOf(tester, 'ereaderBookIndexGhost0'), '03');
+        expect(_textOf(tester, 'ereaderBookIndexGhost1'), '04');
+
+        await tester.tap(find.byKey(const Key('ereaderNextBookBtn')));
+        await tester.pumpAndSettle();
+        expect(_textOf(tester, 'ereaderBookIndexActive'), '03');
+        expect(_textOf(tester, 'ereaderBookIndexGhost0'), '04');
+        expect(_textOf(tester, 'ereaderBookIndexGhost1'), '01');
+
+        await tester.tap(find.byKey(const Key('ereaderPrevBookBtn')));
+        await tester.pumpAndSettle();
+        expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
+        expect(tester.takeException(), isNull);
+
+        // Arrow affordance directly opens the selected row's book in Reader.
+        await tester.tap(find.byKey(const Key('ereaderBookOpen_so-do')));
+        await tester.pumpAndSettle();
+        expect(player.activeBook?.id, 'so-do');
+        expect(
+          find.byKey(const Key('ereaderReaderChapterBadge')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('search filters rows, auto-selects result, and clears cleanly', (
+      tester,
+    ) async {
+      await pumpEreaderApp(tester, size: const Size(375, 812));
+
+      // Move selection away from the default first book.
+      await tester.tap(find.byKey(const Key('ereaderNextBookBtn')));
+      await tester.pumpAndSettle();
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
+
+      final searchField = find.byKey(const Key('ereaderLibrarySearchField'));
+      await tester.enterText(searchField, 'Clean Architecture');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('ereaderBookRow_clean-arch')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderBookRow_de-men')), findsNothing);
+      expect(find.byKey(const Key('ereaderBookRow_so-do')), findsNothing);
+      // All-books index for Clean Architecture is 03; selection follows filter.
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '03');
+      expect(
+        find.byKey(const Key('ereaderLibraryClearSearchBtn')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('ereaderLibraryClearSearchBtn')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        isEmpty,
+      );
+      expect(find.byKey(const Key('ereaderBookRow_de-men')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
+      expect(
+        find.byKey(const Key('ereaderBookRow_clean-arch')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('ereaderBookRow_truyen-kieu')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('ereaderLibraryClearSearchBtn')),
+        findsNothing,
+      );
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '03');
+
+      await tester.enterText(searchField, 'không ai viết cuốn này');
+      await tester.pumpAndSettle();
+      expect(find.text('Không tìm thấy sách phù hợp.'), findsOneWidget);
+      expect(find.byKey(const Key('ereaderBookRow_clean-arch')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('selecting a book opens compact detail with TOC and back', (
+      tester,
+    ) async {
+      await pumpEreaderApp(tester, size: const Size(375, 812));
+
+      await tester.tap(find.byKey(const Key('ereaderBookRow_so-do')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('ereaderDetailTitle')), findsOneWidget);
+      expect(_textOf(tester, 'ereaderDetailTitle'), 'Số Đỏ');
+      expect(find.byKey(const Key('ereaderDetailHeroTitle')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderLibrarySearchField')), findsNothing);
+      expect(find.byKey(const Key('ereaderTocRow_sd-1')), findsOneWidget);
+      expect(_textOf(tester, 'ereaderTocStatus_sd-1'), 'Chưa tạo');
+      expect(
+        find.byKey(const Key('ereaderLibraryBackToListBtn')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderDeleteBookBtn')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderOpenBookBtn')), findsOneWidget);
+      expect(find.text('MỤC LỤC CHƯƠNG'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('ereaderLibraryBackToListBtn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('ereaderLibrarySearchField')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
+    });
+  });
+
+  group('E.reader Library TOC status, callbacks, and delete confirmation', () {
+    testWidgets('shows cached pre-render status and routes TOC/CTA/delete', (
+      tester,
+    ) async {
+      final controller = LibraryController(initialBooks: buildSampleLibrary());
+      addTearDown(controller.dispose);
+      final openedBooks = <String>[];
+      final openedChapters = <(String, int)>[];
+
+      await pumpLibraryStandalone(
+        tester,
+        controller: controller,
+        size: const Size(375, 700),
+        onOpenBook: (book) => openedBooks.add(book.id),
+        onOpenChapter: (book, index) => openedChapters.add((book.id, index)),
+        chapterCachedResolver: (chapterId) => chapterId == 'sd-1',
+      );
+
+      await tester.tap(find.byKey(const Key('ereaderBookRow_so-do')));
+      await tester.pumpAndSettle();
+
+        expect(find.text('Số Đỏ'), findsWidgets);
+      expect(_textOf(tester, 'ereaderTocStatus_sd-1'), 'Đã tạo audio');
+      expect(find.byIcon(Icons.offline_pin_rounded), findsOneWidget);
+
+      final tocRow = find.byKey(const Key('ereaderTocRow_sd-1'));
+      await tester.ensureVisible(tocRow);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(tocRow).height, greaterThanOrEqualTo(48));
+      await tester.tap(tocRow);
+      await tester.pumpAndSettle();
+      expect(openedChapters, [('so-do', 0)]);
+
+      final openButton = find.byKey(const Key('ereaderOpenBookBtn'));
+      await tester.ensureVisible(openButton);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(openButton).height, greaterThanOrEqualTo(48));
+      await tester.tap(openButton);
+      await tester.pumpAndSettle();
+      expect(openedBooks, ['so-do']);
+
+      final deleteButton = find.byKey(const Key('ereaderDeleteBookBtn'));
+      await tester.ensureVisible(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Xóa sách khỏi thư viện?'), findsOneWidget);
+      expect(find.textContaining('"Số Đỏ"'), findsOneWidget);
+
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      expect(controller.allBooks.length, 4);
+      expect(find.byKey(const Key('ereaderDetailTitle')), findsOneWidget);
+
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+      await tester.pumpAndSettle();
+      expect(controller.allBooks.length, 3);
+      expect(controller.allBooks.any((book) => book.id == 'so-do'), isFalse);
+      // Returns to the book list with the next available book selected.
+      expect(find.byKey(const Key('ereaderBookRow_so-do')), findsNothing);
+      expect(find.byKey(const Key('ereaderBookRow_de-men')), findsOneWidget);
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '01');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('font presets drive display numerals and labels', (
+      tester,
+    ) async {
+      for (final family in ReaderFontFamily.values) {
+        final controller = LibraryController(
+          initialBooks: buildSampleLibrary(),
+        );
+        addTearDown(controller.dispose);
+        await pumpLibraryStandalone(
+          tester,
+          controller: controller,
+          size: const Size(375, 700),
+          fontFamily: family,
+        );
+
+        final expectedDisplay = OnasFontResolver.preferredFamily(
+          family,
+          ReaderTextRole.display,
+        );
+        final active = tester.widget<Text>(
+          find.byKey(const Key('ereaderBookIndexActive')),
+        );
+        final heroTitle = tester.widget<Text>(find.text('Của Riêng Bạn'));
+        expect(active.style?.fontFamily, expectedDisplay);
+        expect(heroTitle.style?.fontFamily, expectedDisplay);
+        expect(
+          active.style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+  });
+
+  group('E.reader Library expanded and foldable hinge layouts', () {
+    testWidgets('Expanded 1280x800 separates cream context and charcoal list', (
+      tester,
+    ) async {
+      final player = PlayerController(initialBook: buildSampleLibrary().first);
+      await pumpEreaderApp(
+        tester,
+        size: const Size(1280, 800),
+        playerController: player,
+      );
+
+      expect(find.byType(OnasTwoPane), findsOneWidget);
+      expect(
+        find.byKey(const Key('ereaderLibraryContextPane')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderLibraryListSheet')), findsOneWidget);
+      expect(find.byType(EreaderOrb), findsOneWidget);
+      expect(find.byType(EreaderHerringboneBadge), findsOneWidget);
+
+      expect(_textOf(tester, 'ereaderContextTitle'), 'Dế Mèn Phiêu Lưu Ký');
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '01');
+      expect(find.byKey(const Key('ereaderTocRow_dm-1')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderTocRow_dm-2')), findsOneWidget);
+      expect(_textOf(tester, 'ereaderTocStatus_dm-1'), 'Chưa tạo');
+      expect(_textOf(tester, 'ereaderTocStatus_dm-2'), 'Chưa tạo');
+      expect(find.byKey(const Key('ereaderDeleteBookBtn')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderOpenBookBtn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('ereaderLibrarySearchField')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderLibraryImportBtn')), findsOneWidget);
+
+      final contextRect = tester.getRect(
+        find.byKey(const Key('ereaderLibraryContextPane')),
+      );
+      final sheetRect = tester.getRect(
+        find.byKey(const Key('ereaderLibraryListSheet')),
+      );
+      expect(contextRect.left, lessThan(sheetRect.left));
+      expect(contextRect.height, greaterThan(500));
+      expect(tester.takeException(), isNull);
+
+      // Stepping updates the contextual book index, title, and TOC.
+      await tester.tap(find.byKey(const Key('ereaderNextBookBtn')));
+      await tester.pumpAndSettle();
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
+      expect(_textOf(tester, 'ereaderContextTitle'), 'Số Đỏ');
+      expect(find.byKey(const Key('ereaderTocRow_sd-1')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderTocRow_dm-1')), findsNothing);
+
+      // Selecting a row in the charcoal list updates the cream context without
+      // navigating away from Library.
+      await tester.tap(find.byKey(const Key('ereaderBookRow_clean-arch')));
+      await tester.pumpAndSettle();
+      expect(_textOf(tester, 'ereaderBookIndexActive'), '03');
+      expect(_textOf(tester, 'ereaderContextTitle'), 'Clean Architecture');
+      expect(
+        find.byKey(const Key('ereaderLibraryChromeLabel')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('ereaderReaderChapterBadge')), findsNothing);
+      expect(player.activeBook?.id, 'de-men');
+
+      // CTA opens the contextual selection in Reader.
+      await tester.ensureVisible(find.byKey(const Key('ereaderOpenBookBtn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ereaderOpenBookBtn')));
+      await tester.pumpAndSettle();
+      expect(player.activeBook?.id, 'clean-arch');
+      expect(
+        find.byKey(const Key('ereaderReaderChapterBadge')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'Foldable flat vertical hinge keeps cream pane and charcoal sheet apart',
+      (tester) async {
+        const verticalHinge = DisplayFeature(
+          bounds: Rect.fromLTWH(410, 0, 20, 900),
+          type: DisplayFeatureType.hinge,
+          state: DisplayFeatureState.postureFlat,
+        );
+        await pumpEreaderApp(
+          tester,
+          size: const Size(840, 900),
+          displayFeatures: const [verticalHinge],
+        );
+
+        expect(find.byType(OnasTwoPane), findsOneWidget);
+        final paneRect = tester.getRect(
+          find.byKey(const Key('ereaderLibraryContextPane')),
+        );
+        final sheetRect = tester.getRect(
+          find.byKey(const Key('ereaderLibraryListSheet')),
+        );
+        expect(paneRect.right, lessThanOrEqualTo(410));
+        expect(sheetRect.left, greaterThanOrEqualTo(430));
+        expect(sheetRect.right, lessThanOrEqualTo(840));
+
+        // Controls and TOC text stay within their respective panes.
+        final nextRect = tester.getRect(
+          find.byKey(const Key('ereaderNextBookBtn')),
+        );
+        final tocRect = tester.getRect(
+          find.byKey(const Key('ereaderTocRow_dm-1')),
+        );
+        final searchRect = tester.getRect(
+          find.byKey(const Key('ereaderLibrarySearchField')),
+        );
+        expect(nextRect.right, lessThanOrEqualTo(410));
+        expect(tocRect.right, lessThanOrEqualTo(410));
+        expect(searchRect.left, greaterThanOrEqualTo(430));
+        expect(searchRect.right, lessThanOrEqualTo(824));
+        expect(find.byKey(const Key('ereaderTocRow_dm-2')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+}

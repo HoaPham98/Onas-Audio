@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onas Audio — Responsive 1:1 Fidelity Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Outfit:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --studio-bg: #e7e1d8;
+      --studio-bar: #f7f3ec;
+      --studio-border: #d5cdc0;
+      --studio-ink: #1c2530;
+      --studio-muted: #6c665e;
+    }
+
+    body {
+      font-family: "DM Sans", system-ui, sans-serif;
+      background: var(--studio-bg);
+      color: var(--studio-ink);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Top Studio Bar */
+    .studio-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: color-mix(in srgb, var(--studio-bar) 94%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--studio-border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .studio-title { display: flex; align-items: baseline; gap: 10px; }
+    .studio-title h1 { font-family: "Libre Baskerville", serif; font-size: 17px; font-weight: 400; }
+    .studio-title span { font-size: 11.5px; color: var(--studio-muted); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .seg {
+      display: inline-flex;
+      background: var(--studio-bg);
+      border: 1px solid var(--studio-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--studio-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .seg button[aria-pressed="true"] {
+      background: #ffffff;
+      color: var(--studio-ink);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 22px 16px 40px;
+    }
+
+    .posture-note {
+      font-size: 12px;
+      color: var(--studio-muted);
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .device-frame {
+      width: 100%;
+      max-width: 1160px;
+      height: 720px;
+      border-radius: 28px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 22px 54px rgba(28, 37, 48, 0.16);
+      transition: max-width 240ms ease, height 240ms ease, border-radius 220ms ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .device-frame[data-device="mobile"] { max-width: 390px; height: 750px; border-radius: 32px; }
+    .device-frame[data-device="fold-book"] { max-width: 780px; height: 640px; border-radius: 24px; }
+    .device-frame[data-device="fold-table"] { max-width: 640px; height: 680px; border-radius: 24px; }
+    .device-frame[data-device="desktop"] { max-width: 1160px; height: 720px; border-radius: 22px; }
+
+    .hinge-vertical {
+      position: absolute; top: 0; bottom: 0; left: 50%; width: 10px; transform: translateX(-50%);
+      background: linear-gradient(90deg, rgba(0,0,0,0.08), rgba(255,255,255,0.24), rgba(0,0,0,0.1));
+      z-index: 30; pointer-events: none; display: none;
+    }
+    .hinge-horizontal {
+      position: absolute; left: 0; right: 0; top: 50%; height: 12px; transform: translateY(-50%);
+      background: linear-gradient(180deg, rgba(0,0,0,0.12), rgba(255,255,255,0.24), rgba(0,0,0,0.12));
+      z-index: 30; pointer-events: none; display: none;
+    }
+    .device-frame[data-device="fold-book"] .hinge-vertical { display: block; }
+    .device-frame[data-device="fold-table"] .hinge-horizontal { display: block; }
+
+    /* =====================================================
+       DIRECTION 1: CHAPTER / ONE (1:1 Fidelity)
+       ===================================================== */
+    .app-d1 {
+      flex: 1; display: flex; flex-direction: column;
+      background: #fbf8f3; color: #1c2530; font-family: "DM Sans", sans-serif; overflow: hidden;
+    }
+    .d1-shell { flex: 1; display: flex; overflow: hidden; }
+
+    .d1-rail {
+      width: 216px; background: #fdfbf7; border-right: 1px solid #ede6dd;
+      padding: 22px 16px; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0;
+    }
+    .device-frame[data-device="mobile"] .d1-rail,
+    .device-frame[data-device="fold-book"] .d1-rail,
+    .device-frame[data-device="fold-table"] .d1-rail { display: none; }
+
+    .d1-wordmark {
+      font-size: 11.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .d1-wordmark .slash { color: #b64e2e; font-size: 15px; font-weight: 400; }
+
+    .d1-rail-nav { display: flex; flex-direction: column; gap: 6px; margin-top: 26px; }
+    .d1-rail-btn {
+      border: none; background: transparent; color: #4e5359; font-family: inherit;
+      font-size: 13px; font-weight: 500; padding: 10px 12px; border-radius: 999px;
+      text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px;
+    }
+    .d1-rail-btn.active { background: #b64e2e; color: #ffffff; }
+
+    .d1-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    .d1-mobile-top {
+      padding: 18px 22px 10px; display: none; justify-content: space-between; align-items: center;
+    }
+    .device-frame[data-device="mobile"] .d1-mobile-top,
+    .device-frame[data-device="fold-book"] .d1-mobile-top,
+    .device-frame[data-device="fold-table"] .d1-mobile-top { display: flex; }
+
+    .d1-workspace { flex: 1; overflow: hidden; display: flex; }
+
+    .d1-lib-wrap {
+      flex: 1; display: grid; grid-template-columns: 340px 1fr; overflow: hidden;
+    }
+    .device-frame[data-device="mobile"] .d1-lib-wrap { grid-template-columns: 1fr; overflow-y: auto; }
+    .device-frame[data-device="fold-book"] .d1-lib-wrap { grid-template-columns: 1fr 1fr; }
+    .device-frame[data-device="fold-table"] .d1-lib-wrap { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+
+    .d1-featured-pane {
+      padding: 22px 24px; border-right: 1px solid #ede6dd; overflow-y: auto;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .device-frame[data-device="mobile"] .d1-featured-pane { border-right: none; border-bottom: 1px solid #ede6dd; }
+    .device-frame[data-device="fold-table"] .d1-featured-pane {
+      border-right: none; border-bottom: 1px solid #ede6dd; flex-direction: row; align-items: center; gap: 18px;
+    }
+
+    .d1-hero-cover {
+      width: 176px; height: 260px; border-radius: 14px; overflow: hidden; position: relative;
+      box-shadow: 0 14px 28px rgba(25, 48, 66, 0.22); margin: 0 auto 16px;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      text-align: center; padding: 20px 14px; color: #f6efe4; flex-shrink: 0;
+    }
+    .device-frame[data-device="fold-table"] .d1-hero-cover { width: 124px; height: 180px; margin: 0; }
+    .d1-hero-cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .d1-hero-cover-txt { position: relative; z-index: 2; }
+
+    .d1-grid-pane { padding: 22px 26px; overflow-y: auto; }
+    .d1-page-title {
+      font-family: "Libre Baskerville", serif; font-size: 25px; font-weight: 400;
+      letter-spacing: -0.025em; margin-bottom: 14px;
+    }
+
+    .d1-chips { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .d1-chip {
+      border: none; background: #efeae2; color: #4e5359; font-family: inherit;
+      font-size: 12px; font-weight: 500; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+    }
+    .d1-chip.active { background: #b64e2e; color: #ffffff; }
+
+    .d1-lib-row {
+      display: flex; align-items: center; gap: 14px; padding: 13px 0;
+      border-bottom: 1px solid #ede6dd; cursor: pointer;
+    }
+    .d1-lib-row:last-child { border-bottom: none; }
+    .d1-thumb { width: 54px; height: 66px; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+
+    .d1-cta-pill {
+      width: 100%; height: 44px; border-radius: 999px; border: none; background: #b64e2e;
+      color: #ffffff; font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    /* D1 Reader Split */
+    .d1-reader-wrap { flex: 1; display: grid; grid-template-columns: 280px 1fr; overflow: hidden; }
+    .device-frame[data-device="mobile"] .d1-reader-wrap { grid-template-columns: 1fr; }
+    .device-frame[data-device="fold-book"] .d1-reader-wrap { grid-template-columns: 1fr 1fr; }
+    .device-frame[data-device="fold-table"] .d1-reader-wrap { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+
+    .d1-toc-pane { background: #fdfbf7; border-right: 1px solid #ede6dd; padding: 22px; overflow-y: auto; }
+    .device-frame[data-device="mobile"] .d1-toc-pane,
+    .device-frame[data-device="fold-table"] .d1-toc-pane { display: none; }
+
+    .d1-prose-pane { padding: 26px 28px; overflow-y: auto; display: flex; justify-content: center; }
+    .d1-prose-col { width: 100%; max-width: 620px; }
+
+    .d1-sentence {
+      font-family: "Libre Baskerville", serif; font-size: 14.5px; line-height: 1.78;
+      padding: 7px 11px; border-radius: 10px; margin-bottom: 10px; cursor: pointer;
+    }
+    .d1-sentence.active { background: rgba(182, 78, 46, 0.13); border-left: 2.5px solid #b64e2e; }
+
+    .d1-tabletop-controls {
+      display: none; background: #fcf9f5; border-top: 1px solid #eae2d8;
+      padding: 20px 28px; flex-direction: column; justify-content: center; gap: 14px;
+    }
+    .device-frame[data-device="fold-table"] .d1-tabletop-controls { display: flex; }
+
+    .d1-mini {
+      background: #fcf9f5; border-top: 1px solid #eae2d8; padding: 10px 22px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-shrink: 0;
+    }
+    .device-frame[data-device="fold-table"] .d1-mini { display: none; }
+
+    .d1-bottom-nav {
+      display: none; height: 58px; background: #fdfbf7; border-top: 1px solid #ede6dd;
+      grid-template-columns: repeat(2, 1fr); flex-shrink: 0;
+    }
+    .device-frame[data-device="mobile"] .d1-bottom-nav,
+    .device-frame[data-device="fold-book"] .d1-bottom-nav { display: grid; }
+
+    /* =====================================================
+       DIRECTION 3: E.READER (1:1 Fidelity)
+       ===================================================== */
+    .app-d3 {
+      --d3-ui-font: "Be Vietnam Pro", sans-serif;
+      --d3-display-font: "Be Vietnam Pro", sans-serif;
+      --d3-read-font: "Be Vietnam Pro", sans-serif;
+      flex: 1; display: flex; flex-direction: column;
+      background: #f5ece2; color: #3d3d3d; font-family: var(--d3-ui-font);
+      overflow: hidden; position: relative;
+    }
+
+    .app-d3[data-d3-font="be-vietnam"] {
+      --d3-ui-font: "Be Vietnam Pro", sans-serif;
+      --d3-display-font: "Be Vietnam Pro", sans-serif;
+      --d3-read-font: "Be Vietnam Pro", sans-serif;
+    }
+
+    .app-d3[data-d3-font="outfit-dm"] {
+      --d3-ui-font: "DM Sans", sans-serif;
+      --d3-display-font: "Outfit", sans-serif;
+      --d3-read-font: "DM Sans", sans-serif;
+    }
+
+    .app-d3[data-d3-font="hybrid-serif"] {
+      --d3-ui-font: "Be Vietnam Pro", sans-serif;
+      --d3-display-font: "Be Vietnam Pro", sans-serif;
+      --d3-read-font: "Newsreader", serif;
+    }
+
+    .app-d3 .tabular {
+      font-family: var(--d3-display-font);
+    }
+
+    /* 2-hairline Top Chrome */
+    .d3-chrome { padding: 16px 24px 0; position: relative; z-index: 5; flex-shrink: 0; }
+    .d3-chrome-top {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 8px; border-bottom: 1px solid #3d3d3d;
+    }
+    .d3-brand { font-size: 12.5px; font-weight: 600; color: #3d3d3d; }
+    .d3-chrome-sub {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid #3d3d3d; font-size: 11.5px; min-height: 34px;
+    }
+
+    /* Decorative Coral Circles & Rings */
+    .d3-orb { position: absolute; border-radius: 999px; background: #df5149; pointer-events: none; }
+    .d3-ring { position: absolute; border-radius: 999px; border: 1px solid #df5149; pointer-events: none; }
+    .d3-white-arc { position: absolute; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.72); pointer-events: none; }
+    .d3-zigzag { position: absolute; width: 82px; height: 82px; pointer-events: none; opacity: 0.72; z-index: 1; }
+
+    .d3-coral-arrow {
+      border: none; background: transparent; color: #df5149; cursor: pointer;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    }
+    .d3-coral-arrow .arr { font-size: 22px; line-height: 0.9; font-weight: 300; }
+    .d3-coral-arrow .lbl { font-size: 10.5px; color: #d6d3cf; }
+
+    /* D3 Library Workspace */
+    .d3-lib-grid {
+      flex: 1; display: grid; grid-template-columns: 380px 1fr; overflow: hidden; position: relative;
+    }
+    .device-frame[data-device="mobile"] .d3-lib-grid { grid-template-columns: 1fr; }
+    .device-frame[data-device="fold-book"] .d3-lib-grid { grid-template-columns: 1fr 1fr; }
+    .device-frame[data-device="fold-table"] .d3-lib-grid { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; }
+
+    .d3-left-cream {
+      position: relative; padding: 24px; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between; z-index: 2;
+    }
+
+    .d3-dark-sheet {
+      background: #4a4a4a; color: #f5f2ee; border-radius: 28px 28px 0 0;
+      margin: 14px 24px 0 0; padding: 22px 26px; overflow-y: auto;
+      position: relative; z-index: 3; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .device-frame[data-device="mobile"] .d3-dark-sheet { margin: 0; }
+    .device-frame[data-device="fold-book"] .d3-dark-sheet { margin: 14px 16px 0; }
+    .device-frame[data-device="fold-table"] .d3-dark-sheet { margin: 0 16px; border-radius: 24px 24px 0 0; }
+
+    .d3-s1-item {
+      padding: 14px 0 16px; border-bottom: 1px solid #8a8a8a; cursor: pointer;
+      position: relative; z-index: 2;
+    }
+    .d3-s1-item:last-child { border-bottom: none; }
+    .d3-s1-item h4 { font-size: 19px; font-weight: 400; color: #f5f2ee; margin-bottom: 5px; }
+    .d3-s1-item p { font-size: 11.5px; line-height: 1.48; color: #d6d3cf; margin-bottom: 8px; max-width: 88%; }
+
+    /* D3 Reader + Audio Workspace */
+    .d3-reader-grid {
+      flex: 1; display: grid; grid-template-columns: 1fr 350px; overflow: hidden;
+      padding: 14px 24px 0; gap: 26px; position: relative;
+    }
+    .device-frame[data-device="mobile"] .d3-reader-grid {
+      grid-template-columns: 1fr; padding: 10px 16px 0; gap: 0;
+    }
+    .device-frame[data-device="fold-book"] .d3-reader-grid {
+      grid-template-columns: 1fr 1fr; padding: 14px 20px 0; gap: 26px;
+    }
+    .device-frame[data-device="fold-table"] .d3-reader-grid {
+      grid-template-columns: 1fr; grid-template-rows: 1fr 240px; padding: 12px 18px 0; gap: 12px;
+    }
+
+    .d3-reader-card {
+      background: #4a4a4a; color: #f5f2ee; border-radius: 26px 26px 0 0;
+      position: relative; z-index: 3; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .device-frame[data-device="fold-table"] .d3-reader-card { border-radius: 24px; }
+
+    .d3-reader-tools {
+      display: flex; justify-content: flex-end; align-items: center; gap: 14px;
+      padding: 14px 18px 10px; border-bottom: 1px solid #8a8a8a; margin: 0 18px;
+      position: relative; z-index: 2; font-size: 13px; color: #f5f2ee;
+    }
+
+    .d3-reader-copy {
+      padding: 18px 24px; overflow-y: auto; flex: 1; position: relative; z-index: 2;
+      max-width: 640px;
+    }
+    .d3-sentence {
+      font-family: var(--d3-read-font);
+      font-size: 13.5px; line-height: 1.66; color: #d6d3cf;
+      padding: 6px 9px; border-radius: 6px; margin-bottom: 8px; cursor: pointer;
+    }
+    .d3-sentence.active { background: rgba(223, 81, 73, 0.28); color: #ffffff; }
+
+    .d3-side-cream {
+      position: relative; padding: 8px 6px 20px; display: flex; flex-direction: column;
+      justify-content: space-between; overflow-y: auto; z-index: 2;
+    }
+    .device-frame[data-device="mobile"] .d3-side-cream .d3-toc-block { display: none; }
+
+    .play-round {
+      width: 38px; height: 38px; border-radius: 999px; border: none;
+      color: #fff; display: grid; place-items: center; cursor: pointer; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="studio-title">
+      <h1>Onas Audio — Responsive 1:1 Fidelity Preview</h1>
+      <span>Giữ nguyên 100% chi tiết bản gốc trên mọi kích thước</span>
+    </div>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Phong cách">
+        <button type="button" data-style-btn="d1" aria-pressed="false">Hướng 1 (CHAPTER / ONE)</button>
+        <button type="button" data-style-btn="d3" aria-pressed="true">Hướng 3 (E.reader)</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="Thiết bị">
+        <button type="button" data-dev-btn="mobile" aria-pressed="false">Mobile (390)</button>
+        <button type="button" data-dev-btn="fold-book" aria-pressed="false">Foldable Book</button>
+        <button type="button" data-dev-btn="fold-table" aria-pressed="false">Foldable Tabletop</button>
+        <button type="button" data-dev-btn="desktop" aria-pressed="true">Tablet / Desktop</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="Màn hình">
+        <button type="button" data-scr-btn="library" aria-pressed="false">Thư viện</button>
+        <button type="button" data-scr-btn="reader" aria-pressed="true">Đọc &amp; Nghe</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="Font E.reader">
+        <button type="button" data-font-btn="be-vietnam" aria-pressed="true">Be Vietnam Pro</button>
+        <button type="button" data-font-btn="outfit-dm" aria-pressed="false">Outfit + DM Sans</button>
+        <button type="button" data-font-btn="hybrid-serif" aria-pressed="false">Đọc Newsreader</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="posture-note" id="postureNote">
+      Tablet / Desktop (≥ 840dp): Giữ nguyên bìa nghệ thuật, họa tiết vòng tròn đỏ + herringbone zigzag, nhưng tách Mục lục &amp; Audio ra cạnh trang đọc.
+    </div>
+
+    <div class="device-frame" id="deviceFrame" data-device="desktop">
+      <div class="hinge-vertical"></div>
+      <div class="hinge-horizontal"></div>
+
+      <!-- Herringbone Pattern for Direction 3 -->
+      <svg width="0" height="0" style="position:absolute;">
+        <defs>
+          <pattern id="herringbone" width="14" height="14" patternUnits="userSpaceOnUse">
+            <path d="M0 7 L7 0 L14 7 M0 14 L7 7 L14 14" fill="none" stroke="#858585" stroke-width="1.3" />
+          </pattern>
+        </defs>
+      </svg>
+
+      <!-- ==================== DIRECTION 1 (1:1 FIDELITY) ==================== -->
+      <div class="app-d1" id="appD1">
+        <div class="d1-shell">
+          <aside class="d1-rail">
+            <div>
+              <div class="d1-wordmark"><span>ONAS</span><span class="slash">/</span><span>AUDIO</span></div>
+              <nav class="d1-rail-nav">
+                <button class="d1-rail-btn" type="button" data-scr-btn="library">Thư viện sách</button>
+                <button class="d1-rail-btn active" type="button" data-scr-btn="reader">Đọc &amp; Nghe</button>
+              </nav>
+            </div>
+            <button class="d1-cta-pill" style="height:40px; font-size:12.5px;" type="button">+ Nhập EPUB</button>
+          </aside>
+
+          <div class="d1-main">
+            <div class="d1-mobile-top">
+              <div class="d1-wordmark"><span>ONAS</span><span class="slash">/</span><span>AUDIO</span></div>
+              <span style="font-size:12px; color:#807b75;">Chương 12 / 18</span>
+            </div>
+
+            <!-- D1 Library -->
+            <div class="d1-workspace hidden" data-d1-view="library">
+              <div class="d1-lib-wrap">
+                <div class="d1-featured-pane">
+                  <div>
+                    <div class="d1-hero-cover">
+                      <svg viewBox="0 0 214 316" preserveAspectRatio="xMidYMid slice">
+                        <defs>
+                          <linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#D9DFDE" />
+                            <stop offset="55%" stop-color="#7994A2" />
+                            <stop offset="100%" stop-color="#193042" />
+                          </linearGradient>
+                        </defs>
+                        <rect width="214" height="316" fill="url(#sky1)" />
+                        <circle cx="136" cy="54" r="24" fill="#F2E7D8" opacity="0.88" />
+                        <path d="M0 112 Q48 84 98 118 T214 108 L214 190 L0 190 Z" fill="#193042" />
+                        <path d="M132 135 Q164 88 214 82 L214 185 L126 185 Z" fill="#C66642" />
+                        <path d="M0 158 Q74 142 146 164 T214 152 L214 316 L0 316 Z" fill="#172C3D" />
+                        <path d="M0 196 Q58 218 46 316 L0 316 Z" fill="#C66642" />
+                        <path d="M36 226 Q116 178 192 228 Q206 274 180 316 L32 316 Z" fill="#112230" />
+                      </svg>
+                      <div class="d1-hero-cover-txt">
+                        <span style="font-family:'Libre Baskerville',serif; font-size:10px; letter-spacing:0.16em; display:block; margin-bottom:4px;">TIỂU THUYẾT</span>
+                        <span style="font-family:'Libre Baskerville',serif; font-size:15px; letter-spacing:0.08em; line-height:1.25; display:block;">BIỂN LẶNG PHƯƠNG NAM</span>
+                      </div>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
+                      <strong style="font-family:'Libre Baskerville',serif; font-size:17px; font-weight:400;">Biển Lặng Phương Nam</strong>
+                      <span class="tabular" style="font-family:'Libre Baskerville',serif;">68%</span>
+                    </div>
+                    <div style="height:4px; background:#e7dfd5; border-radius:999px; overflow:hidden; margin-bottom:8px;">
+                      <div style="width:68%; height:100%; background:#b64e2e;"></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#807b75; margin-bottom:14px;">
+                      <span>Chương 12 / 18</span>
+                      <span>Còn ~2 giờ</span>
+                    </div>
+                  </div>
+                  <button class="d1-cta-pill" type="button" data-scr-btn="reader">Đọc &amp; nghe tiếp ›</button>
+                </div>
+
+                <div class="d1-grid-pane">
+                  <h2 class="d1-page-title">Thư viện sách nói</h2>
+                  <div class="d1-chips">
+                    <button class="d1-chip active" type="button">Tất cả</button>
+                    <button class="d1-chip" type="button">Đang đọc</button>
+                    <button class="d1-chip" type="button">Chưa đọc</button>
+                    <button class="d1-chip" type="button">Đã xong</button>
+                  </div>
+
+                  <div>
+                    <div class="d1-lib-row" data-scr-btn="reader">
+                      <div class="d1-thumb">
+                        <svg viewBox="0 0 56 68" width="54" height="66">
+                          <rect width="56" height="68" fill="#7994A2" />
+                          <circle cx="36" cy="15" r="7" fill="#F2E7D8" />
+                          <path d="M0 28 Q18 18 32 32 L56 20 L56 68 L0 68 Z" fill="#193042" />
+                          <path d="M0 44 Q20 50 16 68 L0 68 Z" fill="#C66642" />
+                        </svg>
+                      </div>
+                      <div style="flex:1;">
+                        <strong style="font-family:'Libre Baskerville',serif; font-size:15px; font-weight:400; display:block;">Biển Lặng Phương Nam</strong>
+                        <span style="font-size:12px; color:#807b75;">Đang đọc • 68%</span>
+                        <div style="width:116px; height:3.5px; background:#e7dfd5; border-radius:999px; margin-top:6px;"><div style="width:68%; height:100%; background:#b64e2e; border-radius:999px;"></div></div>
+                      </div>
+                      <span style="color:#807b75;">›</span>
+                    </div>
+
+                    <div class="d1-lib-row" data-scr-btn="reader">
+                      <div class="d1-thumb">
+                        <svg viewBox="0 0 56 68" width="54" height="66">
+                          <rect width="56" height="68" fill="#EFE4D6" />
+                          <circle cx="40" cy="26" r="8" fill="#C66642" />
+                          <path d="M10 68 Q22 36 30 14" stroke="#193042" stroke-width="2" fill="none" />
+                          <ellipse cx="20" cy="36" rx="7" ry="3" transform="rotate(-30 20 36)" fill="#193042" />
+                          <ellipse cx="32" cy="42" rx="7" ry="3" transform="rotate(28 32 42)" fill="#193042" />
+                        </svg>
+                      </div>
+                      <div style="flex:1;">
+                        <strong style="font-family:'Libre Baskerville',serif; font-size:15px; font-weight:400; display:block;">Những Bức Thư Không Gửi</strong>
+                        <span style="font-size:12px; color:#807b75;">Chưa đọc</span>
+                      </div>
+                      <span style="color:#807b75;">›</span>
+                    </div>
+
+                    <div class="d1-lib-row" data-scr-btn="reader">
+                      <div class="d1-thumb">
+                        <svg viewBox="0 0 56 68" width="54" height="66">
+                          <rect width="56" height="68" fill="#172C3D" />
+                          <path d="M27 14 A7 7 0 1 0 33 24 A5.5 5.5 0 1 1 27 14 Z" fill="#F2E7D8" />
+                          <path d="M0 48 Q20 36 36 48 T56 42 L56 68 L0 68 Z" fill="#7994A2" opacity="0.7" />
+                          <path d="M0 56 Q24 50 56 58 L56 68 L0 68 Z" fill="#C66642" opacity="0.85" />
+                        </svg>
+                      </div>
+                      <div style="flex:1;">
+                        <strong style="font-family:'Libre Baskerville',serif; font-size:15px; font-weight:400; display:block;">Chân Trời Cuối Cùng</strong>
+                        <span style="font-size:12px; color:#807b75;">Đã xong</span>
+                      </div>
+                      <span style="color:#807b75;">›</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- D1 Reader -->
+            <div class="d1-workspace" data-d1-view="reader">
+              <div class="d1-reader-wrap">
+                <div class="d1-toc-pane">
+                  <div style="font-size:11px; letter-spacing:0.14em; color:#807b75; margin-bottom:14px;">MỤC LỤC CHƯƠNG</div>
+                  <div style="padding:11px 0; border-bottom:1px solid #ede6dd; font-size:13px;">Chương 11: Con Thuyền Neo Bến</div>
+                  <div style="padding:11px 0; border-bottom:1px solid #ede6dd; font-size:13px; color:#b64e2e; font-weight:600;">Chương 12: Ánh Đèn Hải Đăng Cũ</div>
+                  <div style="padding:11px 0; border-bottom:1px solid #ede6dd; font-size:13px;">Chương 13: Bức Thư Trong Chai</div>
+                </div>
+
+                <div class="d1-prose-pane">
+                  <div class="d1-prose-col">
+                    <div style="font-size:11px; letter-spacing:0.12em; color:#b64e2e; margin-bottom:4px;">CHƯƠNG 12 • ĐỒNG BỘ TTS</div>
+                    <h2 class="d1-page-title">Ánh Đèn Hải Đăng Cũ</h2>
+                    <p class="d1-sentence">Mỗi buổi chiều khi thủy triều rút khỏi bãi đá đen, ngọn hải đăng cũ lại hiện ra như một dấu chấm than lặng lẽ giữa đường chân trời.</p>
+                    <p class="d1-sentence active">Âm thanh của sóng vỗ vào chân tháp giữ nguyên nhịp điệu chậm rãi ấy — thứ nhịp điệu khiến người ta nhận ra thời gian không hề vội vã.</p>
+                    <p class="d1-sentence">Tôi mở cuốn sổ tay bọc vải lanh, ghi lại câu nói vừa nghe: “Sự bình yên không nằm ở nơi không có gió, mà ở cách ta neo con thuyền của mình.”</p>
+                  </div>
+                </div>
+
+                <div class="d1-tabletop-controls">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                      <strong style="font-family:'Libre Baskerville',serif; font-size:16px;">Biển Lặng Phương Nam</strong>
+                      <div style="font-size:12px; color:#807b75;">Chương 12 • Giọng: Minh Khôi</div>
+                    </div>
+                    <span class="tabular" style="font-size:15px;">04:12 / 11:05</span>
+                  </div>
+                  <div style="height:4px; background:#e7dfd5; border-radius:999px;"><div style="width:42%; height:100%; background:#b64e2e; border-radius:999px;"></div></div>
+                  <div style="display:flex; justify-content:center; align-items:center; gap:20px;">
+                    <button class="d1-chip" type="button">-15s</button>
+                    <button class="play-round" style="background:#b64e2e; width:46px; height:46px;" type="button" data-play-toggle>▶</button>
+                    <button class="d1-chip" type="button">+15s</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="d1-mini">
+              <div>
+                <strong style="font-family:'Libre Baskerville',serif; font-size:13.5px; font-weight:400;">Biển Lặng Phương Nam • Chương 12</strong>
+                <div class="tabular" style="font-size:11.5px; color:#807b75;">04:12 / 11:05 • Tốc độ 1.0× • ViPocket TTS</div>
+              </div>
+              <button class="play-round" style="background:#b64e2e;" type="button" data-play-toggle>▶</button>
+            </div>
+
+            <nav class="d1-bottom-nav">
+              <button style="border:none; background:transparent; font-weight:500; cursor:pointer;" type="button" data-scr-btn="library">Thư viện</button>
+              <button style="border:none; background:transparent; font-weight:500; color:#b64e2e; cursor:pointer;" type="button" data-scr-btn="reader">Đọc &amp; Nghe</button>
+            </nav>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== DIRECTION 3 (1:1 FIDELITY) ==================== -->
+      <div class="app-d3 hidden" id="appD3">
+        <div class="d3-chrome">
+          <div class="d3-chrome-top">
+            <span class="d3-brand">Onas.reader</span>
+            <div style="display:flex; gap:16px; align-items:center; font-size:11.5px;">
+              <button style="border:none; background:transparent; cursor:pointer; font-family:inherit;" type="button" data-scr-btn="library">Thư viện</button>
+              <button style="border:none; background:transparent; cursor:pointer; font-family:inherit; color:#df5149; font-weight:600;" type="button" data-scr-btn="reader">Đọc &amp; Nghe</button>
+            </div>
+          </div>
+          <div class="d3-chrome-sub">
+            <span style="cursor:pointer;" data-scr-btn="library">←</span>
+            <span class="tabular">Read nr. 23 • Chương 12 / 18</span>
+          </div>
+        </div>
+
+        <!-- D3 Library -->
+        <div class="d3-lib-grid hidden" data-d3-view="library">
+          <div class="d3-left-cream">
+            <div class="d3-orb" style="width:176px; height:176px; left:-32px; top:14px;"></div>
+            <div class="d3-ring" style="width:154px; height:154px; left:68px; top:-20px;"></div>
+            <div class="d3-white-arc" style="width:108px; height:108px; left:62px; top:128px;"></div>
+
+            <div style="position:relative; z-index:2;">
+              <div style="text-align:right; font-size:16px; margin-bottom:14px;">Nguyễn Nhật Minh</div>
+              <div style="display:flex; align-items:flex-end; justify-content:space-between;">
+                <div style="padding-left:10px;">
+                  <div style="font-size:11px; color:#f5f2ee;">Sách số</div>
+                  <div class="tabular" style="font-size:56px; font-weight:300; line-height:0.92; color:#3d3d3d;">01</div>
+                </div>
+                <div style="display:flex; gap:18px; color:#dec2b8;">
+                  <div><span style="font-size:8px; display:block;">Sách số</span><span class="tabular" style="font-size:28px; font-weight:300;">02</span></div>
+                  <div><span style="font-size:8px; display:block;">Sách số</span><span class="tabular" style="font-size:28px; font-weight:300;">03</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div style="position:relative; z-index:2; display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px;">+ Nhập EPUB</span>
+              <span style="font-size:16px;">← &nbsp;&nbsp; →</span>
+            </div>
+          </div>
+
+          <div class="d3-dark-sheet">
+            <svg class="d3-zigzag" style="right:-6px; top:-8px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+            <div style="position:relative; z-index:2;">
+              <div class="d3-s1-item" data-scr-btn="reader">
+                <h4>Biển Lặng Phương Nam</h4>
+                <p>Khám phá hành trình lặng lẽ bên ngọn hải đăng cũ qua giọng đọc truyền cảm đồng bộ từng câu.</p>
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; font-size:10.5px; color:#d6d3cf;">
+                  <span class="tabular">Tiến độ: 68% • Chương 12/18</span>
+                  <button class="d3-coral-arrow" type="button"><span class="arr">→</span><span class="lbl">Keep Reading</span></button>
+                </div>
+              </div>
+
+              <div class="d3-s1-item" data-scr-btn="reader">
+                <h4>Những Bức Thư Không Gửi</h4>
+                <p>Tập tản văn nhẹ nhàng về ký ức Hà Nội và những trang viết chưa từng gửi đi.</p>
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; font-size:10.5px; color:#d6d3cf;">
+                  <span class="tabular">Tiến độ: 42%</span>
+                  <button class="d3-coral-arrow" type="button"><span class="arr">→</span><span class="lbl">Begin Reading</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- D3 Reader + Audio -->
+        <div class="d3-reader-grid" data-d3-view="reader">
+          <div class="d3-reader-card">
+            <svg class="d3-zigzag" style="left:-8px; top:-10px;" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="39" fill="url(#herringbone)" />
+            </svg>
+            <div class="d3-reader-tools">
+              <span>🎙️</span>
+              <span>◐</span>
+              <span>Aa⌄</span>
+            </div>
+            <div class="d3-reader-copy">
+              <h3 style="font-size:20px; font-weight:400; margin-bottom:12px;">Chương 12: Ánh Đèn Hải Đăng Cũ</h3>
+              <p class="d3-sentence">Mỗi buổi chiều khi thủy triều rút khỏi bãi đá đen, ngọn hải đăng cũ lại hiện ra như một dấu chấm than lặng lẽ giữa đường chân trời.</p>
+              <p class="d3-sentence active">Âm thanh của sóng vỗ vào chân tháp giữ nguyên nhịp điệu chậm rãi ấy — thứ nhịp điệu khiến người ta nhận ra thời gian không hề vội vã.</p>
+              <p class="d3-sentence">Sự bình yên không nằm ở nơi không có gió, mà ở cách ta neo con thuyền của mình.</p>
+              <div class="tabular" style="text-align:right; font-size:11px; color:#df5149; margin-top:12px;">1/37</div>
+            </div>
+          </div>
+
+          <aside class="d3-side-cream">
+            <div class="d3-orb" style="width:146px; height:146px; right:-38px; top:-10px;"></div>
+            <div class="d3-ring" style="width:130px; height:130px; right:26px; top:-34px;"></div>
+
+            <div class="d3-toc-block" style="position:relative; z-index:2;">
+              <div style="font-size:11px; color:#767169; margin-bottom:8px;">MỤC LỤC CHƯƠNG</div>
+              <div style="padding:9px 0; border-bottom:1px solid rgba(61,61,61,0.2); font-size:12.5px;">Ch. 11 • Con Thuyền Neo Bến ✓</div>
+              <div style="padding:9px 0; border-bottom:1px solid rgba(61,61,61,0.2); font-size:12.5px; color:#df5149; font-weight:600;">Ch. 12 • Ánh Đèn Hải Đăng Cũ ✓</div>
+              <div style="padding:9px 0; border-bottom:1px solid rgba(61,61,61,0.2); font-size:12.5px;">Ch. 13 • Bức Thư Trong Chai</div>
+            </div>
+
+            <div style="position:relative; z-index:2; padding-top:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:12px;">
+                <div style="font-size:11px; line-height:1.4;">Audio by: Minh Khôi<strong style="display:block; font-size:13px; font-weight:400;">Text by: EPUB Ch.12</strong></div>
+                <div class="tabular" style="text-align:right;">
+                  <div style="font-size:20px;">07:13:00</div>
+                  <div style="font-size:11px; color:#df5149;">-06:48:00</div>
+                </div>
+              </div>
+              <div style="height:2px; background:rgba(61,61,61,0.22); margin-bottom:14px; position:relative;">
+                <div style="width:52%; height:100%; background:#df5149;"></div>
+              </div>
+              <div style="display:flex; justify-content:center; align-items:center; gap:20px;">
+                <button style="border:none; background:transparent; cursor:pointer; font-size:14px;" type="button">⏮</button>
+                <button class="play-round" style="background:#df5149;" type="button" data-play-toggle>▶</button>
+                <button style="border:none; background:transparent; cursor:pointer; font-size:14px;" type="button">⏭</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const frame = document.getElementById("deviceFrame");
+    const appD1 = document.getElementById("appD1");
+    const appD3 = document.getElementById("appD3");
+    const note = document.getElementById("postureNote");
+
+    const postureText = {
+      mobile: "Mobile (390): 1 cột gọn gàng đúng tỷ lệ gốc.",
+      "fold-book": "Foldable Book: Bản lề dọc chia đôi 2 trang — không có chữ vắt qua đường gấp.",
+      "fold-table": "Foldable Tabletop: Bản lề ngang — nửa trên đọc/bìa sách, nửa dưới bảng điều khiển Audio.",
+      desktop: "Tablet / Desktop: Giữ nguyên bìa nghệ thuật, vòng tròn đỏ + herringbone zigzag, tách Mục lục & Audio ra cạnh trang đọc."
+    };
+
+    let currentStyle = "d3";
+    let currentScreen = "reader";
+
+    document.querySelectorAll("[data-font-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        appD3.setAttribute("data-d3-font", btn.dataset.fontBtn);
+        document.querySelectorAll("[data-font-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      });
+    });
+
+    function applyState() {
+      appD1.classList.toggle("hidden", currentStyle !== "d1");
+      appD3.classList.toggle("hidden", currentStyle !== "d3");
+
+      document.querySelectorAll("[data-d1-view]").forEach((el) => {
+        el.classList.toggle("hidden", el.dataset.d1View !== currentScreen);
+      });
+      document.querySelectorAll("[data-d3-view]").forEach((el) => {
+        el.classList.toggle("hidden", el.dataset.d3View !== currentScreen);
+      });
+
+      document.querySelectorAll("[data-scr-btn]").forEach((b) => {
+        if (b.hasAttribute("aria-pressed")) {
+          b.setAttribute("aria-pressed", String(b.dataset.scrBtn === currentScreen));
+        } else if (b.classList.contains("d1-rail-btn")) {
+          b.classList.toggle("active", b.dataset.scrBtn === currentScreen);
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-style-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentStyle = btn.dataset.styleBtn;
+        document.querySelectorAll("[data-style-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        applyState();
+      });
+    });
+
+    document.querySelectorAll("[data-dev-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dev = btn.dataset.devBtn;
+        frame.dataset.device = dev;
+        note.textContent = postureText[dev];
+        document.querySelectorAll("[data-dev-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      });
+    });
+
+    document.querySelectorAll("[data-scr-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentScreen = btn.dataset.scrBtn;
+        applyState();
+      });
+    });
+
+    let playing = false;
+    document.querySelectorAll("[data-play-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playing = !playing;
+        document.querySelectorAll("[data-play-toggle]").forEach((b) => {
+          b.textContent = playing ? "❚❚" : "▶";
+        });
+      });
+    });
+
+    applyState();
+  </script>
+</body>
+</html>

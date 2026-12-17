@@ -26,7 +26,7 @@ class PersistedAppSettings {
     this.packingConfig = const UtterancePackingConfig(),
     this.audioPlayerEngine = AudioPlayerEngine.soloud,
     this.readerViewMode = ReaderViewMode.bookPage,
-    this.readerFontFamily = ReaderFontFamily.serif,
+    this.readerFontFamily = ReaderFontFamily.beVietnamPro,
     this.readerFontSize = 18.0,
     this.synthesisPolicy = PlaybackSynthesisPolicy.auto,
     this.telemetryTotalSynthMs = 0,
@@ -186,11 +186,7 @@ class AudiobookRepository {
             packInputs,
             config: packingConfig,
           );
-          await _insertUtterancesBatch(
-            ch.id,
-            packingConfig.signature,
-            packed,
-          );
+          await _insertUtterancesBatch(ch.id, packingConfig.signature, packed);
         }
       }
     });
@@ -250,10 +246,9 @@ class AudiobookRepository {
 
   /// Loads only the requested chapter's display sentences from SQLite.
   Future<List<Sentence>> loadChapterSentences(String chapterId) async {
-    final paraRows =
-        await (_db.select(_db.paragraphs)
-              ..where((p) => p.chapterId.equals(chapterId)))
-            .get();
+    final paraRows = await (_db.select(
+      _db.paragraphs,
+    )..where((p) => p.chapterId.equals(chapterId))).get();
     final kindByParaId = {for (final p in paraRows) p.id: p.kind};
 
     final rows =
@@ -306,10 +301,9 @@ class AudiobookRepository {
           .toList(growable: false);
     }
 
-    final paraRows =
-        await (_db.select(_db.paragraphs)
-              ..where((p) => p.chapterId.equals(chapterId)))
-            .get();
+    final paraRows = await (_db.select(
+      _db.paragraphs,
+    )..where((p) => p.chapterId.equals(chapterId))).get();
     final kindByParaId = {for (final p in paraRows) p.id: p.kind};
 
     final sentenceRows =
@@ -332,9 +326,9 @@ class AudiobookRepository {
     final repacked = UtterancePacker.pack(inputs, config: config);
 
     await _db.transaction(() async {
-      await (_db.delete(_db.ttsUtterances)
-            ..where((u) => u.chapterId.equals(chapterId)))
-          .go();
+      await (_db.delete(
+        _db.ttsUtterances,
+      )..where((u) => u.chapterId.equals(chapterId))).go();
       await _insertUtterancesBatch(chapterId, config.signature, repacked);
     });
 
@@ -513,10 +507,7 @@ class AudiobookRepository {
       (m) => m.name == map[_kThemeMode],
       orElse: () => ThemeMode.system,
     );
-    final lightPreset = OnasLightPreset.values.firstWhere(
-      (p) => p.name == map[_kLightPreset],
-      orElse: () => OnasLightPreset.ivoryOnSand,
-    );
+    final lightPreset = OnasLightPreset.fromStoredValue(map[_kLightPreset]);
     final speed = double.tryParse(map[_kPlaybackSpeed] ?? '') ?? 1.0;
 
     var packingConfig = const UtterancePackingConfig();
@@ -535,12 +526,14 @@ class AudiobookRepository {
       (m) => m.name == map[_kReaderViewMode],
       orElse: () => ReaderViewMode.bookPage,
     );
-    final readerFontFamily = ReaderFontFamily.values.firstWhere(
-      (f) => f.name == map[_kReaderFontFamily],
-      orElse: () => ReaderFontFamily.serif,
+    final readerFontFamily = ReaderFontFamily.fromStoredValue(
+      map[_kReaderFontFamily],
     );
     final readerFontSize =
-        (double.tryParse(map[_kReaderFontSize] ?? '') ?? 18.0).clamp(15.0, 24.0);
+        (double.tryParse(map[_kReaderFontSize] ?? '') ?? 18.0).clamp(
+          15.0,
+          24.0,
+        );
     final synthesisPolicy = PlaybackSynthesisPolicy.values.firstWhere(
       (p) => p.name == map[_kSynthesisPolicy],
       orElse: () => PlaybackSynthesisPolicy.auto,

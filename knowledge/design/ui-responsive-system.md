@@ -28,11 +28,13 @@ Design specification for **Onas** (*Sách Nói*) in `apps/onas_app` (Flutter), s
 | `Accent Soft` | `#EFE4CE` | `#E8DEC8` | `#2B2111` | Highlighted sentence, selected nav indicator |
 | `Destructive` | `#DC2626` | `#DC2626` | `#F87171` | Delete book, engine error states |
 
-Selectable Light presets in Settings (`OnasLightPreset`): **Warm Paper (Ivory)** (`ivoryOnSand`, default) and **Paperwhite Stone** (`tonalStone`).
+Select Light presets in Settings (`OnasLightPreset`): **Warm Paper (Ivory)** (`ivoryOnSand`, default), **Paperwhite Stone** (`tonalStone`), and **E.reader Cream** (`ereaderCream`: `#F5ECE2` cream canvas, `#4A4A4A` charcoal sheets, `#DF5149` coral accent, `#F5F2EE` / `#D6D3CF` sheet ink, 2-hairline top chrome, and vector-only `EreaderOrbPainter` / `HerringboneBadgePainter` geometry). All tokens follow a 3-layer architecture (`OnasPrimitives` → `OnasPalette` → `OnasComponentTokens`).
 
 ### Typography
-- **UI & Controls**: `Inter`
-- **Book Reader Content**: User-selectable `Inter` (sans) or `Playfair Display` / serif reading font
+- **Three User-Selectable Presets (`ReaderFontFamily` via `package:google_fonts` with system fallbacks)**:
+  1. **Be Vietnam Pro** (`beVietnamPro`, default): `Be Vietnam Pro` across UI, display numerals, and reading prose.
+  2. **Outfit + DM Sans** (`outfitDmSans`): `Outfit` for display numerals/headings paired with `DM Sans` for UI and body prose.
+  3. **Newsreader** (`newsreader`): `Be Vietnam Pro` for UI/display numerals paired with `Newsreader` serif for long-form reading prose.
 - **Timers & Telemetry** (`04:12 / 18:30`, `1.25x`, `TTFA`, `RTF`): Tabular numerals (`fontFeatures: [FontFeature.tabularFigures()]`) to prevent horizontal jitter during live playback.
 
 ## 2. Adaptive Layout & Breakpoints
