@@ -58,7 +58,7 @@ class TtsAssetManifest {
     defaultUrl: viPocketFp16ModelUrl,
     expectedBytes: 21201948,
     sha256:
-        '3842a6720ca1b8c25627ed8d0dc0d66bbdedc4c1658ac8fadda8429dca762cee',
+        '0fadb8526f456a669d58a2e03a64dbb17b76d5d1e0ee1447bed5ed79d4509989',
   );
 
   static const TtsAssetDescriptor viPocketFp32ModelEntry = TtsAssetDescriptor(
@@ -68,7 +68,7 @@ class TtsAssetManifest {
     defaultUrl: viPocketFp32ModelUrl,
     expectedBytes: 41953251,
     sha256:
-        '59ad422fe305af5e42459b025567fef4bdb010505fe6d6078fad2ae5f2e78c0d',
+        '9bb64de48c9d41fbe2fbae5d1b052c0899480930e0497bd5710f362bdb052225',
   );
 
   static TtsAssetDescriptor get viPocketModelEntry =>
