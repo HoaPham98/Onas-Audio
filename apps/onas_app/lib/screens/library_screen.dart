@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -53,13 +51,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  int _columnCountForWidth(double width) {
-    if (width < 600) return 2;
-    if (width < 840) return 3;
-    if (width < 1200) return 4;
-    return 5;
   }
 
   Future<void> _pickAndImportEpub() async {
@@ -551,7 +542,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
         border: InputBorder.none,
         enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: tokens.readerSheetHairline),
+          borderSide: BorderSide(
+            color: tokens.readerSheetBody.withValues(alpha: 0.72),
+          ),
         ),
         focusedBorder: UnderlineInputBorder(
           borderSide: BorderSide(color: tokens.readerSheetAccent, width: 1.5),
@@ -847,71 +840,78 @@ class _LibraryScreenState extends State<LibraryScreen> {
         height: 1.3,
       ),
     );
-    return ClipRect(
-      key: const Key('ereaderLibraryContextPane'),
-      child: SingleChildScrollView(
-        key: const PageStorageKey<String>('ereader_library_context_scroll'),
-        padding: const EdgeInsets.only(bottom: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 122,
-              child: Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  Positioned(
-                    left: -36,
-                    top: -14,
-                    child: EreaderOrb(
-                      size: 148,
-                      orbColor: palette.accent,
-                      ringColor: palette.accent,
-                    ),
-                  ),
-                  Positioned(
-                    right: 24,
-                    bottom: 12,
-                    width: 150,
-                    child: Text(
-                      selected.author,
-                      textAlign: TextAlign.right,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: authorStyle,
-                    ),
-                  ),
-                ],
+    final contextHeader = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 122,
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Positioned(
+                left: -36,
+                top: -14,
+                child: EreaderOrb(
+                  size: 148,
+                  orbColor: palette.accent,
+                  ringColor: palette.accent,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Positioned(
+                right: 24,
+                bottom: 12,
+                width: 150,
+                child: Text(
+                  selected.author,
+                  textAlign: TextAlign.right,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: authorStyle,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _EreaderIndexStepper(
+                bookCount: allBooks.length,
+                selectedIndex: selectedIndex,
+                palette: palette,
+                fontFamily: widget.fontFamily,
+                compact: false,
+                onPrevious: () => _stepEreaderBook(allBooks, -1),
+                onNext: () => _stepEreaderBook(allBooks, 1),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                normalizeVietnameseNfc(selected.title),
+                key: const Key('ereaderContextTitle'),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: titleStyle,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${selected.chapters.length} chương • Đã nghe $pct%',
+                style: metaStyle,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _EreaderIndexStepper(
-                    bookCount: allBooks.length,
-                    selectedIndex: selectedIndex,
+                  _buildEreaderOpenBookButton(
+                    context,
                     palette: palette,
-                    fontFamily: widget.fontFamily,
-                    compact: false,
-                    onPrevious: () => _stepEreaderBook(allBooks, -1),
-                    onNext: () => _stepEreaderBook(allBooks, 1),
+                    tokens: tokens,
+                    book: selected,
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    normalizeVietnameseNfc(selected.title),
-                    key: const Key('ereaderContextTitle'),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${selected.chapters.length} chương • Đã nghe $pct%',
-                    style: metaStyle,
-                  ),
-                  const SizedBox(height: 12),
                   _buildEreaderDeleteButton(
                     context,
                     palette: palette,
@@ -919,46 +919,91 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     book: selected,
                     onCharcoal: false,
                   ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          borderRadius: BorderRadius.circular(1),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
-                      ),
-                    ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: palette.accent,
+                      borderRadius: BorderRadius.circular(1),
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  ..._buildEreaderTocRows(
-                    context,
-                    palette: palette,
-                    tokens: tokens,
-                    book: selected,
-                    onCharcoal: false,
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _buildEreaderOpenBookButton(
-                      context,
-                      palette: palette,
-                      tokens: tokens,
-                      book: selected,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+            ],
+          ),
         ),
+      ],
+    );
+
+    return ClipRect(
+      key: const Key('ereaderLibraryContextPane'),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxHeight < 560) {
+            return SingleChildScrollView(
+              key: const PageStorageKey<String>(
+                'ereader_library_context_scroll',
+              ),
+              padding: const EdgeInsets.only(bottom: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  contextHeader,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _buildEreaderTocRows(
+                        context,
+                        palette: palette,
+                        tokens: tokens,
+                        book: selected,
+                        onCharcoal: false,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              contextHeader,
+              Expanded(
+                child: ListView.builder(
+                  key: const PageStorageKey<String>(
+                    'ereader_library_context_scroll',
+                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  itemCount: selected.chapters.length,
+                  itemBuilder: (context, index) => _buildEreaderTocRow(
+                    context,
+                    palette: palette,
+                    tokens: tokens,
+                    book: selected,
+                    chapterIndex: index,
+                    onCharcoal: false,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -993,100 +1038,176 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
     final pct = (selected.progress * 100).round();
-    return ListView(
-      key: const PageStorageKey<String>('ereader_library_detail_scroll'),
-      padding: const EdgeInsets.fromLTRB(20, 8, 12, 24),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextButton.icon(
-                    key: const Key('ereaderLibraryBackToListBtn'),
-                    onPressed: _leaveEreaderDetail,
-                    style: TextButton.styleFrom(
-                      foregroundColor: tokens.readerSheetAccent,
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      textStyle: OnasFontResolver.ui(
-                        widget.fontFamily,
-                        base: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+    final headerBlock = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextButton.icon(
+                      key: const Key('ereaderLibraryBackToListBtn'),
+                      onPressed: _leaveEreaderDetail,
+                      style: TextButton.styleFrom(
+                        foregroundColor: tokens.readerSheetAccent,
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        textStyle: OnasFontResolver.ui(
+                          widget.fontFamily,
+                          base: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                      label: const Text('Danh sách sách'),
                     ),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                    label: const Text('Danh sách sách'),
+                    const SizedBox(height: 2),
+                    Text(
+                      normalizeVietnameseNfc(selected.title),
+                      key: const Key('ereaderDetailTitle'),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${selected.author} • ${selected.chapters.length} chương',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: metaStyle,
+                    ),
+                    const SizedBox(height: 2),
+                    Text('Tiến độ: $pct%', style: OnasTheme.tabular(metaStyle)),
+                    const SizedBox(height: 8),
+                    _buildEreaderDeleteButton(
+                      context,
+                      palette: palette,
+                      tokens: tokens,
+                      book: selected,
+                      onCharcoal: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const EreaderHerringboneBadge(size: 80),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: tokens.readerSheetHairline.withValues(alpha: 0.5),
+          ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 420) {
+          return ListView(
+            key: const PageStorageKey<String>('ereader_library_detail_scroll'),
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              headerBlock,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildEreaderOpenBookButton(
+                    context,
+                    palette: palette,
+                    tokens: tokens,
+                    book: selected,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    normalizeVietnameseNfc(selected.title),
-                    key: const Key('ereaderDetailTitle'),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${selected.author} • ${selected.chapters.length} chương',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
-                  const SizedBox(height: 2),
-                  Text('Tiến độ: $pct%', style: OnasTheme.tabular(metaStyle)),
-                  const SizedBox(height: 8),
-                  _buildEreaderDeleteButton(
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 12, 2),
+                child: Semantics(
+                  header: true,
+                  child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _buildEreaderTocRows(
                     context,
                     palette: palette,
                     tokens: tokens,
                     book: selected,
                     onCharcoal: true,
                   ),
-                ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            headerBlock,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+              child: Semantics(
+                header: true,
+                child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
               ),
             ),
-            const SizedBox(width: 8),
-            const EreaderHerringboneBadge(size: 80),
+            Expanded(
+              child: ListView.builder(
+                key: const PageStorageKey<String>(
+                  'ereader_library_detail_scroll',
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
+                itemCount: selected.chapters.length,
+                itemBuilder: (context, index) => _buildEreaderTocRow(
+                  context,
+                  palette: palette,
+                  tokens: tokens,
+                  book: selected,
+                  chapterIndex: index,
+                  onCharcoal: true,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: tokens.readerSheetHairline.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _buildEreaderOpenBookButton(
+                  context,
+                  palette: palette,
+                  tokens: tokens,
+                  book: selected,
+                ),
+              ),
+            ),
           ],
-        ),
-        const SizedBox(height: 10),
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: tokens.readerSheetHairline.withValues(alpha: 0.5),
-        ),
-        const SizedBox(height: 12),
-        Semantics(
-          header: true,
-          child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
-        ),
-        const SizedBox(height: 2),
-        ..._buildEreaderTocRows(
-          context,
-          palette: palette,
-          tokens: tokens,
-          book: selected,
-          onCharcoal: true,
-        ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
-          child: _buildEreaderOpenBookButton(
-            context,
-            palette: palette,
-            tokens: tokens,
-            book: selected,
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -1316,7 +1437,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final palette = OnasThemeExtension.of(context);
     final tokens = OnasComponentTokens.of(context);
-    final cols = _columnCountForWidth(widget.spec.width);
     final queue = widget.preRenderQueueController;
 
     return ListenableBuilder(
@@ -1325,433 +1445,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
         final books = widget.controller.filteredBooks;
         final allBooks = widget.controller.allBooks;
         final isImporting = widget.controller.isImporting;
-        if (tokens.usesEreaderLayout) {
-          final selected =
-              _findBook(allBooks, _selectedBookId) ??
-              (allBooks.isEmpty ? null : allBooks.first);
-          final selectedIndex = selected == null
-              ? 0
-              : allBooks.indexWhere((book) => book.id == selected.id);
-          return _buildEreaderWorkspace(
-            context,
-            palette: palette,
-            tokens: tokens,
-            allBooks: allBooks,
-            visibleBooks: books,
-            selected: selected,
-            selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
-            isImporting: isImporting,
-          );
-        }
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      'Thư viện sách nói',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: isImporting ? null : _pickAndImportEpub,
-                    icon: isImporting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_rounded),
-                    label: Text(isImporting ? 'Đang nhập...' : 'Nhập EPUB'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _searchCtrl,
-                onChanged: widget.controller.setSearchQuery,
-                decoration: InputDecoration(
-                  labelText: 'Tìm kiếm sách',
-                  hintText: 'Tìm theo tên sách hoặc tác giả...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _searchCtrl.text.isNotEmpty
-                      ? IconButton(
-                          tooltip: 'Xóa tìm kiếm',
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            widget.controller.setSearchQuery('');
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: palette.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: palette.border),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: books.isEmpty
-                    ? Center(
-                        child: Text(
-                          'Không tìm thấy sách phù hợp.',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: palette.primary),
-                        ),
-                      )
-                    : widget.spec.isCompact
-                    ? ListView.separated(
-                        key: const PageStorageKey<String>('library_list'),
-                        itemCount: books.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final book = books[index];
-                          return _BookListTile(
-                            book: book,
-                            palette: palette,
-                            onTap: () => widget.onOpenBook(book),
-                            onDelete: () => _confirmDeleteBook(book),
-                          );
-                        },
-                      )
-                    : LayoutBuilder(
-                        builder: (context, gridConstraints) {
-                          const spacing = 12.0;
-                          final cardWidth =
-                              (gridConstraints.maxWidth -
-                                  (cols - 1) * spacing) /
-                              cols;
-                          final coverWidth = (cardWidth - 24).clamp(
-                            40.0,
-                            double.infinity,
-                          );
-                          final coverHeight = coverWidth * 1.5;
-                          final textScale = MediaQuery.textScalerOf(context)
-                              .scale(1.0)
-                              .clamp(1.0, 2.2);
-                          final footerHeight = 132.0 * textScale;
-
-                          return GridView.builder(
-                            key: const PageStorageKey<String>('library_grid'),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: cols,
-                                  crossAxisSpacing: spacing,
-                                  mainAxisSpacing: spacing,
-                                  mainAxisExtent: coverHeight + footerHeight,
-                                ),
-                            itemCount: books.length,
-                            itemBuilder: (context, index) {
-                              final book = books[index];
-                              return _BookCard(
-                                book: book,
-                                palette: palette,
-                                onTap: () => widget.onOpenBook(book),
-                                onDelete: () => _confirmDeleteBook(book),
-                              );
-                            },
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+        final selected =
+            _findBook(allBooks, _selectedBookId) ??
+            (allBooks.isEmpty ? null : allBooks.first);
+        final selectedIndex = selected == null
+            ? 0
+            : allBooks.indexWhere((book) => book.id == selected.id);
+        return _buildEreaderWorkspace(
+          context,
+          palette: palette,
+          tokens: tokens,
+          allBooks: allBooks,
+          visibleBooks: books,
+          selected: selected,
+          selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
+          isImporting: isImporting,
         );
       },
-    );
-  }
-}
-
-class _BookCoverBox extends StatelessWidget {
-  const _BookCoverBox({required this.book, this.compactBadge = false});
-
-  final Audiobook book;
-  final bool compactBadge;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasCoverFile =
-        book.coverImagePath != null && File(book.coverImagePath!).existsSync();
-
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: book.coverColor,
-        borderRadius: BorderRadius.circular(compactBadge ? 8 : 10),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (hasCoverFile)
-            Image.file(File(book.coverImagePath!), fit: BoxFit.cover),
-          Padding(
-            padding: EdgeInsets.all(compactBadge ? 6 : 8),
-            child: Stack(
-              children: [
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compactBadge ? 6 : 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      book.language,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: compactBadge ? 10 : 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                if (!hasCoverFile)
-                  Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Icon(
-                      Icons.headphones_rounded,
-                      color: Colors.white,
-                      size: compactBadge ? 18 : 22,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BookListTile extends StatelessWidget {
-  const _BookListTile({
-    required this.book,
-    required this.palette,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  final Audiobook book;
-  final OnasPalette palette;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = (book.progress * 100).round();
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Semantics(
-            button: true,
-            label:
-                '${book.title}, tác giả ${book.author}, đã nghe $pct phần trăm',
-            child: InkWell(
-              onTap: onTap,
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 64,
-                        child: AspectRatio(
-                          aspectRatio: 2 / 3,
-                          child: _BookCoverBox(book: book, compactBadge: true),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(right: 40),
-                              child: Text(
-                                book.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              book.author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: palette.primary),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: LinearProgressIndicator(
-                                      value: book.progress.clamp(0.0, 1.0),
-                                      minHeight: 5,
-                                      backgroundColor: palette.border,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        palette.accent,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '$pct%',
-                                  style: OnasTheme.tabular(
-                                    Theme.of(context).textTheme.labelSmall ??
-                                        const TextStyle(fontSize: 11),
-                                  ).copyWith(color: palette.primary),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 4,
-            child: IconButton(
-              onPressed: onDelete,
-              tooltip: 'Xóa sách ${book.title}',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(
-                Icons.delete_outline_rounded,
-                size: 20,
-                color: palette.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BookCard extends StatelessWidget {
-  const _BookCard({
-    required this.book,
-    required this.palette,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  final Audiobook book;
-  final OnasPalette palette;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = (book.progress * 100).round();
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Semantics(
-            button: true,
-            label:
-                '${book.title}, tác giả ${book.author}, đã nghe $pct phần trăm',
-            child: InkWell(
-              onTap: onTap,
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 2 / 3,
-                        child: _BookCoverBox(book: book),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        book.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        book.author,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: palette.primary),
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: book.progress.clamp(0.0, 1.0),
-                          minHeight: 5,
-                          backgroundColor: palette.border,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            palette.accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '$pct%',
-                        style: OnasTheme.tabular(
-                          Theme.of(context).textTheme.labelSmall ??
-                              const TextStyle(fontSize: 11),
-                        ).copyWith(color: palette.primary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 8,
-            right: 8,
-            child: IconButton(
-              onPressed: onDelete,
-              tooltip: 'Xóa sách ${book.title}',
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black.withValues(alpha: 0.55),
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

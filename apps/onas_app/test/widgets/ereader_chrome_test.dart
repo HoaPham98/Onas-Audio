@@ -45,7 +45,7 @@ void main() {
       expect(orb.shouldRepaint(const EreaderOrbPainter()), isFalse);
       expect(
         orb.shouldRepaint(
-          const EreaderOrbPainter(orbColor: OnasPrimitives.warmAccent),
+          const EreaderOrbPainter(orbColor: OnasPrimitives.coralDeep),
         ),
         isTrue,
       );
@@ -73,7 +73,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: OnasTheme.light(preset: OnasLightPreset.ereaderCream),
+            theme: OnasTheme.light(),
             home: const Scaffold(
               body: Center(
                 child: RepaintBoundary(
@@ -143,7 +143,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: OnasTheme.light(preset: OnasLightPreset.ereaderCream),
+          theme: OnasTheme.light(),
           home: const Scaffold(
             body: Center(
               child: RepaintBoundary(
@@ -200,7 +200,7 @@ void main() {
       final selectedTabs = <int>[];
       await tester.pumpWidget(
         MaterialApp(
-          theme: OnasTheme.light(preset: OnasLightPreset.ereaderCream),
+          theme: OnasTheme.light(),
           home: Scaffold(
             body: EreaderTopChrome(
               primary: Row(
@@ -292,7 +292,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: OnasTheme.light(preset: OnasLightPreset.ereaderCream),
+          theme: OnasTheme.light(),
           home: const Scaffold(body: EreaderTopChrome(primary: EreaderBrand())),
         ),
       );

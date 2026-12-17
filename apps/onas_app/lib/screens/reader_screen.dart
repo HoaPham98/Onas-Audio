@@ -414,43 +414,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
           );
         }
 
-        if (tokens.usesEreaderLayout) {
-          return _buildEreaderWorkspace(
-            context,
-            palette,
-            tokens,
-            book,
-            chapter,
-          );
-        }
-
-        final tocPane = _ChapterTocList(
-          book: book,
-          activeIndex: widget.controller.chapterIndex,
-          preRenderQueueController: widget.preRenderQueueController,
-          onSelect: widget.controller.selectChapter,
-        );
-
-        final readerPane = _SentenceReaderPane(
-          book: book,
-          chapter: chapter,
-          chapterNumber: widget.controller.chapterIndex + 1,
-          activeRangeStart: widget.controller.activeRangeStart,
-          activeRangeEnd: widget.controller.activeRangeEnd,
-          isPlaying: widget.controller.isPlaying,
-          showTocButton: !widget.spec.hasVerticalSplit,
-          viewMode: _themeController.readerViewMode,
-          fontFamily: _themeController.readerFontFamily,
-          fontSize: _themeController.readerFontSize,
-          onOpenToc: () => _openTocSheet(context, book),
-          onOpenAppearance: () => _openAppearanceSheet(context),
-          onSelectSentence: widget.controller.selectSentence,
-        );
-
-        return OnasTwoPane(
-          spec: widget.spec,
-          startPane: tocPane,
-          endPane: readerPane,
+        return _buildEreaderWorkspace(
+          context,
+          palette,
+          tokens,
+          book,
+          chapter,
         );
       },
     );

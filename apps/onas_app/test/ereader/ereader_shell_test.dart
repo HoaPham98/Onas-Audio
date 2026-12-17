@@ -57,17 +57,19 @@ Future<ThemeController> _pumpEreaderAtSize(
 
   final themeController = ThemeController(
     initialMode: ThemeMode.light,
-    initialLightPreset: OnasLightPreset.ereaderCream,
   );
   addTearDown(themeController.dispose);
+
+  final playerController = PlayerController(
+    initialBook: initialBook ?? buildSampleLibrary().first,
+  );
+  addTearDown(playerController.dispose);
 
   await tester.pumpWidget(
     OnasApp(
       controller: _createStubTtsController(),
       libraryController: LibraryController(),
-      playerController: PlayerController(
-        initialBook: initialBook ?? buildSampleLibrary().first,
-      ),
+      playerController: playerController,
       themeController: themeController,
     ),
   );
@@ -131,7 +133,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Engine & Cài đặt'), findsWidgets);
-      expect(theme.lightPreset, OnasLightPreset.ereaderCream);
+      expect(theme.themeMode, ThemeMode.light);
 
       await tester.tap(find.byKey(const Key('ereaderChromeBackBtn')));
       await tester.pumpAndSettle();
@@ -351,6 +353,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Tốc độ: 1.5×'), findsOneWidget);
+
+        expect(find.byKey(const Key('ereaderFooterSleepBtn')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('ereaderFooterSleepBtn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Hẹn giờ tắt'), findsOneWidget);
+        await tester.tap(find.text('15 phút'));
+        await tester.pumpAndSettle();
+        expect(find.text('15:00'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('ereaderFooterSleepBtn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Không hẹn'));
+        await tester.pumpAndSettle();
+        expect(find.text('Hẹn giờ'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

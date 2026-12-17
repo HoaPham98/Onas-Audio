@@ -163,7 +163,6 @@ void main() {
         progress: 0.75,
       );
       await repo.saveThemeMode(ThemeMode.light);
-      await repo.saveLightPreset(OnasLightPreset.tonalStone);
       await repo.savePlaybackSpeed(1.25);
       await repo.saveActiveBookId(target.id);
       await repo.savePackingConfig(
@@ -179,7 +178,6 @@ void main() {
 
       final settings = await repo.loadAppSettings();
       expect(settings.themeMode, ThemeMode.light);
-      expect(settings.lightPreset, OnasLightPreset.tonalStone);
       expect(settings.playbackSpeed, 1.25);
       expect(settings.activeBookId, target.id);
       expect(settings.packingConfig.maxClauseChars, 180);
@@ -205,13 +203,11 @@ void main() {
           expect(settings.readerFontFamily, family);
         }
         await repo.saveReaderFontSize(21.0);
-        await repo.saveLightPreset(OnasLightPreset.ereaderCream);
 
         final settings = await repo.loadAppSettings();
         expect(settings.readerViewMode, ReaderViewMode.focus);
         expect(settings.readerFontFamily, ReaderFontFamily.newsreader);
         expect(settings.readerFontSize, 21.0);
-        expect(settings.lightPreset, OnasLightPreset.ereaderCream);
       },
     );
 
@@ -228,7 +224,6 @@ void main() {
 
         final defaults = await repo.loadAppSettings();
         expect(defaults.readerFontFamily, ReaderFontFamily.beVietnamPro);
-        expect(defaults.lightPreset, OnasLightPreset.ivoryOnSand);
 
         await putRaw('readerFontFamily', 'sans');
         expect(
@@ -248,17 +243,9 @@ void main() {
           ReaderFontFamily.outfitDmSans,
         );
 
-        await putRaw('lightPreset', 'ereaderCream');
-        expect(
-          (await repo.loadAppSettings()).lightPreset,
-          OnasLightPreset.ereaderCream,
-        );
-
-        await putRaw('lightPreset', 'legacyUnknownPreset');
-        expect(
-          (await repo.loadAppSettings()).lightPreset,
-          OnasLightPreset.ivoryOnSand,
-        );
+        // Legacy lightPreset entries are safely ignored without error.
+        await putRaw('lightPreset', 'ivoryOnSand');
+        expect((await repo.loadAppSettings()).themeMode, ThemeMode.system);
       },
     );
 

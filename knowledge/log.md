@@ -9,6 +9,12 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-17 — *E.reader*-Only Light/Dark System, Reader-Integrated Playback & Detail CTA Pin (`ereader-only-dark-mode-and-player-ux`)
+- ***E.reader*-Only Light + Dark Mode (`onas_theme.dart`, `audiobook_repository.dart`, `voices_engine_screen.dart`)**: Retired legacy `OnasLightPreset` (`ivoryOnSand`, `tonalStone`) and `Low-Glare Slate` (`OnasPalette.dark`), keeping `ThemeMode` (`system`, `light`, `dark`) unified on *E.reader Cream* (`#F5ECE2` / `#FBF4EB` / `#4A4A4A`) and *E.reader Dark* (`OnasPalette.ereaderDark`: `#141210` canvas, `#1F1D1A` surface, `#2A2825` elevated sheet, `#F2EDE2` warm off-white ink, `#DF5149` coral accent). Removed non-*E.reader* fallback branches in `OnasShellScreen`, `LibraryScreen`, `ReaderScreen`, and `MiniPlayerBar`.
+- **Retired `FullPlayerView` & Mobile Sleep Timer (`onas_shell_screen.dart`, `player_sheets.dart`)**: Removed `FullPlayerView` modal route; tapping `MiniPlayerBar` now switches directly to the **Đọc & nghe** (`ReaderScreen`) tab. Added `Key('ereaderFooterSleepBtn')` beside `Key('ereaderFooterSpeedBtn')` in `EreaderCompactAudioFooter` inside a responsive `Wrap`, and verified WCAG 2.1 AA contrast, semantic `onTap` actions, and `48x48dp` targets via `flutter_a11y_agent`.
+- **Pinned Book Detail CTA (`library_screen.dart`)**: Refactored `_buildEreaderDetailSheet` to keep `"Đọc & Nghe tiếp"` / `"Bắt đầu đọc & nghe"` pinned outside a virtualized `Expanded(child: ListView.builder(...))` chapter TOC so long multi-hundred-chapter books remain one tap from playback.
+- **Reference**: [[ui-responsive-system]]
+
 ## 2026-12-17 — `E.reader` Layered UI & 3-Preset Vietnamese Typography (`ereader-ui-and-font-presets`)
 - **Three-Layer Design Tokens (`onas_theme.dart`)**: Introduced `OnasPrimitives` → `OnasPalette` → `OnasComponentTokens` and added `OnasLightPreset.ereaderCream` (`#F5ECE2` cream canvas, `#4A4A4A` charcoal sheets, `#DF5149` coral accent, `#171717` `onAccent` for `>= 4.5:1` contrast on coral controls).
 - **Three Persisted Font Presets (`ReaderFontFamily`, `OnasFontResolver`)**: Expanded `ReaderFontFamily` to `beVietnamPro` (default), `outfitDmSans`, and `newsreader` resolved via `package:google_fonts` with safe system fallbacks (`allowRuntimeFetching = false` in tests) and backwards-compatible Drift migration from legacy `'sans'`/`'serif'`.

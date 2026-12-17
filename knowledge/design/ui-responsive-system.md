@@ -16,19 +16,19 @@ Design specification for **Onas** (*Sách Nói*) in `apps/onas_app` (Flutter), s
 - **Style**: Minimalism & Swiss Style — calm, low-glare reading surfaces, clear typographic hierarchy, and zero visual clutter.
 - **Icons**: Vector icons only (Material Symbols / Lucide); never use emojis as structural UI icons.
 
-| Token | Light Default (*Warm Paper Ivory*) | Paperwhite Stone | Dark Mode (*Low-Glare Slate*) | Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| `Background` | `#F7F2E7` | `#FAF7F2` | `#0F1419` | Primary reading & library canvas |
-| `Surface / Card` | `#FDFBF7` | `#F2ECE1` | `#171F27` | Book cards, Mini-Player, control panels |
-| `Border` | `#E6DEC8` | `#E2D9C8` | `#26323E` | Subtle hairline dividers |
-| `Foreground (Text)` | `#1C1917` | `#1F1B16` | `#F1F5F9` | Primary text (`>= 4.5:1` contrast) |
-| `Primary` | `#6B6257` | `#635B50` | `#94A3B8` | Secondary labels, inactive nav icons |
-| `Secondary` | `#7C2D12` | `#7C2D12` | `#FCD34D` | Chapter headers, reading status accents |
-| `Accent (CTA)` | `#9A4407` | `#9A4407` | `#F59E0B` | Play/Pause CTA, progress bar, active sentence highlight |
-| `Accent Soft` | `#EFE4CE` | `#E8DEC8` | `#2B2111` | Highlighted sentence, selected nav indicator |
-| `Destructive` | `#DC2626` | `#DC2626` | `#F87171` | Delete book, engine error states |
+| Token | *E.reader Cream* (Light) | *E.reader Dark* (Obsidian) | Usage |
+| :--- | :--- | :--- | :--- |
+| `Background` | `#F5ECE2` | `#141210` | Outer reading & library canvas |
+| `Surface / Dock` | `#FBF4EB` | `#1F1D1A` | Audio docks, control pills, secondary cards |
+| `Sheet Surface` | `#4A4A4A` | `#2A2825` | Layered reading & book-list sheets |
+| `Foreground (Text)` | `#3D3D3D` | `#F2EDE2` | Primary text (`>= 4.5:1` contrast) |
+| `Primary` | `#6B6257` | `#A8A095` | Secondary labels, muted metadata |
+| `Secondary` | `#A33D34` | `#F19992` | Chapter headers, active labels |
+| `Accent (CTA)` | `#DF5149` | `#DF5149` | Play/Pause CTA, progress bar, accent indicators |
+| `Accent Soft` | `#F3D9D3` | `#38211F` | Highlighted sentence, selected pills |
+| `Destructive` | `#B91C1C` | `#F87171` | Delete book, engine error states |
 
-Select Light presets in Settings (`OnasLightPreset`): **Warm Paper (Ivory)** (`ivoryOnSand`, default), **Paperwhite Stone** (`tonalStone`), and **E.reader Cream** (`ereaderCream`: `#F5ECE2` cream canvas, `#4A4A4A` charcoal sheets, `#DF5149` coral accent, `#F5F2EE` / `#D6D3CF` sheet ink, 2-hairline top chrome, and vector-only `EreaderOrbPainter` / `HerringboneBadgePainter` geometry). All tokens follow a 3-layer architecture (`OnasPrimitives` → `OnasPalette` → `OnasComponentTokens`).
+The entire application uses the *E.reader* layered presentation exclusively across `ThemeMode.light`, `ThemeMode.dark`, and `ThemeMode.system` (using the 2-hairline `EreaderTopChrome` and vector-only `EreaderOrbPainter` / `HerringboneBadgePainter` geometry). All tokens follow a 3-layer architecture (`OnasPrimitives` → `OnasPalette` → `OnasComponentTokens`). Tapping `MiniPlayerBar` navigates directly to **Đọc & nghe** (`ReaderScreen`), where playback controls live in `EreaderAudioDock` (two-pane/tabletop) or `EreaderInlineAudioBar` + `EreaderCompactAudioFooter` (mobile speed & sleep timer pills).
 
 ### Typography
 - **Three User-Selectable Presets (`ReaderFontFamily` via `package:google_fonts` with system fallbacks)**:

@@ -15,23 +15,19 @@ double _contrastRatio(Color a, Color b) {
 
 void main() {
   group('OnasTheme & ThemeController', () {
-    test('all light presets and dark palette meet >= 4.5:1 contrast', () {
-      for (final preset in OnasLightPreset.values) {
-        final p = OnasPalette.forLightPreset(preset);
+    test('E.reader light and dark palettes meet >= 4.5:1 contrast', () {
+      for (final p in [OnasPalette.ereaderCream, OnasPalette.ereaderDark]) {
         expect(
           _contrastRatio(p.foreground, p.background),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} foreground/background contrast',
         );
         expect(
           _contrastRatio(p.foreground, p.surface),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} foreground/surface contrast',
         );
         expect(
           _contrastRatio(p.onAccent, p.accent),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} onAccent/accent contrast',
         );
       }
       expect(
@@ -47,7 +43,7 @@ void main() {
       );
     });
 
-    test('ThemeController updates ThemeMode and OnasLightPreset', () {
+    test('ThemeController updates ThemeMode', () {
       final ctrl = ThemeController(initialMode: ThemeMode.system);
       var notifications = 0;
       ctrl.addListener(() => notifications++);
@@ -59,8 +55,7 @@ void main() {
       expect(ctrl.themeMode, ThemeMode.dark);
       expect(notifications, 1);
 
-      ctrl.setLightPreset(OnasLightPreset.tonalStone, activateLight: true);
-      expect(ctrl.lightPreset, OnasLightPreset.tonalStone);
+      ctrl.setThemeMode(ThemeMode.light);
       expect(ctrl.themeMode, ThemeMode.light);
       expect(notifications, 2);
     });

@@ -143,12 +143,10 @@ Future<void> main() async {
   );
   final themeController = ThemeController(
     initialMode: settings.themeMode,
-    initialLightPreset: settings.lightPreset,
     initialReaderViewMode: settings.readerViewMode,
     initialReaderFontFamily: settings.readerFontFamily,
     initialReaderFontSize: settings.readerFontSize,
     onThemeModeChanged: repo.saveThemeMode,
-    onLightPresetChanged: repo.saveLightPreset,
     onReaderViewModeChanged: repo.saveReaderViewMode,
     onReaderFontFamilyChanged: repo.saveReaderFontFamily,
     onReaderFontSizeChanged: repo.saveReaderFontSize,
@@ -270,7 +268,7 @@ class _OnasAppState extends State<OnasApp> with WidgetsBindingObserver {
       builder: (context, _) {
         return MaterialApp(
           title: 'Onas — Sách Nói',
-          theme: OnasTheme.light(preset: widget.themeController.lightPreset),
+          theme: OnasTheme.light(),
           darkTheme: OnasTheme.dark(),
           themeMode: widget.themeController.themeMode,
           home: OnasShellScreen(

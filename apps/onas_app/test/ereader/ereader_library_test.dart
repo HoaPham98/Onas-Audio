@@ -190,6 +190,54 @@ void main() {
       expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
       expect(_textOf(tester, 'ereaderBookIndexActive'), '02');
     });
+
+    testWidgets(
+      'pins primary CTA visible without scrolling on a 250-chapter book',
+      (tester) async {
+        final chapters = List<Chapter>.generate(
+          250,
+          (i) => Chapter(
+            id: 'ch_${i + 1}',
+            title: 'Chương ${i + 1}',
+            sentences: [
+              Sentence(
+                id: 's_${i + 1}_0',
+                text: 'Câu mẫu chương ${i + 1}.',
+                durationSeconds: 4,
+              ),
+            ],
+          ),
+        );
+        final longBook = Audiobook(
+          id: 'long-250',
+          title: 'Hồ Sơ Pháp Y',
+          author: 'Ngư Hoả Hoả',
+          language: 'vi',
+          coverColor: const Color(0xFF4A4A4A),
+          chapters: chapters,
+          currentChapterIndex: 10,
+          progress: 0.31,
+        );
+        final controller = LibraryController(initialBooks: [longBook]);
+
+        await pumpEreaderApp(
+          tester,
+          size: const Size(375, 812),
+          libraryController: controller,
+        );
+
+        await tester.tap(find.byKey(const Key('ereaderBookRow_long-250')));
+        await tester.pumpAndSettle();
+
+        final ctaFinder = find.byKey(const Key('ereaderOpenBookBtn'));
+        expect(ctaFinder, findsOneWidget);
+        expect(find.text('Đọc & Nghe tiếp'), findsOneWidget);
+        final ctaRect = tester.getRect(ctaFinder);
+        expect(ctaRect.top, greaterThanOrEqualTo(0));
+        expect(ctaRect.bottom, lessThanOrEqualTo(812));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('E.reader Library TOC status, callbacks, and delete confirmation', () {
@@ -370,6 +418,51 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'Expanded 1280x800 pins primary CTA visible without scrolling on a 250-chapter book',
+      (tester) async {
+        final chapters = List<Chapter>.generate(
+          250,
+          (i) => Chapter(
+            id: 'd_ch_${i + 1}',
+            title: 'Chương ${i + 1}',
+            sentences: [
+              Sentence(
+                id: 'd_s_${i + 1}_0',
+                text: 'Câu mẫu chương ${i + 1}.',
+                durationSeconds: 4,
+              ),
+            ],
+          ),
+        );
+        final longBook = Audiobook(
+          id: 'desktop-250',
+          title: 'Hồ Sơ Pháp Y',
+          author: 'Ngư Hoả Hoả',
+          language: 'vi',
+          coverColor: const Color(0xFF4A4A4A),
+          chapters: chapters,
+          currentChapterIndex: 10,
+          progress: 0.31,
+        );
+        final controller = LibraryController(initialBooks: [longBook]);
+
+        await pumpEreaderApp(
+          tester,
+          size: const Size(1280, 800),
+          libraryController: controller,
+        );
+
+        final ctaFinder = find.byKey(const Key('ereaderOpenBookBtn'));
+        expect(ctaFinder, findsOneWidget);
+        expect(find.text('Đọc & Nghe tiếp'), findsOneWidget);
+        final ctaRect = tester.getRect(ctaFinder);
+        expect(ctaRect.top, greaterThanOrEqualTo(0));
+        expect(ctaRect.bottom, lessThanOrEqualTo(800));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'Foldable flat vertical hinge keeps cream pane and charcoal sheet apart',

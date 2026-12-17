@@ -44,11 +44,9 @@ void main() {
       );
     });
 
-    test('maps E.reader Cream semantic roles to primitive tokens', () {
+    test('maps E.reader Cream and Dark semantic roles to primitive tokens', () {
       const p = OnasPalette.ereaderCream;
-      expect(OnasLightPreset.values, contains(OnasLightPreset.ereaderCream));
-      expect(OnasLightPreset.ereaderCream.label, 'E.reader Cream');
-      expect(OnasPalette.forLightPreset(OnasLightPreset.ereaderCream), p);
+      expect(OnasPalette.light, p);
       expect(p.background, OnasPrimitives.cream200);
       expect(p.sheetSurface, OnasPrimitives.charcoal700);
       expect(p.onSheetSurface, OnasPrimitives.inkLight);
@@ -56,27 +54,18 @@ void main() {
       expect(p.accent, OnasPrimitives.coral500);
       expect(p.ghostText, OnasPrimitives.ghost300);
       expect(p.border, OnasPrimitives.ghost300);
+
+      const d = OnasPalette.ereaderDark;
+      expect(OnasPalette.dark, d);
+      expect(d.background, OnasPrimitives.obsidianCanvas);
+      expect(d.surface, OnasPrimitives.obsidianSurface);
+      expect(d.sheetSurface, OnasPrimitives.obsidianSurfaceRaised);
+      expect(d.onSheetSurface, OnasPrimitives.obsidianInk);
+      expect(d.foreground, OnasPrimitives.obsidianInk);
+      expect(d.accent, OnasPrimitives.coral500);
     });
 
-    test('resolves light preset and font names with legacy migration', () {
-      expect(
-        OnasLightPreset.fromStoredValue('ereaderCream'),
-        OnasLightPreset.ereaderCream,
-      );
-      expect(
-        OnasLightPreset.fromStoredValue('tonalStone'),
-        OnasLightPreset.tonalStone,
-      );
-      expect(
-        OnasLightPreset.fromStoredValue('missing'),
-        OnasLightPreset.ivoryOnSand,
-      );
-      expect(
-        OnasLightPreset.fromStoredValue(null),
-        OnasLightPreset.ivoryOnSand,
-      );
-
-      expect(OnasLightPreset.values.length, 3);
+    test('resolves font names with legacy migration', () {
       expect(ReaderFontFamily.values.length, 3);
       expect(ReaderFontFamily.beVietnamPro.label, 'Be Vietnam Pro');
       expect(ReaderFontFamily.outfitDmSans.label, 'Outfit + DM Sans');
@@ -114,86 +103,63 @@ void main() {
   });
 
   group('OnasTheme contrast', () {
-    test('all light presets and dark palette meet >= 4.5:1 text contrast', () {
-      for (final preset in OnasLightPreset.values) {
-        final p = OnasPalette.forLightPreset(preset);
+    test('E.reader Light and Dark palettes meet >= 4.5:1 text contrast', () {
+      for (final p in [OnasPalette.ereaderCream, OnasPalette.ereaderDark]) {
         expect(
           _contrastRatio(p.foreground, p.background),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} foreground/background contrast',
         );
         expect(
           _contrastRatio(p.foreground, p.surface),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} foreground/surface contrast',
         );
         expect(
-          _contrastRatio(p.onAccent, p.accent),
+          _contrastRatio(p.onSheetSurface, p.sheetSurface),
           greaterThanOrEqualTo(4.5),
-          reason: '${preset.label} onAccent/accent contrast',
         );
+        expect(
+          _contrastRatio(p.secondary, p.background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(p.primary, p.background),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(_contrastRatio(p.primary, p.surface), greaterThanOrEqualTo(4.5));
+        expect(_contrastRatio(p.secondary, p.surface), greaterThanOrEqualTo(4.5));
+        expect(_contrastRatio(p.onAccent, p.accent), greaterThanOrEqualTo(4.5));
       }
-      expect(
-        _contrastRatio(
-          OnasPalette.dark.foreground,
-          OnasPalette.dark.background,
-        ),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(OnasPalette.dark.foreground, OnasPalette.dark.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(
-          OnasPalette.dark.onSheetSurface,
-          OnasPalette.dark.sheetSurface,
-        ),
-        greaterThanOrEqualTo(4.5),
-      );
     });
 
-    test('E.reader charcoal sheet text and highlight tokens meet >= 4.5:1', () {
-      final theme = OnasTheme.light(preset: OnasLightPreset.ereaderCream);
-      final tokens = theme.extension<OnasComponentTokens>()!;
-      final p = OnasPalette.ereaderCream;
-
-      expect(
-        _contrastRatio(tokens.readerSheetText, tokens.readerSheetBg),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(tokens.readerSheetBody, tokens.readerSheetBg),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(tokens.readerSheetAccent, tokens.readerSheetBg),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(
-          tokens.readerSheetHighlightFg,
-          tokens.readerSheetHighlightBg,
-        ),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(_contrastRatio(p.onAccent, p.accent), greaterThanOrEqualTo(4.5));
-      expect(
-        _contrastRatio(p.secondary, p.background),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrastRatio(p.primary, p.background),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(_contrastRatio(p.primary, p.surface), greaterThanOrEqualTo(4.5));
-      expect(_contrastRatio(p.secondary, p.surface), greaterThanOrEqualTo(4.5));
+    test('E.reader sheet text and highlight tokens meet >= 4.5:1 in Light and Dark', () {
+      for (final theme in [OnasTheme.light(), OnasTheme.dark()]) {
+        final tokens = theme.extension<OnasComponentTokens>()!;
+        expect(
+          _contrastRatio(tokens.readerSheetText, tokens.readerSheetBg),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(tokens.readerSheetBody, tokens.readerSheetBg),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(tokens.readerSheetAccent, tokens.readerSheetBg),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(
+            tokens.readerSheetHighlightFg,
+            tokens.readerSheetHighlightBg,
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
     });
   });
 
   group('OnasComponentTokens resolution', () {
     test('E.reader Cream resolves layered charcoal sheet component tokens', () {
-      final theme = OnasTheme.light(preset: OnasLightPreset.ereaderCream);
+      final theme = OnasTheme.light();
       expect(
         theme.extension<OnasThemeExtension>()!.palette,
         OnasPalette.ereaderCream,
@@ -217,34 +183,23 @@ void main() {
       expect(tokens.chromeHairline, OnasPrimitives.hairlineDark);
     });
 
-    test('other presets and dark mode keep existing non-layered contract', () {
-      for (final preset in [
-        OnasLightPreset.ivoryOnSand,
-        OnasLightPreset.tonalStone,
-      ]) {
-        final theme = OnasTheme.light(preset: preset);
-        final p = OnasPalette.forLightPreset(preset);
-        final tokens = theme.extension<OnasComponentTokens>()!;
-        expect(tokens.usesEreaderLayout, isFalse);
-        expect(tokens.readerSheetBg, p.sheetSurface);
-        expect(tokens.readerSheetText, p.onSheetSurface);
-        expect(tokens.readerToolbarDivider, p.border);
-        expect(tokens.audioScrubberTrack, p.border);
-        expect(tokens.audioPlayButtonBg, p.accent);
-        expect(tokens.chromeHairline, p.border);
-      }
+    test('E.reader Dark resolves layered obsidian sheet component tokens', () {
       final dark = OnasTheme.dark();
-      expect(dark.extension<OnasThemeExtension>()!.palette, OnasPalette.dark);
+      expect(
+        dark.extension<OnasThemeExtension>()!.palette,
+        OnasPalette.ereaderDark,
+      );
       final darkTokens = dark.extension<OnasComponentTokens>()!;
-      expect(darkTokens.usesEreaderLayout, isFalse);
-      expect(darkTokens.readerSheetBg, OnasPalette.dark.sheetSurface);
-      expect(darkTokens.readerSheetText, OnasPalette.dark.onSheetSurface);
-      expect(darkTokens.audioPlayButtonBg, OnasPalette.dark.accent);
+      expect(darkTokens.usesEreaderLayout, isTrue);
+      expect(darkTokens.readerSheetRadius, 28.0);
+      expect(darkTokens.readerSheetBg, OnasPalette.ereaderDark.sheetSurface);
+      expect(darkTokens.readerSheetText, OnasPalette.ereaderDark.onSheetSurface);
+      expect(darkTokens.audioPlayButtonBg, OnasPalette.ereaderDark.accent);
+      expect(darkTokens.chromeHairline, OnasPrimitives.obsidianHairline);
     });
 
     test('component tokens copyWith and lerp preserve contract', () {
-      final tokens = OnasTheme.light(preset: OnasLightPreset.ereaderCream)
-          .extension<OnasComponentTokens>()!;
+      final tokens = OnasTheme.light().extension<OnasComponentTokens>()!;
       final copied = tokens.copyWith(readerSheetRadius: 12.0);
       expect(copied.readerSheetRadius, 12.0);
       expect(copied.readerSheetBg, tokens.readerSheetBg);
@@ -365,11 +320,9 @@ void main() {
   group('ThemeController', () {
     test('defaults to Be Vietnam Pro and persists changes via callbacks', () {
       final modeChanges = <ThemeMode>[];
-      final lightChanges = <OnasLightPreset>[];
       final fontChanges = <ReaderFontFamily>[];
       final ctrl = ThemeController(
         onThemeModeChanged: (m) async => modeChanges.add(m),
-        onLightPresetChanged: (p) async => lightChanges.add(p),
         onReaderFontFamilyChanged: (f) async => fontChanges.add(f),
       );
       addTearDown(ctrl.dispose);
@@ -377,7 +330,6 @@ void main() {
       ctrl.addListener(() => notifications++);
 
       expect(ctrl.readerFontFamily, ReaderFontFamily.beVietnamPro);
-      expect(ctrl.lightPreset, OnasLightPreset.ivoryOnSand);
 
       ctrl.setReaderFontFamily(ReaderFontFamily.beVietnamPro);
       expect(notifications, 0);
@@ -387,11 +339,9 @@ void main() {
       ctrl.setReaderFontFamily(ReaderFontFamily.newsreader);
       expect(fontChanges.last, ReaderFontFamily.newsreader);
 
-      ctrl.setLightPreset(OnasLightPreset.ereaderCream, activateLight: true);
-      expect(ctrl.lightPreset, OnasLightPreset.ereaderCream);
-      expect(ctrl.themeMode, ThemeMode.light);
-      expect(lightChanges, [OnasLightPreset.ereaderCream]);
-      expect(modeChanges, [ThemeMode.light]);
+      ctrl.setThemeMode(ThemeMode.dark);
+      expect(ctrl.themeMode, ThemeMode.dark);
+      expect(modeChanges, [ThemeMode.dark]);
       expect(notifications, 3);
     });
   });

@@ -1,25 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Available Light theme presets so users can pick between Warm Paper Ivory,
-/// Paperwhite Stone, and the signature *E.reader Cream* layered palette.
-enum OnasLightPreset {
-  ivoryOnSand('Warm Paper (Ivory)'),
-  tonalStone('Paperwhite Stone'),
-  ereaderCream('E.reader Cream');
-
-  const OnasLightPreset(this.label);
-  final String label;
-
-  /// Resolves persisted names, falling back to [ivoryOnSand] for unknown input.
-  static OnasLightPreset fromStoredValue(String? raw) {
-    for (final preset in values) {
-      if (preset.name == raw) return preset;
-    }
-    return ivoryOnSand;
-  }
-}
-
 /// Primitive token layer: raw palette values, radii, and spacing.
 ///
 /// Widgets should never reference raw hex values directly; they consume the
@@ -43,48 +24,32 @@ abstract final class OnasPrimitives {
   static const Color onCoral = Color(0xFF171717);
   static const Color patternStroke = Color(0xFF858585);
   static const Color arcWhite = Color(0xB8FFFFFF);
-  static const Color scrubberTrackOnCharcoal = Color(0x59F5F2EE);
+  static const Color scrubberTrackOnCharcoal = Color(0x80F5F2EE);
   static const Color white = Color(0xFFFFFFFF);
   static const Color warmMuted = Color(0xFF6B6257);
 
-  // Warm Paper & Paperwhite Stone raw palette.
-  static const Color warmCanvas = Color(0xFFF7F2E7);
-  static const Color warmSurface = Color(0xFFFDFBF7);
-  static const Color warmBorder = Color(0xFFE6DEC8);
-  static const Color warmForeground = Color(0xFF1C1917);
-  static const Color warmSecondary = Color(0xFF7C2D12);
-  static const Color warmAccent = Color(0xFF9A4407);
   static const Color warmDestructive = Color(0xFFB91C1C);
-  static const Color warmAccentSoft = Color(0xFFEFE4CE);
   static const Color warmSuccess = Color(0xFF166534);
   static const Color warmInfo = Color(0xFF1D4ED8);
   static const Color warmWarning = Color(0xFF9A3412);
   static const Color warmControlOutline = Color(0xFF78716C);
 
-  static const Color stoneCanvas = Color(0xFFFAF7F2);
-  static const Color stoneSurface = Color(0xFFF2ECE1);
-  static const Color stoneBorder = Color(0xFFE2D9C8);
-  static const Color stoneForeground = Color(0xFF1F1B16);
-  static const Color stoneMuted = Color(0xFF635B50);
-  static const Color stoneAccentSoft = Color(0xFFE8DEC8);
-
-  // Low-Glare Slate raw palette.
-  static const Color slateCanvas = Color(0xFF0F1419);
-  static const Color slateSurface = Color(0xFF171F27);
-  static const Color slateSurfaceRaised = Color(0xFF1E293B);
-  static const Color slateBorder = Color(0xFF26323E);
-  static const Color slateForeground = Color(0xFFF1F5F9);
-  static const Color slateMuted = Color(0xFF94A3B8);
-  static const Color slateSecondary = Color(0xFFFCD34D);
-  static const Color slateAccent = Color(0xFFF59E0B);
-  static const Color slateOnAccent = Color(0xFF0F172A);
-  static const Color slateDestructive = Color(0xFFF87171);
-  static const Color slateAccentSoft = Color(0xFF2B2111);
-  static const Color slateSuccess = Color(0xFF4ADE80);
-  static const Color slateInfo = Color(0xFF60A5FA);
-  static const Color slateWarning = Color(0xFFFB923C);
-  static const Color slateErrorText = Color(0xFFFCA5A5);
-  static const Color slateControlOutline = Color(0xFF64748B);
+  // *E.reader Dark* (Obsidian) raw palette.
+  static const Color obsidianCanvas = Color(0xFF141210);
+  static const Color obsidianSurface = Color(0xFF1F1D1A);
+  static const Color obsidianSurfaceRaised = Color(0xFF2A2825);
+  static const Color obsidianBorder = Color(0xFF34312C);
+  static const Color obsidianInk = Color(0xFFF2EDE2);
+  static const Color obsidianMuted = Color(0xFFA8A095);
+  static const Color obsidianHairline = Color(0xFF4F4A44);
+  static const Color obsidianSecondary = Color(0xFFF19992);
+  static const Color obsidianAccentSoft = Color(0xFF38211F);
+  static const Color obsidianControlOutline = Color(0xFF8C847A);
+  static const Color obsidianDestructive = Color(0xFFF87171);
+  static const Color obsidianSuccess = Color(0xFF4ADE80);
+  static const Color obsidianInfo = Color(0xFF60A5FA);
+  static const Color obsidianWarning = Color(0xFFFB923C);
+  static const Color obsidianErrorText = Color(0xFFFCA5A5);
 
   // Radius scale.
   static const double radiusSheet = 28.0;
@@ -150,50 +115,6 @@ class OnasPalette {
   final Color warning;
   final Color errorText;
 
-  /// Ivory-on-Sand warm paper light palette (default): soft parchment canvas
-  /// with warm ivory cards (avoids harsh pure white on yellow).
-  static const ivoryOnSand = OnasPalette(
-    background: OnasPrimitives.warmCanvas,
-    surface: OnasPrimitives.warmSurface,
-    sheetSurface: OnasPrimitives.warmSurface,
-    onSheetSurface: OnasPrimitives.warmForeground,
-    border: OnasPrimitives.warmBorder,
-    foreground: OnasPrimitives.warmForeground,
-    primary: OnasPrimitives.warmMuted,
-    secondary: OnasPrimitives.warmSecondary,
-    accent: OnasPrimitives.warmAccent,
-    onAccent: OnasPrimitives.white,
-    destructive: OnasPrimitives.warmDestructive,
-    accentSoft: OnasPrimitives.warmAccentSoft,
-    ghostText: OnasPrimitives.warmMuted,
-    success: OnasPrimitives.warmSuccess,
-    info: OnasPrimitives.warmInfo,
-    warning: OnasPrimitives.warmWarning,
-    errorText: OnasPrimitives.warmDestructive,
-  );
-
-  /// Paperwhite Stone tonal light palette: warm alabaster canvas with subtly
-  /// deeper warm stone cards (Apple Books / Material tonal surface style).
-  static const tonalStone = OnasPalette(
-    background: OnasPrimitives.stoneCanvas,
-    surface: OnasPrimitives.stoneSurface,
-    sheetSurface: OnasPrimitives.stoneSurface,
-    onSheetSurface: OnasPrimitives.stoneForeground,
-    border: OnasPrimitives.stoneBorder,
-    foreground: OnasPrimitives.stoneForeground,
-    primary: OnasPrimitives.stoneMuted,
-    secondary: OnasPrimitives.warmSecondary,
-    accent: OnasPrimitives.warmAccent,
-    onAccent: OnasPrimitives.white,
-    destructive: OnasPrimitives.warmDestructive,
-    accentSoft: OnasPrimitives.stoneAccentSoft,
-    ghostText: OnasPrimitives.stoneMuted,
-    success: OnasPrimitives.warmSuccess,
-    info: OnasPrimitives.warmInfo,
-    warning: OnasPrimitives.warmWarning,
-    errorText: OnasPrimitives.warmDestructive,
-  );
-
   /// *E.reader Cream*: warm cream canvas layered with a matte charcoal reading
   /// sheet, deep-coral ink, and vector decorative accents.
   static const ereaderCream = OnasPalette(
@@ -216,36 +137,30 @@ class OnasPalette {
     errorText: OnasPrimitives.warmDestructive,
   );
 
-  static const light = ivoryOnSand;
-
-  static OnasPalette forLightPreset(OnasLightPreset preset) {
-    return switch (preset) {
-      OnasLightPreset.ivoryOnSand => ivoryOnSand,
-      OnasLightPreset.tonalStone => tonalStone,
-      OnasLightPreset.ereaderCream => ereaderCream,
-    };
-  }
-
-  /// Low-Glare Slate dark palette designed for comfortable night listening/reading.
-  static const dark = OnasPalette(
-    background: OnasPrimitives.slateCanvas,
-    surface: OnasPrimitives.slateSurface,
-    sheetSurface: OnasPrimitives.slateSurface,
-    onSheetSurface: OnasPrimitives.slateForeground,
-    border: OnasPrimitives.slateBorder,
-    foreground: OnasPrimitives.slateForeground,
-    primary: OnasPrimitives.slateMuted,
-    secondary: OnasPrimitives.slateSecondary,
-    accent: OnasPrimitives.slateAccent,
-    onAccent: OnasPrimitives.slateOnAccent,
-    destructive: OnasPrimitives.slateDestructive,
-    accentSoft: OnasPrimitives.slateAccentSoft,
-    ghostText: OnasPrimitives.slateMuted,
-    success: OnasPrimitives.slateSuccess,
-    info: OnasPrimitives.slateInfo,
-    warning: OnasPrimitives.slateWarning,
-    errorText: OnasPrimitives.slateErrorText,
+  /// *E.reader Dark*: warm obsidian canvas layered with an elevated charcoal
+  /// reading sheet, warm off-white ink, and coral accents.
+  static const ereaderDark = OnasPalette(
+    background: OnasPrimitives.obsidianCanvas,
+    surface: OnasPrimitives.obsidianSurface,
+    sheetSurface: OnasPrimitives.obsidianSurfaceRaised,
+    onSheetSurface: OnasPrimitives.obsidianInk,
+    border: OnasPrimitives.obsidianBorder,
+    foreground: OnasPrimitives.obsidianInk,
+    primary: OnasPrimitives.obsidianMuted,
+    secondary: OnasPrimitives.obsidianSecondary,
+    accent: OnasPrimitives.coral500,
+    onAccent: OnasPrimitives.onCoral,
+    destructive: OnasPrimitives.obsidianDestructive,
+    accentSoft: OnasPrimitives.obsidianAccentSoft,
+    ghostText: OnasPrimitives.obsidianMuted,
+    success: OnasPrimitives.obsidianSuccess,
+    info: OnasPrimitives.obsidianInfo,
+    warning: OnasPrimitives.obsidianWarning,
+    errorText: OnasPrimitives.obsidianErrorText,
   );
+
+  static const light = ereaderCream;
+  static const dark = ereaderDark;
 }
 
 /// ThemeExtension exposing [OnasPalette] directly via `Theme.of(context)`.
@@ -347,44 +262,34 @@ class OnasComponentTokens extends ThemeExtension<OnasComponentTokens> {
 
   factory OnasComponentTokens.forPalette(
     OnasPalette palette, {
-    required bool ereaderLayout,
     required bool isDark,
   }) {
-    if (ereaderLayout) {
-      return OnasComponentTokens(
-        readerSheetRadius: OnasPrimitives.radiusSheet,
-        readerSheetBg: palette.sheetSurface,
-        readerSheetText: palette.onSheetSurface,
-        readerSheetBody: OnasPrimitives.bodyLight,
-        readerSheetAccent: OnasPrimitives.coralPale,
-        readerSheetHairline: OnasPrimitives.hairlineLight,
-        readerSheetHighlightBg: OnasPrimitives.coralHighlight,
-        readerSheetHighlightFg: OnasPrimitives.inkLight,
-        readerToolbarDivider: OnasPrimitives.hairlineLight,
-        audioScrubberTrack: OnasPrimitives.scrubberTrackOnCharcoal,
-        audioScrubberFill: palette.accent,
-        audioPlayButtonBg: palette.accent,
-        audioPlayButtonFg: palette.onAccent,
-        chromeHairline: OnasPrimitives.hairlineDark,
-        usesEreaderLayout: true,
-      );
-    }
     return OnasComponentTokens(
-      readerSheetRadius: OnasPrimitives.radiusCard,
+      readerSheetRadius: OnasPrimitives.radiusSheet,
       readerSheetBg: palette.sheetSurface,
       readerSheetText: palette.onSheetSurface,
-      readerSheetBody: palette.onSheetSurface,
-      readerSheetAccent: palette.accent,
-      readerSheetHairline: palette.border,
-      readerSheetHighlightBg: palette.accentSoft,
-      readerSheetHighlightFg: palette.foreground,
-      readerToolbarDivider: palette.border,
-      audioScrubberTrack: palette.border,
+      readerSheetBody: isDark
+          ? OnasPrimitives.obsidianMuted
+          : OnasPrimitives.bodyLight,
+      readerSheetAccent: OnasPrimitives.coralPale,
+      readerSheetHairline: isDark
+          ? OnasPrimitives.obsidianHairline
+          : OnasPrimitives.hairlineLight,
+      readerSheetHighlightBg: isDark
+          ? OnasPrimitives.obsidianAccentSoft
+          : OnasPrimitives.coralHighlight,
+      readerSheetHighlightFg: palette.onSheetSurface,
+      readerToolbarDivider: isDark
+          ? OnasPrimitives.obsidianHairline
+          : OnasPrimitives.hairlineLight,
+      audioScrubberTrack: OnasPrimitives.scrubberTrackOnCharcoal,
       audioScrubberFill: palette.accent,
       audioPlayButtonBg: palette.accent,
       audioPlayButtonFg: palette.onAccent,
-      chromeHairline: palette.border,
-      usesEreaderLayout: false,
+      chromeHairline: isDark
+          ? OnasPrimitives.obsidianHairline
+          : OnasPrimitives.hairlineDark,
+      usesEreaderLayout: true,
     );
   }
 
@@ -442,67 +347,48 @@ class OnasComponentTokens extends ThemeExtension<OnasComponentTokens> {
     final brightness = Theme.of(context).brightness;
     return OnasComponentTokens.forPalette(
       OnasThemeExtension.of(context),
-      ereaderLayout: false,
       isDark: brightness == Brightness.dark,
     );
   }
 }
 
-/// Builds Light and Dark [ThemeData] for Onas with accessible touch targets
-/// and tabular numerals helpers.
+/// Builds Light and Dark [ThemeData] for Onas (*E.reader* only) with
+/// accessible touch targets and tabular numerals helpers.
 class OnasTheme {
   const OnasTheme._();
 
-  static ThemeData light({
-    OnasLightPreset preset = OnasLightPreset.ivoryOnSand,
-  }) {
-    final palette = OnasPalette.forLightPreset(preset);
-    return _build(
-      Brightness.light,
-      palette,
-      ereaderLayout: preset == OnasLightPreset.ereaderCream,
-    );
-  }
+  static ThemeData light() => _build(Brightness.light, OnasPalette.ereaderCream);
 
-  static ThemeData dark() =>
-      _build(Brightness.dark, OnasPalette.dark, ereaderLayout: false);
+  static ThemeData dark() => _build(Brightness.dark, OnasPalette.ereaderDark);
 
   /// Applies tabular numerals so timers, speed labels, and telemetry never jitter.
   static TextStyle tabular(TextStyle base) {
     return base.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
   }
 
-  static ThemeData _build(
-    Brightness brightness,
-    OnasPalette p, {
-    required bool ereaderLayout,
-  }) {
+  static ThemeData _build(Brightness brightness, OnasPalette p) {
     final isDark = brightness == Brightness.dark;
     final controlOutline = isDark
-        ? OnasPrimitives.slateControlOutline
+        ? OnasPrimitives.obsidianControlOutline
         : OnasPrimitives.warmControlOutline;
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: p.accent,
       onPrimary: p.onAccent,
       secondary: p.secondary,
-      onSecondary: isDark ? OnasPrimitives.slateOnAccent : OnasPrimitives.white,
+      onSecondary: isDark ? OnasPrimitives.onCoral : OnasPrimitives.white,
       error: p.destructive,
-      onError: isDark ? OnasPrimitives.slateOnAccent : OnasPrimitives.white,
+      onError: isDark ? OnasPrimitives.onCoral : OnasPrimitives.white,
       surface: p.surface,
       onSurface: p.foreground,
       surfaceContainerHighest: isDark
-          ? OnasPrimitives.slateSurfaceRaised
+          ? OnasPrimitives.obsidianSurfaceRaised
           : p.accentSoft,
       onSurfaceVariant: p.primary,
       outline: controlOutline,
       outlineVariant: p.border,
     );
-    final components = OnasComponentTokens.forPalette(
-      p,
-      ereaderLayout: ereaderLayout,
-      isDark: isDark,
-    );
+    final components = OnasComponentTokens.forPalette(p, isDark: isDark);
 
     return ThemeData(
       useMaterial3: true,
@@ -578,14 +464,12 @@ class OnasTheme {
           foregroundColor: p.foreground,
         ),
       ),
-      textButtonTheme: ereaderLayout
-          ? TextButtonThemeData(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                foregroundColor: p.secondary,
-              ),
-            )
-          : null,
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          foregroundColor: p.secondary,
+        ),
+      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           minimumSize: const Size(48, 48),
@@ -762,38 +646,32 @@ abstract final class OnasFontResolver {
   }
 }
 
-/// Manages user-selected [ThemeMode], [OnasLightPreset], and Reader typography.
+/// Manages user-selected [ThemeMode] and Reader typography.
 class ThemeController extends ChangeNotifier {
   ThemeController({
     ThemeMode initialMode = ThemeMode.system,
-    OnasLightPreset initialLightPreset = OnasLightPreset.ivoryOnSand,
     ReaderViewMode initialReaderViewMode = ReaderViewMode.bookPage,
     ReaderFontFamily initialReaderFontFamily = ReaderFontFamily.beVietnamPro,
     double initialReaderFontSize = 18.0,
     this._onThemeModeChanged,
-    this._onLightPresetChanged,
     this._onReaderViewModeChanged,
     this._onReaderFontFamilyChanged,
     this._onReaderFontSizeChanged,
   }) : _themeMode = initialMode,
-       _lightPreset = initialLightPreset,
        _readerViewMode = initialReaderViewMode,
        _readerFontFamily = initialReaderFontFamily,
        _readerFontSize = initialReaderFontSize.clamp(15.0, 24.0);
 
   ThemeMode _themeMode;
-  OnasLightPreset _lightPreset;
   ReaderViewMode _readerViewMode;
   ReaderFontFamily _readerFontFamily;
   double _readerFontSize;
   final Future<void> Function(ThemeMode)? _onThemeModeChanged;
-  final Future<void> Function(OnasLightPreset)? _onLightPresetChanged;
   final Future<void> Function(ReaderViewMode)? _onReaderViewModeChanged;
   final Future<void> Function(ReaderFontFamily)? _onReaderFontFamilyChanged;
   final Future<void> Function(double)? _onReaderFontSizeChanged;
 
   ThemeMode get themeMode => _themeMode;
-  OnasLightPreset get lightPreset => _lightPreset;
   ReaderViewMode get readerViewMode => _readerViewMode;
   ReaderFontFamily get readerFontFamily => _readerFontFamily;
   double get readerFontSize => _readerFontSize;
@@ -803,18 +681,6 @@ class ThemeController extends ChangeNotifier {
     _themeMode = mode;
     notifyListeners();
     _onThemeModeChanged?.call(mode);
-  }
-
-  void setLightPreset(OnasLightPreset preset, {bool activateLight = false}) {
-    final modeChanged = activateLight && _themeMode != ThemeMode.light;
-    if (_lightPreset == preset && !modeChanged) return;
-    _lightPreset = preset;
-    if (activateLight) {
-      _themeMode = ThemeMode.light;
-      _onThemeModeChanged?.call(ThemeMode.light);
-    }
-    notifyListeners();
-    _onLightPresetChanged?.call(preset);
   }
 
   void setReaderViewMode(ReaderViewMode mode) {

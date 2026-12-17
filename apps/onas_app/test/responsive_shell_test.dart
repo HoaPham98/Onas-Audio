@@ -2,6 +2,7 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
+import 'package:google_fonts/google_fonts.dart';
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/library_controller.dart';
 import 'package:onas_app/controllers/player_controller.dart';
@@ -14,6 +15,7 @@ import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/theme/onas_theme.dart';
+import 'package:onas_app/widgets/ereader_chrome.dart';
 import 'package:onas_app/widgets/player_sheets.dart';
 
 import 'tts_controller_test.mocks.dart';
@@ -77,31 +79,39 @@ Future<void> _pumpAppAtSize(
 }
 
 void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   group('Onas Responsive Shell & Screens', () {
-    testWidgets('Compact 375x812 uses bottom NavigationBar and filters library', (
+    testWidgets('Compact 375x812 uses E.reader top chrome and filters library', (
       tester,
     ) async {
       await _pumpAppAtSize(tester, size: const Size(375, 812));
 
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(EreaderTopChrome), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(MiniPlayerBar), findsOneWidget);
-      expect(find.byKey(const PageStorageKey<String>('library_list')), findsOneWidget);
-      expect(find.byKey(const PageStorageKey<String>('library_grid')), findsNothing);
 
-      await tester.enterText(find.byType(TextField), 'Số Đỏ');
+      await tester.enterText(
+        find.byKey(const Key('ereaderLibrarySearchField')),
+        'Số Đỏ',
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Vũ Trọng Phụng'), findsOneWidget);
-      expect(find.text('Clean Architecture'), findsNothing);
+      expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
+      expect(
+        find.byKey(const Key('ereaderBookRow_clean-arch')),
+        findsNothing,
+      );
     });
 
-    testWidgets('Medium 768x1024 uses NavigationRail', (tester) async {
+    testWidgets('Medium 768x1024 uses E.reader top chrome', (tester) async {
       await _pumpAppAtSize(tester, size: const Size(768, 1024));
 
-      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(EreaderTopChrome), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
-      expect(find.byKey(const PageStorageKey<String>('library_grid')), findsOneWidget);
-      expect(find.byKey(const PageStorageKey<String>('library_list')), findsNothing);
     });
 
     testWidgets('Expanded 1440x900 shows two-pane Reader TOC + sentences', (
@@ -109,8 +119,8 @@ void main() {
     ) async {
       await _pumpAppAtSize(tester, size: const Size(1440, 900));
 
-      expect(find.byType(NavigationRail), findsOneWidget);
-      await tester.tap(find.text('Đọc & Nghe'));
+      expect(find.byType(EreaderTopChrome), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ereaderNavReader')));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Mục lục'), findsOneWidget);
@@ -120,17 +130,19 @@ void main() {
       );
     });
 
-    testWidgets('Short landscape 812x375 FullPlayer reflows without overflow', (
-      tester,
-    ) async {
-      await _pumpAppAtSize(tester, size: const Size(812, 375));
+    testWidgets(
+      'Short landscape 812x375 MiniPlayerBar tap opens Reader without overflow',
+      (tester) async {
+        await _pumpAppAtSize(tester, size: const Size(812, 375));
 
-      await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
-      await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
+        await tester.pumpAndSettle();
 
-      expect(find.byType(FullPlayerView), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.byKey(const Key('ereaderReaderChapterBadge')), findsOneWidget);
+        expect(find.byType(MiniPlayerBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('Foldable flat vertical hinge splits Reader around hinge gap', (
       tester,
@@ -146,15 +158,15 @@ void main() {
         displayFeatures: const [verticalHinge],
       );
 
-      await tester.tap(find.text('Đọc & Nghe'));
+      await tester.tap(find.byKey(const Key('ereaderNavReader')));
       await tester.pumpAndSettle();
 
       final tocRect = tester.getRect(find.textContaining('Mục lục').first);
-      expect(tocRect.right, lessThanOrEqualTo(410));
+      expect(tocRect.left, greaterThanOrEqualTo(430));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Foldable half-opened horizontal hinge splits FullPlayerView', (
+    testWidgets('Foldable half-opened horizontal hinge splits Reader & AudioDock', (
       tester,
     ) async {
       const tabletopHinge = DisplayFeature(
@@ -171,13 +183,13 @@ void main() {
       await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
       await tester.pumpAndSettle();
 
-      expect(find.byType(FullPlayerView), findsOneWidget);
-      final sliderRect = tester.getRect(find.byType(Slider));
-      expect(sliderRect.top, greaterThanOrEqualTo(460));
+      expect(find.byKey(const Key('ereaderAudioDock')), findsOneWidget);
+      final dockRect = tester.getRect(find.byKey(const Key('ereaderAudioDock')));
+      expect(dockRect.top, greaterThanOrEqualTo(460));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('VoicesEngineScreen switches ThemeMode and Light presets', (
+    testWidgets('VoicesEngineScreen switches ThemeMode (E.reader Light/Dark)', (
       tester,
     ) async {
       final themeCtrl = ThemeController(initialMode: ThemeMode.dark);
@@ -191,17 +203,18 @@ void main() {
         playerController: playerCtrl,
       );
 
-      await tester.tap(find.byKey(const Key('sidebarSettingsButton')));
+      await tester.tap(find.byKey(const Key('ereaderNavSettings')));
       await tester.pumpAndSettle();
+
+      expect(find.text('BẢNG MÀU SÁNG'), findsNothing);
 
       await tester.tap(find.text('Sáng'));
       await tester.pumpAndSettle();
       expect(themeCtrl.themeMode, ThemeMode.light);
-      expect(themeCtrl.lightPreset, OnasLightPreset.ivoryOnSand);
 
-      await tester.tap(find.text('Paperwhite Stone'));
+      await tester.tap(find.text('Tối'));
       await tester.pumpAndSettle();
-      expect(themeCtrl.lightPreset, OnasLightPreset.tonalStone);
+      expect(themeCtrl.themeMode, ThemeMode.dark);
 
       final listScrollable = find.descendant(
         of: find.byKey(const PageStorageKey<String>('voices_engine_list')),
@@ -232,44 +245,22 @@ void main() {
     });
 
     testWidgets(
-      'FullPlayerView includes 5-button transport and Action Dock bottom sheets',
+      'MiniPlayerBar switches to Reader and EreaderAudioDock opens bottom sheets',
       (tester) async {
-        await _pumpAppAtSize(tester, size: const Size(400, 820));
+        await _pumpAppAtSize(tester, size: const Size(1280, 800));
 
         expect(find.byTooltip('Tua lùi 15 giây'), findsOneWidget);
 
         await tester.tap(find.textContaining('Dế Mèn Phiêu Lưu Ký').last);
         await tester.pumpAndSettle();
 
-        expect(find.byType(FullPlayerView), findsOneWidget);
+        expect(find.byKey(const Key('ereaderAudioDock')), findsOneWidget);
         expect(find.byTooltip('Chương trước'), findsOneWidget);
         expect(find.byTooltip('Chương sau'), findsOneWidget);
         expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
         expect(find.byIcon(Icons.record_voice_over_rounded), findsNothing);
 
-        // Verify 5 circular transport buttons share the same vertical centerline.
-        final prevCenterY = tester.getCenter(find.byTooltip('Chương trước')).dy;
-        final rewindCenterY = tester
-            .getCenter(find.byTooltip('Tua lùi 15 giây'))
-            .dy;
-        final playCenterY = tester
-            .getCenter(
-              find.descendant(
-                of: find.byType(FullPlayerView),
-                matching: find.byIcon(Icons.play_arrow_rounded),
-              ),
-            )
-            .dy;
-        final forwardCenterY = tester
-            .getCenter(find.byTooltip('Tua tới 15 giây'))
-            .dy;
-        final nextCenterY = tester.getCenter(find.byTooltip('Chương sau')).dy;
-        expect((prevCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
-        expect((rewindCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
-        expect((forwardCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
-        expect((nextCenterY - playCenterY).abs(), lessThanOrEqualTo(1.0));
-
-        await tester.tap(find.text('Hẹn giờ'));
+        await tester.tap(find.byKey(const Key('ereaderDockSleepBtn')));
         await tester.pumpAndSettle();
         expect(find.text('Hết chương hiện tại'), findsOneWidget);
       },
@@ -812,8 +803,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap book card in Library -> opens Reader at Chapter 50, sentence 1, playing.
-        await tester.tap(find.text('Truyện Kiều').first);
+        // Tap open affordance in Library -> opens Reader at Chapter 50, sentence 1, playing.
+        await tester.tap(find.byKey(const Key('ereaderBookOpen_book-a')));
         await tester.pumpAndSettle();
 
         expect(playerCtrl.chapterIndex, 1);
@@ -827,37 +818,22 @@ void main() {
     );
 
     testWidgets(
-      'desktop sidebar toggles collapse/expand and places Settings + version at bottom',
+      'E.reader top chrome switches Library, Reader, and Settings cleanly on Desktop',
       (tester) async {
         await _pumpAppAtSize(tester, size: const Size(1280, 860));
 
-        NavigationRail rail() =>
-            tester.widget<NavigationRail>(find.byType(NavigationRail));
+        expect(find.byType(EreaderTopChrome), findsOneWidget);
+        expect(find.byKey(const Key('ereaderNavLibrary')), findsOneWidget);
+        expect(find.byKey(const Key('ereaderNavReader')), findsOneWidget);
+        expect(find.byKey(const Key('ereaderNavSettings')), findsOneWidget);
 
-        expect(rail().extended, isTrue);
-        expect(find.byKey(const Key('sidebarToggleBtn')), findsOneWidget);
-        expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
-        expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
-        expect(find.text('v0.4.0'), findsOneWidget);
-        expect(find.text('Cài đặt'), findsOneWidget);
-
-        // Collapse sidebar.
-        await tester.tap(find.byKey(const Key('sidebarToggleBtn')));
+        await tester.tap(find.byKey(const Key('ereaderNavSettings')));
         await tester.pumpAndSettle();
-        expect(rail().extended, isFalse);
-        expect(find.byKey(const Key('sidebarSettingsButton')), findsOneWidget);
-        expect(find.byKey(const Key('sidebarVersionText')), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        expect(find.text('Engine & Cài đặt'), findsWidgets);
 
-        // Open Settings (VoicesEngineScreen) from collapsed bottom icon.
-        await tester.tap(find.byKey(const Key('sidebarSettingsButton')));
+        await tester.tap(find.byKey(const Key('ereaderNavLibrary')));
         await tester.pumpAndSettle();
-        expect(find.text('Engine & Cài đặt'), findsOneWidget);
-
-        // Expand sidebar back.
-        await tester.tap(find.byKey(const Key('sidebarToggleBtn')));
-        await tester.pumpAndSettle();
-        expect(rail().extended, isTrue);
+        expect(find.byKey(const Key('ereaderLibrarySearchField')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -309,8 +309,7 @@ void main() {
     );
 
     for (final theme in [
-      OnasTheme.light(preset: OnasLightPreset.ivoryOnSand),
-      OnasTheme.light(preset: OnasLightPreset.tonalStone),
+      OnasTheme.light(),
       OnasTheme.dark(),
     ]) {
       await tester.pumpWidget(

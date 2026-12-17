@@ -19,7 +19,6 @@ import 'onas_database.dart' hide Chapter, Sentence;
 class PersistedAppSettings {
   const PersistedAppSettings({
     this.themeMode = ThemeMode.system,
-    this.lightPreset = OnasLightPreset.ivoryOnSand,
     this.playbackSpeed = 1.0,
     this.selectedVoice,
     this.activeBookId,
@@ -43,7 +42,6 @@ class PersistedAppSettings {
   });
 
   final ThemeMode themeMode;
-  final OnasLightPreset lightPreset;
   final double playbackSpeed;
   final String? selectedVoice;
   final String? activeBookId;
@@ -73,7 +71,6 @@ class AudiobookRepository {
   final OnasDatabase _db;
 
   static const _kThemeMode = 'themeMode';
-  static const _kLightPreset = 'lightPreset';
   static const _kPlaybackSpeed = 'playbackSpeed';
   static const _kSelectedVoice = 'selectedVoice';
   static const _kActiveBookId = 'activeBookId';
@@ -507,7 +504,6 @@ class AudiobookRepository {
       (m) => m.name == map[_kThemeMode],
       orElse: () => ThemeMode.system,
     );
-    final lightPreset = OnasLightPreset.fromStoredValue(map[_kLightPreset]);
     final speed = double.tryParse(map[_kPlaybackSpeed] ?? '') ?? 1.0;
 
     var packingConfig = const UtterancePackingConfig();
@@ -576,7 +572,6 @@ class AudiobookRepository {
 
     return PersistedAppSettings(
       themeMode: themeMode,
-      lightPreset: lightPreset,
       playbackSpeed: speed.clamp(0.8, 2.0),
       selectedVoice: map[_kSelectedVoice],
       activeBookId: map[_kActiveBookId],
@@ -602,9 +597,6 @@ class AudiobookRepository {
 
   Future<void> saveThemeMode(ThemeMode mode) =>
       _putSetting(_kThemeMode, mode.name);
-
-  Future<void> saveLightPreset(OnasLightPreset preset) =>
-      _putSetting(_kLightPreset, preset.name);
 
   Future<void> savePlaybackSpeed(double speed) =>
       _putSetting(_kPlaybackSpeed, speed.toString());

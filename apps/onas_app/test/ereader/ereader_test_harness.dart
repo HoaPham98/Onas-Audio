@@ -76,7 +76,6 @@ Future<ThemeController> pumpEreaderApp(
       themeController ??
       ThemeController(
         initialMode: ThemeMode.light,
-        initialLightPreset: OnasLightPreset.ereaderCream,
         initialReaderFontFamily: fontFamily,
       );
   addTearDown(theme.dispose);
@@ -121,7 +120,7 @@ Future<void> pumpLibraryStandalone(
   final spec = adaptiveSpecFor(size.width, size.height);
   await tester.pumpWidget(
     MaterialApp(
-      theme: OnasTheme.light(preset: OnasLightPreset.ereaderCream),
+      theme: OnasTheme.light(),
       home: Scaffold(
         body: LibraryScreen(
           controller: controller,

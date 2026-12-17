@@ -254,37 +254,6 @@ class _ReadingAppearanceCard extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        'BẢNG MÀU SÁNG',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: palette.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: OnasLightPreset.values
-                          .map(
-                            (preset) => ChoiceChip(
-                              key: Key('settingsLightPresetChip_${preset.name}'),
-                              label: Text(preset.label),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              selected: themeController.lightPreset == preset,
-                              onSelected: (_) => themeController.setLightPreset(
-                                preset,
-                                activateLight: true,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 12),
-                    Semantics(
-                      header: true,
-                      child: Text(
                         'KIỂU CHỮ ĐỌC',
                         style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: palette.primary,
