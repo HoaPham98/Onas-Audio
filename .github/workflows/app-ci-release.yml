@@ -410,10 +410,6 @@ jobs:
           gh release download native-cache -p "$BUNDLE" -p "${BUNDLE}.sha256" -D /tmp/dl
           (cd /tmp/dl && sha256sum -c "${BUNDLE}.sha256")
           tar -xzf "/tmp/dl/${BUNDLE}" -C apps/onas_app/.dart_tool/onas_prebuilt
-          # Microsoft's prebuilt libonnxruntime.dylib carries an existing LC_CODE_SIGNATURE
-          # after the Mach-O string table, which causes Xcode `strip` in Flutter's
-          # `install_code_assets` to fail ("string table not at the end of the file").
-          codesign --remove-signature apps/onas_app/.dart_tool/onas_prebuilt/libonnxruntime.dylib || true
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -426,9 +422,13 @@ jobs:
         env:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}/apps/onas_app/.dart_tool/onas_prebuilt
         run: flutter build macos --release ${{ needs.check-native-cache.outputs.build_name_arg }}
-      - name: Package macOS zip
+      - name: Stage libonnxruntime.dylib into macOS app Frameworks & Package zip
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |
+          APP_BUNDLE=$(find apps/onas_app/build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
+          mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
+          cp apps/onas_app/.dart_tool/onas_prebuilt/libonnxruntime.dylib "${APP_BUNDLE}/Contents/Frameworks/libonnxruntime.dylib"
+          codesign --force --sign - "${APP_BUNDLE}/Contents/Frameworks/libonnxruntime.dylib" || true
           mkdir -p dist-macos
           (cd apps/onas_app/build/macos/Build/Products/Release && zip -qry "../../../../../dist-macos/Onas-Audio-${TAG_LABEL}-macos-arm64.zip" *.app)
       - name: Upload macOS artifact

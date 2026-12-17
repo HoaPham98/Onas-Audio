@@ -122,10 +122,14 @@ Future<void> _bundleDesktopOnnxRuntime({
   String? prebuiltDir,
   bool requiredInBundle = false,
 }) async {
+  // On macOS, Flutter's `install_code_assets` runs `xcrun strip -x -S` on every
+  // CodeAsset dylib, which fails on Microsoft's prebuilt `libonnxruntime.dylib`
+  // ("string table not at the end of the file"). Moreover, `vipocket_onnx.rs`
+  // looks for `Contents/Frameworks/libonnxruntime.dylib` directly, so macOS
+  // stages `libonnxruntime.dylib` into `Contents/Frameworks/` in packaging.
   final fileName = switch (targetOS) {
     OS.windows => 'onnxruntime.dll',
     OS.linux => 'libonnxruntime.so',
-    OS.macOS => 'libonnxruntime.dylib',
     _ => '',
   };
   final targetSubdir = switch (targetOS) {
