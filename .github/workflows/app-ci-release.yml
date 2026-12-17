@@ -258,6 +258,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/onas_app/android/**/*.gradle*
       - name: Install Flutter packages
         working-directory: apps/onas_app
         run: flutter pub get
