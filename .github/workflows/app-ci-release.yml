@@ -430,7 +430,7 @@ jobs:
           cp apps/onas_app/.dart_tool/onas_prebuilt/libonnxruntime.dylib "${APP_BUNDLE}/Contents/Frameworks/libonnxruntime.dylib"
           codesign --force --sign - "${APP_BUNDLE}/Contents/Frameworks/libonnxruntime.dylib" || true
           mkdir -p dist-macos
-          (cd apps/onas_app/build/macos/Build/Products/Release && zip -qry "../../../../../dist-macos/Onas-Audio-${TAG_LABEL}-macos-arm64.zip" *.app)
+          (cd apps/onas_app/build/macos/Build/Products/Release && zip -qry "${GITHUB_WORKSPACE}/dist-macos/Onas-Audio-${TAG_LABEL}-macos-arm64.zip" *.app)
       - name: Upload macOS artifact
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
