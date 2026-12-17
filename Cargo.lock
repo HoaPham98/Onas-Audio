@@ -999,8 +999,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vipocket-phonemizer"
-version = "0.1.1"
-source = "git+https://github.com/HoaPham98/vipocket-phonemizer?tag=v0.1.1#0bbb1f34be7bf16483e33627403778a76732f2bb"
+version = "0.3.0"
+source = "git+https://github.com/HoaPham98/vipocket-phonemizer?tag=v0.3.0#ee08ee3fe16ccb88e1fedb6a17323b8da2afcf17"
 dependencies = [
  "fancy-regex 0.14.0",
  "serde",
