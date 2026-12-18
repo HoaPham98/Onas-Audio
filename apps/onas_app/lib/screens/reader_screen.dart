@@ -1368,37 +1368,6 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     );
   }
 
-  Widget _buildPausedResumeOverlay() {
-    return Positioned(
-      left: 16,
-      right: 16,
-      bottom: 16,
-      child: Align(
-        alignment: Alignment.bottomRight,
-        child: FocusTraversalOrder(
-          order: const NumericFocusOrder(0),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            label: 'Đã tạm dừng cuộn theo câu đang phát',
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: FloatingActionButton.extended(
-                heroTag: 'reader_resume_autoscroll',
-                onPressed: () {
-                  setState(() => _autoScrollPaused = false);
-                  _scheduleScrollToActive();
-                },
-                icon: const Icon(Icons.my_location_rounded),
-                label: const Text('Quay lại câu đang phát'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   _SheetColors _resolveSheetColors(
     OnasPalette palette,
     OnasComponentTokens tokens,
