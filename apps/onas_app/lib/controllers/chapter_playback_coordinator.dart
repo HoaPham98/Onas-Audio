@@ -623,7 +623,8 @@ class ChapterPlaybackCoordinator {
         final sig = _packingSignature;
 
         while (_nextAppendUtteranceIndex < _activeUtterances.length) {
-          if (_generation != myGen || prefetchGen != _prefetchGeneration) return;
+          if (_generation != myGen || prefetchGen != _prefetchGeneration)
+            return;
           final idx = _nextAppendUtteranceIndex;
           if (_skippedUtteranceIndices.contains(idx)) {
             _nextAppendUtteranceIndex++;
@@ -678,7 +679,8 @@ class ChapterPlaybackCoordinator {
           }
 
           await _audioPlayer.appendQueueItem(item);
-          if (_generation != myGen || prefetchGen != _prefetchGeneration) return;
+          if (_generation != myGen || prefetchGen != _prefetchGeneration)
+            return;
           _queuedUtteranceIndices.add(idx);
           _nextAppendUtteranceIndex++;
 
@@ -736,17 +738,18 @@ class ChapterPlaybackCoordinator {
     }
 
     late final Future<void> loop;
-    loop = _runPrefetchLoop(
-      bookId: bookId,
-      chapterId: chapterId,
-      voiceId: voiceId,
-      myGen: myGen,
-      prefetchGen: prefetchGen,
-    ).whenComplete(() {
-      if (identical(_activePrefetchLoop, loop)) {
-        _activePrefetchLoop = null;
-      }
-    });
+    loop =
+        _runPrefetchLoop(
+          bookId: bookId,
+          chapterId: chapterId,
+          voiceId: voiceId,
+          myGen: myGen,
+          prefetchGen: prefetchGen,
+        ).whenComplete(() {
+          if (identical(_activePrefetchLoop, loop)) {
+            _activePrefetchLoop = null;
+          }
+        });
     _activePrefetchLoop = loop;
   }
 
@@ -807,17 +810,22 @@ class ChapterPlaybackCoordinator {
       }
 
       if (!_nextChapterWarmupCompleted &&
-          _remainingSpeakableCountAfter(_activeUtteranceIndex) <
-              effectiveLookaheadCount &&
           (shouldPrefetchNextChapter?.call() ?? true)) {
-        await _warmupNextChapterFirstUtterance(
-          bookId: bookId,
-          chapterId: chapterId,
-          voiceId: voiceId,
-          myGen: myGen,
-          prefetchGen: prefetchGen,
-        );
-        _nextChapterWarmupCompleted = true;
+        final remainingRealMs =
+            _remainingChapterAudioMs(_activeUtteranceIndex) /
+            (_speed <= 0 ? 1.0 : _speed);
+        final targetRealMs = effectivePrefetchBudget.targetRealMs;
+        if (remainingRealMs < targetRealMs) {
+          await _warmupNextChapterFirstUtterance(
+            bookId: bookId,
+            chapterId: chapterId,
+            voiceId: voiceId,
+            myGen: myGen,
+            prefetchGen: prefetchGen,
+            deficitRealMs: (targetRealMs - remainingRealMs).round(),
+          );
+          _nextChapterWarmupCompleted = true;
+        }
       }
     } while (_prefetchWakeRequested &&
         _isRunning &&
@@ -852,11 +860,7 @@ class ChapterPlaybackCoordinator {
     final speed = _speed <= 0 ? 1.0 : _speed;
     var speakableSeen = 0;
     var accumulatedAudioMs = 0;
-    for (
-      var idx = _activeUtteranceIndex + 1;
-      idx < utterances.length;
-      idx++
-    ) {
+    for (var idx = _activeUtteranceIndex + 1; idx < utterances.length; idx++) {
       if (_generation != myGen || prefetchGen != _prefetchGeneration) {
         return null;
       }
@@ -865,9 +869,6 @@ class ChapterPlaybackCoordinator {
       if (!u.isSpeakable) {
         accumulatedAudioMs += u.pauseMs > 0 ? u.pauseMs : 500;
         continue;
-      }
-      if (speakableSeen >= budget.maxUtterances) {
-        return null;
       }
 
       final uttId = '${chapterId}_u_${u.orderIndex}';
@@ -895,27 +896,62 @@ class ChapterPlaybackCoordinator {
     return null;
   }
 
+  int _remainingChapterAudioMs(int index) {
+    var totalMs = 0;
+    for (var i = index + 1; i < _activeUtterances.length; i++) {
+      if (_skippedUtteranceIndices.contains(i)) continue;
+      final u = _activeUtterances[i];
+      if (!u.isSpeakable) {
+        totalMs += u.pauseMs > 0 ? u.pauseMs : 500;
+      } else if (i < _utteranceDurationsMs.length &&
+          _utteranceDurationsMs[i] > 0) {
+        totalMs += _utteranceDurationsMs[i];
+      } else {
+        totalMs += 4000;
+      }
+    }
+    return totalMs;
+  }
+
   Future<void> _warmupNextChapterFirstUtterance({
     required String bookId,
     required String chapterId,
     required String voiceId,
     required int myGen,
     required int prefetchGen,
+    required int deficitRealMs,
   }) async {
-    if (prefetchGen != _prefetchGeneration || _generation != myGen || !_isRunning) {
+    if (prefetchGen != _prefetchGeneration ||
+        _generation != myGen ||
+        !_isRunning) {
       return;
     }
+    if (deficitRealMs <= 0) return;
     final nextChapterId = nextChapterIdProvider?.call();
     if (nextChapterId == null || nextChapterId == chapterId) return;
 
     final nextUtts = await _repository.loadOrRepackUtterances(nextChapterId);
-    if (prefetchGen != _prefetchGeneration || _generation != myGen || !_isRunning) {
+    if (prefetchGen != _prefetchGeneration ||
+        _generation != myGen ||
+        !_isRunning) {
       return;
     }
 
+    final speed = _speed <= 0 ? 1.0 : _speed;
+    final sig = _packingSignature;
+    var accumulatedNextAudioMs = 0;
+
     for (var idx = 0; idx < nextUtts.length; idx++) {
+      if (prefetchGen != _prefetchGeneration ||
+          _generation != myGen ||
+          !_isRunning) {
+        return;
+      }
       final u = nextUtts[idx];
-      if (!u.isSpeakable) continue;
+      if (!u.isSpeakable) {
+        accumulatedNextAudioMs += u.pauseMs > 0 ? u.pauseMs : 500;
+        continue;
+      }
       await _synthesizePrefetchUtterance(
         targetBookId: bookId,
         targetChapterId: nextChapterId,
@@ -926,7 +962,15 @@ class ChapterPlaybackCoordinator {
         prefetchGen: prefetchGen,
         refreshActiveChapterMetrics: false,
       );
-      break;
+      final cached = await _cacheManager.lookupUtteranceCache(
+        utteranceId: '${nextChapterId}_u_${u.orderIndex}',
+        voiceId: voiceId,
+        packingSignature: sig,
+      );
+      accumulatedNextAudioMs += cached?.durationMs ?? 4000;
+      if (accumulatedNextAudioMs / speed >= deficitRealMs) {
+        break;
+      }
     }
   }
 
@@ -1141,9 +1185,7 @@ class ChapterPlaybackCoordinator {
         snap.segmentIndex! < _queuedUtteranceIndices.length) {
       uttIdx = _queuedUtteranceIndices[snap.segmentIndex!];
     }
-    if (uttIdx != null &&
-        uttIdx >= 0 &&
-        uttIdx < _activeUtterances.length) {
+    if (uttIdx != null && uttIdx >= 0 && uttIdx < _activeUtterances.length) {
       _currentIntraUtteranceMs = snap.positionMs;
       if (uttIdx != _activeUtteranceIndex) {
         _activeUtteranceIndex = uttIdx;
@@ -1357,7 +1399,8 @@ class ChapterPlaybackCoordinator {
       final snapPos = _audioPlayer.currentSnapshot.positionMs;
       currentChapterMs = snapPos > 0
           ? snapPos
-          : archive.offsets[_activeUtteranceIndex.clamp(
+          : archive
+                .offsets[_activeUtteranceIndex.clamp(
                   0,
                   archive.offsets.length - 1,
                 )]
@@ -1435,7 +1478,10 @@ class ChapterPlaybackCoordinator {
         targetUtt.lastSentenceOrder,
       );
       _emitPositionSeconds(clampedMs ~/ 1000);
-      await _audioPlayer.seek(segmentIndex: queuePos, positionMs: inUttOffsetMs);
+      await _audioPlayer.seek(
+        segmentIndex: queuePos,
+        positionMs: inUttOffsetMs,
+      );
       if (resumePlayback && _isPaused) {
         await resume();
       }
@@ -1531,7 +1577,9 @@ class ChapterPlaybackCoordinator {
       if (_generation != myGen) return null;
 
       var done = speakables
-          .where((e) => cachedMap.containsKey('${chapterId}_u_${e.$2.orderIndex}'))
+          .where(
+            (e) => cachedMap.containsKey('${chapterId}_u_${e.$2.orderIndex}'),
+          )
           .length;
       onPrerenderProgress?.call(done, total);
       final engineReady = await ensureEngineReady();

@@ -22,13 +22,16 @@ class PreRenderQueueController extends ChangeNotifier {
     String Function()? voiceIdProvider,
     int Function()? sampleRateProvider,
     Future<String> Function()? assetRootResolver,
+    void Function(String bookId, String chapterId, int durationSeconds)?
+    onChapterDurationUpdated,
   }) : _speech = speechService,
        _repository = repository,
        _cacheManager = cacheManager,
        _telemetryTracker = telemetryTracker,
        _voiceIdProvider = voiceIdProvider ?? (() => 'ngoc_huyen'),
        _sampleRateProvider = sampleRateProvider,
-       _assetRootResolver = assetRootResolver {
+       _assetRootResolver = assetRootResolver,
+       _onChapterDurationUpdated = onChapterDurationUpdated {
     _scheduler =
         synthesisScheduler ??
         SynthesisScheduler(
@@ -47,6 +50,8 @@ class PreRenderQueueController extends ChangeNotifier {
   final String Function() _voiceIdProvider;
   final int Function()? _sampleRateProvider;
   final Future<String> Function()? _assetRootResolver;
+  final void Function(String bookId, String chapterId, int durationSeconds)?
+  _onChapterDurationUpdated;
 
   final List<Chapter> _queue = <Chapter>[];
   final Set<String> _cachedChapterIds = <String>{};
@@ -83,7 +88,10 @@ class PreRenderQueueController extends ChangeNotifier {
     final currentFrac = _currentUttTotal > 0
         ? (_currentUttDone / _currentUttTotal).clamp(0.0, 1.0)
         : 0.0;
-    return ((_completedChapters + currentFrac) / _totalChapters).clamp(0.0, 1.0);
+    return ((_completedChapters + currentFrac) / _totalChapters).clamp(
+      0.0,
+      1.0,
+    );
   }
 
   Future<void> refreshCachedChapters(Audiobook book) async {
@@ -166,7 +174,10 @@ class PreRenderQueueController extends ChangeNotifier {
       final settings = await _repository.loadAppSettings();
       final sig = settings.packingConfig.signature;
 
-      while (_queue.isNotEmpty && _isRunning && !_isPaused && !_cancelRequested) {
+      while (_queue.isNotEmpty &&
+          _isRunning &&
+          !_isPaused &&
+          !_cancelRequested) {
         final chapter = _queue.first;
         _currentChapterTitle = chapter.title;
         _currentUttDone = 0;
@@ -204,7 +215,9 @@ class PreRenderQueueController extends ChangeNotifier {
         );
         _currentUttTotal = speakables.length;
         _currentUttDone = speakables
-            .where((u) => cachedMap.containsKey('${chapter.id}_u_${u.orderIndex}'))
+            .where(
+              (u) => cachedMap.containsKey('${chapter.id}_u_${u.orderIndex}'),
+            )
             .length;
         notifyListeners();
 
@@ -283,6 +296,14 @@ class PreRenderQueueController extends ChangeNotifier {
             pinned: true,
           );
           _cachedChapterIds.add(chapter.id);
+          final actualSec = (assembled.row.durationMs / 1000).round();
+          if (actualSec > 0) {
+            await _repository.updateChapterDurationSeconds(
+              chapterId: chapter.id,
+              durationSeconds: actualSec,
+            );
+            _onChapterDurationUpdated?.call(_bookId!, chapter.id, actualSec);
+          }
         }
         _queue.removeAt(0);
         _completedChapters++;

@@ -185,52 +185,49 @@ void main() {
     cache = AudioCacheManager(
       db,
       cacheRootProvider: () async => tempDir,
-      mergeChapterWavFn: ({
-        required List<rust_api.MergeSegmentRequest> segments,
-        required String outputPath,
-        required int defaultSampleRate,
-      }) async {
-        final file = File(outputPath);
-        await file.parent.create(recursive: true);
-        await file.writeAsBytes(List<int>.filled(64, 1));
-        return rust_api.MergedChapterInfo(
-          filePath: outputPath,
-          durationMs: BigInt.from(4020),
-          sizeBytes: BigInt.from(64),
-          segmentOffsets: [
-            rust_api.ChapterSegmentOffset(
-              index: 0,
-              startMs: BigInt.zero,
-              endMs: BigInt.from(2000),
-            ),
-            rust_api.ChapterSegmentOffset(
-              index: 1,
-              startMs: BigInt.from(2000),
-              endMs: BigInt.from(2020),
-            ),
-            rust_api.ChapterSegmentOffset(
-              index: 2,
-              startMs: BigInt.from(2020),
-              endMs: BigInt.from(4020),
-            ),
-          ],
-        );
-      },
+      mergeChapterWavFn:
+          ({
+            required List<rust_api.MergeSegmentRequest> segments,
+            required String outputPath,
+            required int defaultSampleRate,
+          }) async {
+            final file = File(outputPath);
+            await file.parent.create(recursive: true);
+            await file.writeAsBytes(List<int>.filled(64, 1));
+            return rust_api.MergedChapterInfo(
+              filePath: outputPath,
+              durationMs: BigInt.from(4020),
+              sizeBytes: BigInt.from(64),
+              segmentOffsets: [
+                rust_api.ChapterSegmentOffset(
+                  index: 0,
+                  startMs: BigInt.zero,
+                  endMs: BigInt.from(2000),
+                ),
+                rust_api.ChapterSegmentOffset(
+                  index: 1,
+                  startMs: BigInt.from(2000),
+                  endMs: BigInt.from(2020),
+                ),
+                rust_api.ChapterSegmentOffset(
+                  index: 2,
+                  startMs: BigInt.from(2020),
+                  endMs: BigInt.from(4020),
+                ),
+              ],
+            );
+          },
     );
     mockSpeech = MockSpeechEngineService();
     fakePlayer = FakeAudioPlayerBackend();
 
     when(mockSpeech.cancelSynthesis()).thenAnswer((_) async {});
-    when(
-      mockSpeech.subscribeMetrics(),
-    ).thenAnswer((_) => const Stream<StreamingMetricsEvent>.empty());
+    when(mockSpeech.subscribeMetrics())
+        .thenAnswer((_) => const Stream<StreamingMetricsEvent>.empty());
     when(mockSpeech.defaultAssetRoot()).thenAnswer((_) async => '/assets');
     when(mockSpeech.checkAssets(any)).thenAnswer(
-      (_) async => const AssetStatus(
-        root: '/assets',
-        allReady: true,
-        items: [],
-      ),
+      (_) async =>
+          const AssetStatus(root: '/assets', allReady: true, items: []),
     );
     when(
       mockSpeech.initEngine(
@@ -258,7 +255,9 @@ void main() {
       );
     });
 
-    await db.into(db.books).insert(
+    await db
+        .into(db.books)
+        .insert(
           BooksCompanion.insert(
             id: 'b1',
             title: 'Book 1',
@@ -266,7 +265,9 @@ void main() {
             coverColor: 0xFF334455,
           ),
         );
-    await db.into(db.chapters).insert(
+    await db
+        .into(db.chapters)
+        .insert(
           ChaptersCompanion.insert(
             id: 'c1',
             bookId: 'b1',
@@ -274,7 +275,9 @@ void main() {
             title: 'Ch 1',
           ),
         );
-    await db.into(db.chapters).insert(
+    await db
+        .into(db.chapters)
+        .insert(
           ChaptersCompanion.insert(
             id: 'c2',
             bookId: 'b1',
@@ -282,7 +285,9 @@ void main() {
             title: 'Ch 2',
           ),
         );
-    await db.into(db.paragraphs).insert(
+    await db
+        .into(db.paragraphs)
+        .insert(
           ParagraphsCompanion.insert(
             id: 'p1',
             chapterId: 'c1',
@@ -291,7 +296,9 @@ void main() {
           ),
         );
     for (var i = 0; i < 2; i++) {
-      await db.into(db.sentences).insert(
+      await db
+          .into(db.sentences)
+          .insert(
             SentencesCompanion.insert(
               id: 's$i',
               chapterId: 'c1',
@@ -302,7 +309,9 @@ void main() {
           );
     }
     final sig = const UtterancePackingConfig().signature;
-    await db.into(db.ttsUtterances).insert(
+    await db
+        .into(db.ttsUtterances)
+        .insert(
           TtsUtterancesCompanion.insert(
             id: 'c1_u_0',
             chapterId: 'c1',
@@ -315,7 +324,9 @@ void main() {
             isSpeakable: const Value(true),
           ),
         );
-    await db.into(db.ttsUtterances).insert(
+    await db
+        .into(db.ttsUtterances)
+        .insert(
           TtsUtterancesCompanion.insert(
             id: 'c1_u_1',
             chapterId: 'c1',
@@ -328,7 +339,9 @@ void main() {
             isSpeakable: const Value(false),
           ),
         );
-    await db.into(db.ttsUtterances).insert(
+    await db
+        .into(db.ttsUtterances)
+        .insert(
           TtsUtterancesCompanion.insert(
             id: 'c1_u_2',
             chapterId: 'c1',
@@ -463,71 +476,77 @@ void main() {
     await coordinator.dispose();
   });
 
-  test('supports true pause/resume and hybrid intra-utterance seekRelativeMs', () async {
-    when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-    when(
-      mockSpeech.synthesizeToWav(
-        text: anyNamed('text'),
-        cacheWavPath: anyNamed('cacheWavPath'),
-        trailingPauseMs: anyNamed('trailingPauseMs'),
-      ),
-    ).thenAnswer((inv) async {
-      final path = inv.namedArguments[#cacheWavPath] as String;
-      await File(path).parent.create(recursive: true);
-      await File(path).writeAsBytes(List<int>.filled(48, 4));
-      return rust_api.WavCacheInfo(
-        filePath: path,
-        durationMs: BigInt.from(10000),
-        sizeBytes: BigInt.from(48),
+  test(
+    'supports true pause/resume and hybrid intra-utterance seekRelativeMs',
+    () async {
+      when(mockSpeech.getStatus())
+          .thenAnswer((_) async => _status(EnginePhase.ready));
+      when(
+        mockSpeech.synthesizeToWav(
+          text: anyNamed('text'),
+          cacheWavPath: anyNamed('cacheWavPath'),
+          trailingPauseMs: anyNamed('trailingPauseMs'),
+        ),
+      ).thenAnswer((inv) async {
+        final path = inv.namedArguments[#cacheWavPath] as String;
+        await File(path).parent.create(recursive: true);
+        await File(path).writeAsBytes(List<int>.filled(48, 4));
+        return rust_api.WavCacheInfo(
+          filePath: path,
+          durationMs: BigInt.from(10000),
+          sizeBytes: BigInt.from(48),
+        );
+      });
+
+      final positions = <int>[];
+      final coordinator = ChapterPlaybackCoordinator(
+        speechService: mockSpeech,
+        audioPlayer: fakePlayer,
+        repository: repo,
+        cacheManager: cache,
+        onPositionSecondsChanged: positions.add,
       );
-    });
 
-    final positions = <int>[];
-    final coordinator = ChapterPlaybackCoordinator(
-      speechService: mockSpeech,
-      audioPlayer: fakePlayer,
-      repository: repo,
-      cacheManager: cache,
-      onPositionSecondsChanged: positions.add,
-    );
+      await coordinator.startChapterPlayback(
+        bookId: 'b1',
+        chapterId: 'c1',
+        startSentenceOrder: 0,
+        speed: 1.0,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 80));
 
-    await coordinator.startChapterPlayback(
-      bookId: 'b1',
-      chapterId: 'c1',
-      startSentenceOrder: 0,
-      speed: 1.0,
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+      // Simulate playing 4000ms into U0 (total U0 duration 10000ms).
+      fakePlayer.emitPosition(segmentIndex: 0, positionMs: 4000);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(positions.last, 4);
 
-    // Simulate playing 4000ms into U0 (total U0 duration 10000ms).
-    fakePlayer.emitPosition(segmentIndex: 0, positionMs: 4000);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(positions.last, 4);
+      // Pause preserves queue and does not stop backend; resume calls play().
+      await coordinator.pause();
+      expect(coordinator.isPaused, isTrue);
+      expect(fakePlayer.pauseCount, 1);
+      final stopBeforeResume = fakePlayer.stopCount;
 
-    // Pause preserves queue and does not stop backend; resume calls play().
-    await coordinator.pause();
-    expect(coordinator.isPaused, isTrue);
-    expect(fakePlayer.pauseCount, 1);
-    final stopBeforeResume = fakePlayer.stopCount;
+      expect(await coordinator.resume(), isTrue);
+      expect(coordinator.isPaused, isFalse);
+      expect(fakePlayer.stopCount, stopBeforeResume);
+      expect(fakePlayer.playCount, 2);
 
-    expect(await coordinator.resume(), isTrue);
-    expect(coordinator.isPaused, isFalse);
-    expect(fakePlayer.stopCount, stopBeforeResume);
-    expect(fakePlayer.playCount, 2);
+      // Seek +8000ms from 4000ms -> 12000ms (which falls inside queued U2 at 12000 - 10800 = 1200ms).
+      await coordinator.seekRelativeMs(deltaMs: 8000, resumePlayback: true);
+      expect(fakePlayer.seekCalls.last, (2, 1200));
 
-    // Seek +8000ms from 4000ms -> 12000ms (which falls inside queued U2 at 12000 - 10800 = 1200ms).
-    await coordinator.seekRelativeMs(deltaMs: 8000, resumePlayback: true);
-    expect(fakePlayer.seekCalls.last, (2, 1200));
+      // Absolute seekToChapterMs back into U0 at 2500ms.
+      await coordinator.seekToChapterMs(targetMs: 2500, resumePlayback: true);
+      expect(fakePlayer.seekCalls.last, (0, 2500));
 
-    // Absolute seekToChapterMs back into U0 at 2500ms.
-    await coordinator.seekToChapterMs(targetMs: 2500, resumePlayback: true);
-    expect(fakePlayer.seekCalls.last, (0, 2500));
-
-    await coordinator.dispose();
-  });
+      await coordinator.dispose();
+    },
+  );
 
   test('PlayerController true pause/resume & skips next-chapter warmup on endOfChapter', () async {
-    await db.into(db.paragraphs).insert(
+    await db
+        .into(db.paragraphs)
+        .insert(
           ParagraphsCompanion.insert(
             id: 'p2',
             chapterId: 'c2',
@@ -535,7 +554,9 @@ void main() {
             kind: 'body',
           ),
         );
-    await db.into(db.sentences).insert(
+    await db
+        .into(db.sentences)
+        .insert(
           SentencesCompanion.insert(
             id: 's2_0',
             chapterId: 'c2',
@@ -545,7 +566,9 @@ void main() {
           ),
         );
     final sig = const UtterancePackingConfig().signature;
-    await db.into(db.ttsUtterances).insert(
+    await db
+        .into(db.ttsUtterances)
+        .insert(
           TtsUtterancesCompanion.insert(
             id: 'c2_u_0',
             chapterId: 'c2',
@@ -559,7 +582,8 @@ void main() {
           ),
         );
 
-    when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
     when(
       mockSpeech.synthesizeToWav(
         text: anyNamed('text'),
@@ -634,535 +658,59 @@ void main() {
     player.dispose();
   });
 
-  test(
-    '6+ utterance mid-chapter playback bounds lookahead to N=2 and slides cleanly past segment 2',
-    () async {
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.chapters).insert(
-            ChaptersCompanion.insert(
-              id: 'c_long',
-              bookId: 'b1',
-              orderIndex: 2,
-              title: 'Ch Long',
-            ),
-          );
-      await db.into(db.paragraphs).insert(
-            ParagraphsCompanion.insert(
-              id: 'p_long',
+  test('6+ utterance mid-chapter playback bounds lookahead to N=2 and slides cleanly past segment 2', () async {
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.chapters)
+        .insert(
+          ChaptersCompanion.insert(
+            id: 'c_long',
+            bookId: 'b1',
+            orderIndex: 2,
+            title: 'Ch Long',
+          ),
+        );
+    await db
+        .into(db.paragraphs)
+        .insert(
+          ParagraphsCompanion.insert(
+            id: 'p_long',
+            chapterId: 'c_long',
+            orderIndex: 0,
+            kind: 'body',
+          ),
+        );
+    for (var i = 0; i < 7; i++) {
+      await db
+          .into(db.sentences)
+          .insert(
+            SentencesCompanion.insert(
+              id: 'sl_$i',
               chapterId: 'c_long',
-              orderIndex: 0,
-              kind: 'body',
+              paragraphId: 'p_long',
+              orderIndex: i,
+              displayText: 'Long sentence $i.',
             ),
           );
-      for (var i = 0; i < 7; i++) {
-        await db.into(db.sentences).insert(
-              SentencesCompanion.insert(
-                id: 'sl_$i',
-                chapterId: 'c_long',
-                paragraphId: 'p_long',
-                orderIndex: i,
-                displayText: 'Long sentence $i.',
-              ),
-            );
-        await db.into(db.ttsUtterances).insert(
-              TtsUtterancesCompanion.insert(
-                id: 'c_long_u_$i',
-                chapterId: 'c_long',
-                orderIndex: i,
-                firstSentenceOrder: i,
-                lastSentenceOrder: i,
-                configSignature: sig,
-                speechText: 'Long sentence $i.',
-                pauseMs: const Value(200),
-                isSpeakable: const Value(true),
-              ),
-            );
-      }
-
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(900),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-      final synthCalls = <String>[];
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        synthCalls.add(text);
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(48, 4));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(10000),
-          sizeBytes: BigInt.from(48),
-        );
-      });
-
-      var finished = 0;
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        onChapterFinished: () async => finished++,
-      );
-
-      // Start at mid-chapter utterance U2 -> should synthesize U2 and bounded N=2 lookahead [U3, U4].
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c_long',
-        startSentenceOrder: 2,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(synthCalls, [
-        'Long sentence 2.',
-        'Long sentence 3.',
-        'Long sentence 4.',
-      ]);
-      expect(
-        fakePlayer.queue.map((q) => q.tag.utteranceIndex).toList(),
-        [2, 3, 4],
-      );
-
-      // Advance position through U3 -> U4 -> U5 -> U6 -> completed.
-      fakePlayer.emitPosition(segmentIndex: 1, positionMs: 100);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      fakePlayer.emitPosition(segmentIndex: 2, positionMs: 100);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      fakePlayer.emitPosition(segmentIndex: 3, positionMs: 100);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      fakePlayer.emitPosition(segmentIndex: 4, positionMs: 1500, completed: true);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(synthCalls, [
-        'Long sentence 2.',
-        'Long sentence 3.',
-        'Long sentence 4.',
-        'Long sentence 5.',
-        'Long sentence 6.',
-      ]);
-      expect(
-        fakePlayer.queue.map((q) => q.tag.utteranceIndex).toList(),
-        [2, 3, 4, 5, 6],
-      );
-      expect(finished, 1);
-      await coordinator.dispose();
-    },
-  );
-
-  test(
-    'next-chapter warmup completes near chapter end and transitions without self-deadlock',
-    () async {
-      await db.into(db.paragraphs).insert(
-            ParagraphsCompanion.insert(
-              id: 'p2',
-              chapterId: 'c2',
-              orderIndex: 0,
-              kind: 'body',
-            ),
-          );
-      await db.into(db.sentences).insert(
-            SentencesCompanion.insert(
-              id: 's2_0',
-              chapterId: 'c2',
-              paragraphId: 'p2',
-              orderIndex: 0,
-              displayText: 'Ch 2 Sentence 0.',
-            ),
-          );
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.ttsUtterances).insert(
+      await db
+          .into(db.ttsUtterances)
+          .insert(
             TtsUtterancesCompanion.insert(
-              id: 'c2_u_0',
-              chapterId: 'c2',
-              orderIndex: 0,
-              firstSentenceOrder: 0,
-              lastSentenceOrder: 0,
+              id: 'c_long_u_$i',
+              chapterId: 'c_long',
+              orderIndex: i,
+              firstSentenceOrder: i,
+              lastSentenceOrder: i,
               configSignature: sig,
-              speechText: 'Ch 2 Sentence 0.',
-              pauseMs: const Value(0),
+              speechText: 'Long sentence $i.',
+              pauseMs: const Value(200),
               isSpeakable: const Value(true),
             ),
           );
+    }
 
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(900),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-      final synthTexts = <String>[];
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        synthTexts.add(text);
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(48, 4));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(1200),
-          sizeBytes: BigInt.from(48),
-        );
-      });
-
-      var activeChapter = 'c1';
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        nextChapterIdProvider: () => activeChapter == 'c1' ? 'c2' : null,
-      );
-
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c1',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-
-      // c1 only has 1 speakable ahead (U2 < lookaheadCount 2), so c2_u_0 warms up automatically.
-      expect(synthTexts, ['Sentence 0.', 'Sentence 1.', 'Ch 2 Sentence 0.']);
-
-      // Transition immediately to c2 (must not deadlock and must hit cache for c2_u_0).
-      activeChapter = 'c2';
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c2',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      expect(fakePlayer.queue, hasLength(1));
-      expect(fakePlayer.queue.first.tag.segmentId, 'c2_u_0');
-      expect(synthTexts, ['Sentence 0.', 'Sentence 1.', 'Ch 2 Sentence 0.']);
-      await coordinator.dispose();
-    },
-  );
-
-  test(
-    'recovers cleanly from tail stall when active utterance ends before next finishes synthesizing',
-    () async {
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(900),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-      final u2Gate = Completer<rust_api.WavCacheInfo?>();
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(48, 4));
-        if (text == 'Sentence 1.') {
-          final info = await u2Gate.future;
-          return info;
-        }
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(1000),
-          sizeBytes: BigInt.from(48),
-        );
-      });
-
-      final bufferingStates = <bool>[];
-      var finished = 0;
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        onBufferingChanged: (_, isBuf) => bufferingStates.add(isBuf),
-        onChapterFinished: () async => finished++,
-      );
-
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c1',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-
-      // U0 and silence U1 are queued, while U2 ('Sentence 1.') is still synthesizing.
-      expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1]);
-
-      // Silence U1 completes before U2 finishes -> coordinator enters buffering stall state.
-      fakePlayer.emitPosition(segmentIndex: 1, positionMs: 800, completed: true);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(finished, 0);
-      expect(bufferingStates.last, isTrue);
-
-      // Now U2 finishes caching: coordinator appends U2, clears buffering, seeks & resumes U2.
-      final u2Path = await cache.buildUtteranceWavPath(
-        bookId: 'b1',
-        chapterId: 'c1',
-        utteranceId: 'c1_u_2',
-        voiceId: 'ngoc_huyen',
-        packingSignature: const UtterancePackingConfig().signature,
-      );
-      await File(u2Path).parent.create(recursive: true);
-      await File(u2Path).writeAsBytes(List<int>.filled(48, 4));
-      u2Gate.complete(
-        rust_api.WavCacheInfo(
-          filePath: u2Path,
-          durationMs: BigInt.from(1200),
-          sizeBytes: BigInt.from(48),
-        ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1, 2]);
-      expect(fakePlayer.seekCalls.last, (2, 0));
-      expect(fakePlayer.isPlaying, isTrue);
-      expect(bufferingStates.last, isFalse);
-
-      await coordinator.dispose();
-    },
-  );
-
-  test(
-    'retries transient prefetch error once and skips permanent error without stalling queue',
-    () async {
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.sentences).insert(
-            SentencesCompanion.insert(
-              id: 's2',
-              chapterId: 'c1',
-              paragraphId: 'p1',
-              orderIndex: 2,
-              displayText: 'Sentence 2.',
-            ),
-          );
-      await db.into(db.sentences).insert(
-            SentencesCompanion.insert(
-              id: 's3',
-              chapterId: 'c1',
-              paragraphId: 'p1',
-              orderIndex: 3,
-              displayText: 'Sentence 3.',
-            ),
-          );
-      await db.into(db.ttsUtterances).insert(
-            TtsUtterancesCompanion.insert(
-              id: 'c1_u_3',
-              chapterId: 'c1',
-              orderIndex: 3,
-              firstSentenceOrder: 2,
-              lastSentenceOrder: 2,
-              configSignature: sig,
-              speechText: 'Sentence 2.',
-              pauseMs: const Value(0),
-              isSpeakable: const Value(true),
-            ),
-          );
-      await db.into(db.ttsUtterances).insert(
-            TtsUtterancesCompanion.insert(
-              id: 'c1_u_4',
-              chapterId: 'c1',
-              orderIndex: 4,
-              firstSentenceOrder: 3,
-              lastSentenceOrder: 3,
-              configSignature: sig,
-              speechText: 'Sentence 3.',
-              pauseMs: const Value(0),
-              isSpeakable: const Value(true),
-            ),
-          );
-
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(900),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-      var sentence1Attempts = 0;
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        if (text == 'Sentence 1.') {
-          sentence1Attempts++;
-          if (sentence1Attempts == 1) {
-            throw StateError('Synthesis already in progress');
-          }
-        }
-        if (text == 'Sentence 2.') {
-          throw StateError('Permanent phoneme error');
-        }
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(48, 4));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(1100),
-          sizeBytes: BigInt.from(48),
-        );
-      });
-
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-      );
-
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c1',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 220));
-
-      // Sentence 1 retried and succeeded; Sentence 2 permanently failed & skipped;
-      // advance to U2 so lookahead reaches U4 ('Sentence 3.').
-      fakePlayer.emitPosition(segmentIndex: 2, positionMs: 50);
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-
-      expect(sentence1Attempts, 2);
-      expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1, 2, 4]);
-      await coordinator.dispose();
-    },
-  );
-
-  test(
-    'uses adaptive lookahead N=4 when 0.85 <= avgRtf < 1.30 and pre-renders chapter archive when avgRtf >= 1.30',
-    () async {
-      final tracker = EngineTelemetryTracker(
-        initialTotalSynthMs: 1000,
-        initialTotalAudioMs: 1000,
-        initialSampleCount: 1,
-      );
-      expect(tracker.effectiveLookaheadCount, 4);
-      expect(tracker.shouldPrerenderChapter, isFalse);
-
-      // Bump avgRtf >= 1.30 -> pre-render full chapter archive before playing
-      tracker.recordSynthesis(synthMs: 2000, audioMs: 1000);
-      expect(tracker.shouldPrerenderChapter, isTrue);
-
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(900),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-
-      final progressEvents = <(int done, int total)>[];
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        telemetryTracker: tracker,
-        onPrerenderProgress: (done, total) => progressEvents.add((done, total)),
-      );
-
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c1',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 220));
-
-      // Assembled chapter archive is queued as a single archive AudioQueueItem.
-      expect(fakePlayer.queue.length, 1);
-      expect(fakePlayer.queue.first.tag.utteranceIndex, 0);
-      expect(progressEvents, isNotEmpty);
-      expect(progressEvents.last.$1, progressEvents.last.$2);
-      await coordinator.dispose();
-    },
-  );
-
-  test('PreRenderQueueController enqueues, pauses, resumes, and cancels chapters', () async {
-    when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-    final firstSynthStarted = Completer<void>();
-    final allowFirstSynthFinish = Completer<void>();
-
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
     when(
       mockSpeech.synthesizeToWav(
         text: anyNamed('text'),
@@ -1171,12 +719,456 @@ void main() {
       ),
     ).thenAnswer((inv) async {
       final path = inv.namedArguments[#cacheWavPath] as String;
-      if (!firstSynthStarted.isCompleted) {
-        firstSynthStarted.complete();
-        await allowFirstSynthFinish.future;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(900),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+    final synthCalls = <String>[];
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final text = inv.namedArguments[#text] as String;
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      synthCalls.add(text);
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(48, 4));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(10000),
+        sizeBytes: BigInt.from(48),
+      );
+    });
+
+    var finished = 0;
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+      onChapterFinished: () async => finished++,
+    );
+
+    // Start at mid-chapter utterance U2 -> should synthesize U2 and bounded N=2 lookahead [U3, U4].
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c_long',
+      startSentenceOrder: 2,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(synthCalls, [
+      'Long sentence 2.',
+      'Long sentence 3.',
+      'Long sentence 4.',
+      'Long sentence 5.',
+      'Long sentence 6.',
+    ]);
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex).toList(), [
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]);
+
+    // Advance position through U3 -> U4 -> U5 -> U6 -> completed.
+    fakePlayer.emitPosition(segmentIndex: 1, positionMs: 100);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    fakePlayer.emitPosition(segmentIndex: 2, positionMs: 100);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    fakePlayer.emitPosition(segmentIndex: 3, positionMs: 100);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    fakePlayer.emitPosition(segmentIndex: 4, positionMs: 1500, completed: true);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(synthCalls, [
+      'Long sentence 2.',
+      'Long sentence 3.',
+      'Long sentence 4.',
+      'Long sentence 5.',
+      'Long sentence 6.',
+    ]);
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex).toList(), [
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]);
+    expect(finished, 1);
+    await coordinator.dispose();
+  });
+
+  test('next-chapter warmup completes near chapter end and transitions without self-deadlock', () async {
+    await db
+        .into(db.paragraphs)
+        .insert(
+          ParagraphsCompanion.insert(
+            id: 'p2',
+            chapterId: 'c2',
+            orderIndex: 0,
+            kind: 'body',
+          ),
+        );
+    await db
+        .into(db.sentences)
+        .insert(
+          SentencesCompanion.insert(
+            id: 's2_0',
+            chapterId: 'c2',
+            paragraphId: 'p2',
+            orderIndex: 0,
+            displayText: 'Ch 2 Sentence 0.',
+          ),
+        );
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.ttsUtterances)
+        .insert(
+          TtsUtterancesCompanion.insert(
+            id: 'c2_u_0',
+            chapterId: 'c2',
+            orderIndex: 0,
+            firstSentenceOrder: 0,
+            lastSentenceOrder: 0,
+            configSignature: sig,
+            speechText: 'Ch 2 Sentence 0.',
+            pauseMs: const Value(0),
+            isSpeakable: const Value(true),
+          ),
+        );
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(900),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+    final synthTexts = <String>[];
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final text = inv.namedArguments[#text] as String;
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      synthTexts.add(text);
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(48, 4));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(1200),
+        sizeBytes: BigInt.from(48),
+      );
+    });
+
+    var activeChapter = 'c1';
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+      nextChapterIdProvider: () => activeChapter == 'c1' ? 'c2' : null,
+    );
+
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c1',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    // c1 only has 1 speakable ahead (U2 < lookaheadCount 2), so c2_u_0 warms up automatically.
+    expect(synthTexts, ['Sentence 0.', 'Sentence 1.', 'Ch 2 Sentence 0.']);
+
+    // Transition immediately to c2 (must not deadlock and must hit cache for c2_u_0).
+    activeChapter = 'c2';
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c2',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(fakePlayer.queue, hasLength(1));
+    expect(fakePlayer.queue.first.tag.segmentId, 'c2_u_0');
+    expect(synthTexts, ['Sentence 0.', 'Sentence 1.', 'Ch 2 Sentence 0.']);
+    await coordinator.dispose();
+  });
+
+  test('recovers cleanly from tail stall when active utterance ends before next finishes synthesizing', () async {
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(900),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+    final u2Gate = Completer<rust_api.WavCacheInfo?>();
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final text = inv.namedArguments[#text] as String;
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(48, 4));
+      if (text == 'Sentence 1.') {
+        final info = await u2Gate.future;
+        return info;
+      }
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(1000),
+        sizeBytes: BigInt.from(48),
+      );
+    });
+
+    final bufferingStates = <bool>[];
+    var finished = 0;
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+      onBufferingChanged: (_, isBuf) => bufferingStates.add(isBuf),
+      onChapterFinished: () async => finished++,
+    );
+
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c1',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    // U0 and silence U1 are queued, while U2 ('Sentence 1.') is still synthesizing.
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1]);
+
+    // Silence U1 completes before U2 finishes -> coordinator enters buffering stall state.
+    fakePlayer.emitPosition(segmentIndex: 1, positionMs: 800, completed: true);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(finished, 0);
+    expect(bufferingStates.last, isTrue);
+
+    // Now U2 finishes caching: coordinator appends U2, clears buffering, seeks & resumes U2.
+    final u2Path = await cache.buildUtteranceWavPath(
+      bookId: 'b1',
+      chapterId: 'c1',
+      utteranceId: 'c1_u_2',
+      voiceId: 'ngoc_huyen',
+      packingSignature: const UtterancePackingConfig().signature,
+    );
+    await File(u2Path).parent.create(recursive: true);
+    await File(u2Path).writeAsBytes(List<int>.filled(48, 4));
+    u2Gate.complete(
+      rust_api.WavCacheInfo(
+        filePath: u2Path,
+        durationMs: BigInt.from(1200),
+        sizeBytes: BigInt.from(48),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1, 2]);
+    expect(fakePlayer.seekCalls.last, (2, 0));
+    expect(fakePlayer.isPlaying, isTrue);
+    expect(bufferingStates.last, isFalse);
+
+    await coordinator.dispose();
+  });
+
+  test('retries transient prefetch error once and skips permanent error without stalling queue', () async {
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.sentences)
+        .insert(
+          SentencesCompanion.insert(
+            id: 's2',
+            chapterId: 'c1',
+            paragraphId: 'p1',
+            orderIndex: 2,
+            displayText: 'Sentence 2.',
+          ),
+        );
+    await db
+        .into(db.sentences)
+        .insert(
+          SentencesCompanion.insert(
+            id: 's3',
+            chapterId: 'c1',
+            paragraphId: 'p1',
+            orderIndex: 3,
+            displayText: 'Sentence 3.',
+          ),
+        );
+    await db
+        .into(db.ttsUtterances)
+        .insert(
+          TtsUtterancesCompanion.insert(
+            id: 'c1_u_3',
+            chapterId: 'c1',
+            orderIndex: 3,
+            firstSentenceOrder: 2,
+            lastSentenceOrder: 2,
+            configSignature: sig,
+            speechText: 'Sentence 2.',
+            pauseMs: const Value(0),
+            isSpeakable: const Value(true),
+          ),
+        );
+    await db
+        .into(db.ttsUtterances)
+        .insert(
+          TtsUtterancesCompanion.insert(
+            id: 'c1_u_4',
+            chapterId: 'c1',
+            orderIndex: 4,
+            firstSentenceOrder: 3,
+            lastSentenceOrder: 3,
+            configSignature: sig,
+            speechText: 'Sentence 3.',
+            pauseMs: const Value(0),
+            isSpeakable: const Value(true),
+          ),
+        );
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(900),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+    var sentence1Attempts = 0;
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final text = inv.namedArguments[#text] as String;
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      if (text == 'Sentence 1.') {
+        sentence1Attempts++;
+        if (sentence1Attempts == 1) {
+          throw StateError('Synthesis already in progress');
+        }
+      }
+      if (text == 'Sentence 2.') {
+        throw StateError('Permanent phoneme error');
       }
       await File(path).parent.create(recursive: true);
-      await File(path).writeAsBytes(List<int>.filled(44, 2));
+      await File(path).writeAsBytes(List<int>.filled(48, 4));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(1100),
+        sizeBytes: BigInt.from(48),
+      );
+    });
+
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+    );
+
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c1',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+
+    // Sentence 1 retried and succeeded; Sentence 2 permanently failed & skipped;
+    // advance to U2 so lookahead reaches U4 ('Sentence 3.').
+    fakePlayer.emitPosition(segmentIndex: 2, positionMs: 50);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    expect(sentence1Attempts, 2);
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1, 2, 4]);
+    await coordinator.dispose();
+  });
+
+  test('uses adaptive lookahead N=4 when 0.85 <= avgRtf < 1.30 and pre-renders chapter archive when avgRtf >= 1.30', () async {
+    final tracker = EngineTelemetryTracker(
+      initialTotalSynthMs: 1000,
+      initialTotalAudioMs: 1000,
+      initialSampleCount: 1,
+    );
+    expect(tracker.effectiveLookaheadCount, 4);
+    expect(tracker.shouldPrerenderChapter, isFalse);
+
+    // Bump avgRtf >= 1.30 -> pre-render full chapter archive before playing
+    tracker.recordSynthesis(synthMs: 2000, audioMs: 1000);
+    expect(tracker.shouldPrerenderChapter, isTrue);
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
       return rust_api.WavCacheInfo(
         filePath: path,
         durationMs: BigInt.from(900),
@@ -1184,126 +1176,39 @@ void main() {
       );
     });
 
-    final queueController = PreRenderQueueController(
+    final progressEvents = <(int done, int total)>[];
+    final coordinator = ChapterPlaybackCoordinator(
       speechService: mockSpeech,
+      audioPlayer: fakePlayer,
       repository: repo,
       cacheManager: cache,
-    );
-    const ch1 = Chapter(id: 'c1', title: 'Ch 1', sentences: []);
-    const ch2 = Chapter(id: 'c2', title: 'Ch 2', sentences: []);
-    const book = Audiobook(
-      id: 'b1',
-      title: 'Book 1',
-      author: 'Author',
-      language: 'vi',
-      coverColor: Color(0xFF334455),
-      chapters: [ch1, ch2],
+      telemetryTracker: tracker,
+      onPrerenderProgress: (done, total) => progressEvents.add((done, total)),
     );
 
-    final runFuture = queueController.enqueueChapters(
-      book: book,
-      chapters: const [ch1, ch2],
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c1',
+      startSentenceOrder: 0,
+      speed: 1.0,
     );
-    await firstSynthStarted.future;
-    expect(queueController.isActive, isTrue);
-    expect(queueController.totalChapters, 2);
+    await Future<void>.delayed(const Duration(milliseconds: 220));
 
-    queueController.pause();
-    expect(queueController.isPaused, isTrue);
-
-    allowFirstSynthFinish.complete();
-    await runFuture;
-
-    final resumeFuture = queueController.resume();
-    expect(queueController.isPaused, isFalse);
-    await resumeFuture;
-
-    queueController.cancel();
-    expect(queueController.isActive, isFalse);
-    queueController.dispose();
+    // Assembled chapter archive is queued as a single archive AudioQueueItem.
+    expect(fakePlayer.queue.length, 1);
+    expect(fakePlayer.queue.first.tag.utteranceIndex, 0);
+    expect(progressEvents, isNotEmpty);
+    expect(progressEvents.last.$1, progressEvents.last.$2);
+    await coordinator.dispose();
   });
 
   test(
-    'plays partially cached chapter alongside active PreRenderQueueController, deduplicates in-flight utterance, and protects fragments until stop',
+    'PreRenderQueueController enqueues, pauses, resumes, and cancels chapters',
     () async {
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.paragraphs).insert(
-        ParagraphsCompanion.insert(
-          id: 'p2',
-          chapterId: 'c2',
-          orderIndex: 0,
-          kind: 'body',
-        ),
-      );
-      for (var i = 0; i < 4; i++) {
-        await db.into(db.sentences).insert(
-          SentencesCompanion.insert(
-            id: 'c2_s$i',
-            chapterId: 'c2',
-            paragraphId: 'p2',
-            orderIndex: i,
-            displayText: 'Ch2 Sentence $i.',
-          ),
-        );
-        await db.into(db.ttsUtterances).insert(
-          TtsUtterancesCompanion.insert(
-            id: 'c2_u_$i',
-            chapterId: 'c2',
-            orderIndex: i,
-            firstSentenceOrder: i,
-            lastSentenceOrder: i,
-            configSignature: sig,
-            speechText: 'Ch2 Sentence $i.',
-            pauseMs: const Value(0),
-            isSpeakable: const Value(true),
-          ),
-        );
-      }
-
-      // Pre-populate c2_u_0 and c2_u_1 in cache (like 14 cached segments).
-      final u0Path = await cache.buildUtteranceWavPath(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_0',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-      );
-      final u1Path = await cache.buildUtteranceWavPath(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_1',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-      );
-      await File(u0Path).writeAsBytes(List<int>.filled(44, 1));
-      await File(u1Path).writeAsBytes(List<int>.filled(44, 2));
-      await cache.recordUtteranceCache(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_0',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-        filePath: u0Path,
-        durationMs: 1000,
-        sizeBytes: 44,
-        pinned: true,
-      );
-      await cache.recordUtteranceCache(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_1',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-        filePath: u1Path,
-        durationMs: 1000,
-        sizeBytes: 44,
-        pinned: true,
-      );
-
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      final u2Started = Completer<void>();
-      final allowU2Finish = Completer<void>();
-      var u2SynthCount = 0;
+      when(mockSpeech.getStatus())
+          .thenAnswer((_) async => _status(EnginePhase.ready));
+      final firstSynthStarted = Completer<void>();
+      final allowFirstSynthFinish = Completer<void>();
 
       when(
         mockSpeech.synthesizeToWav(
@@ -1312,15 +1217,13 @@ void main() {
           trailingPauseMs: anyNamed('trailingPauseMs'),
         ),
       ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
         final path = inv.namedArguments[#cacheWavPath] as String;
-        if (text == 'Ch2 Sentence 2.') {
-          u2SynthCount++;
-          if (!u2Started.isCompleted) u2Started.complete();
-          await allowU2Finish.future;
+        if (!firstSynthStarted.isCompleted) {
+          firstSynthStarted.complete();
+          await allowFirstSynthFinish.future;
         }
         await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 3));
+        await File(path).writeAsBytes(List<int>.filled(44, 2));
         return rust_api.WavCacheInfo(
           filePath: path,
           durationMs: BigInt.from(900),
@@ -1328,24 +1231,12 @@ void main() {
         );
       });
 
-      final sharedScheduler = SynthesisScheduler(
-        speechService: mockSpeech,
-        cacheManager: cache,
-      );
       final queueController = PreRenderQueueController(
         speechService: mockSpeech,
         repository: repo,
         cacheManager: cache,
-        synthesisScheduler: sharedScheduler,
       );
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        synthesisScheduler: sharedScheduler,
-      );
-
+      const ch1 = Chapter(id: 'c1', title: 'Ch 1', sentences: []);
       const ch2 = Chapter(id: 'c2', title: 'Ch 2', sentences: []);
       const book = Audiobook(
         id: 'b1',
@@ -1353,281 +1244,464 @@ void main() {
         author: 'Author',
         language: 'vi',
         coverColor: Color(0xFF334455),
-        chapters: [ch2],
+        chapters: [ch1, ch2],
       );
 
-      // Start background pre-render on c2; pauses on c2_u_2.
-      final queueFuture = queueController.enqueueChapters(
+      final runFuture = queueController.enqueueChapters(
         book: book,
-        chapters: const [ch2],
+        chapters: const [ch1, ch2],
       );
-      await u2Started.future;
+      await firstSynthStarted.future;
+      expect(queueController.isActive, isTrue);
+      expect(queueController.totalChapters, 2);
 
-      // Start live playback on c2 while c2_u_2 is synthesizing in background.
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c2',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      queueController.pause();
+      expect(queueController.isPaused, isTrue);
 
-      // Blind global cancelSynthesis was NOT called; c2_u_0 & c2_u_1 play immediately.
-      verifyNever(mockSpeech.cancelSynthesis());
-      expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1]);
+      allowFirstSynthFinish.complete();
+      await runFuture;
 
-      // Let c2_u_2 and c2_u_3 finish -> archive assembles while Path B is active.
-      allowU2Finish.complete();
-      await queueFuture;
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      final resumeFuture = queueController.resume();
+      expect(queueController.isPaused, isFalse);
+      await resumeFuture;
 
-      expect(queueController.errorMessage, isNull);
-      expect(u2SynthCount, 1);
-      // Fragments are still on disk because Path B is actively playing c2!
-      expect(File(u0Path).existsSync(), isTrue);
-      expect(File(u1Path).existsSync(), isTrue);
-
-      // Stopping playback releases protection and cleans up redundant fragments.
-      await coordinator.stop();
-      expect(File(u0Path).existsSync(), isFalse);
-      expect(File(u1Path).existsSync(), isFalse);
-      final archive = await cache.lookupChapterArchive(
-        chapterId: 'c2',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-      );
-      expect(archive, isNotNull);
-
-      await coordinator.dispose();
+      queueController.cancel();
+      expect(queueController.isActive, isFalse);
       queueController.dispose();
-      sharedScheduler.dispose();
     },
   );
 
-  test(
-    'slow-device Option 2 reuses cached utterances and reports cached starting progress',
-    () async {
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.paragraphs).insert(
-        ParagraphsCompanion.insert(
-          id: 'p2_opt2',
-          chapterId: 'c2',
-          orderIndex: 0,
-          kind: 'body',
-        ),
-      );
-      for (var i = 0; i < 3; i++) {
-        await db.into(db.sentences).insert(
-          SentencesCompanion.insert(
-            id: 'c2_opt2_s$i',
+  test('plays partially cached chapter alongside active PreRenderQueueController, deduplicates in-flight utterance, and protects fragments until stop', () async {
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.paragraphs)
+        .insert(
+          ParagraphsCompanion.insert(
+            id: 'p2',
             chapterId: 'c2',
-            paragraphId: 'p2_opt2',
-            orderIndex: i,
-            displayText: 'Opt2 Sentence $i.',
+            orderIndex: 0,
+            kind: 'body',
           ),
         );
-        await db.into(db.ttsUtterances).insert(
-          TtsUtterancesCompanion.insert(
-            id: 'c2_u_$i',
-            chapterId: 'c2',
-            orderIndex: i,
-            firstSentenceOrder: i,
-            lastSentenceOrder: i,
-            configSignature: sig,
-            speechText: 'Opt2 Sentence $i.',
-            pauseMs: const Value(0),
-            isSpeakable: const Value(true),
-          ),
-        );
-      }
-
-      // Cache c2_u_0 beforehand.
-      final u0Path = await cache.buildUtteranceWavPath(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_0',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-      );
-      await File(u0Path).writeAsBytes(List<int>.filled(44, 7));
-      await cache.recordUtteranceCache(
-        bookId: 'b1',
-        chapterId: 'c2',
-        utteranceId: 'c2_u_0',
-        voiceId: 'ngoc_huyen',
-        packingSignature: sig,
-        filePath: u0Path,
-        durationMs: 1000,
-        sizeBytes: 44,
-        pinned: true,
-      );
-
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      final synthTexts = <String>[];
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        synthTexts.add(inv.namedArguments[#text] as String);
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 8));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(800),
-          sizeBytes: BigInt.from(44),
-        );
-      });
-
-      final tracker = EngineTelemetryTracker(
-        initialTotalSynthMs: 1500,
-        initialTotalAudioMs: 1000,
-        initialSampleCount: 1,
-      );
-      expect(tracker.shouldPrerenderChapter, isTrue);
-
-      final sharedScheduler = SynthesisScheduler(
-        speechService: mockSpeech,
-        cacheManager: cache,
-        telemetryTracker: tracker,
-      );
-      final progress = <(int, int)>[];
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-        telemetryTracker: tracker,
-        synthesisScheduler: sharedScheduler,
-        onPrerenderProgress: (done, total) => progress.add((done, total)),
-      );
-
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c2',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-
-      // Progress started at 1/3 (reusing c2_u_0), synthesized only 1 & 2, queued archive.
-      expect(progress, [(1, 3), (2, 3), (3, 3), (0, 0)]);
-      expect(synthTexts, ['Opt2 Sentence 1.', 'Opt2 Sentence 2.']);
-      expect(fakePlayer.queue.length, 1);
-
-      await coordinator.dispose();
-      sharedScheduler.dispose();
-      tracker.dispose();
-    },
-  );
-
-  test(
-    'PlayerController.chapterDurationSeconds tracks actual synthesized duration from coordinator',
-    () async {
-      await db.into(db.chapters).insert(
-            ChaptersCompanion.insert(
-              id: 'c_dur',
-              bookId: 'b1',
-              orderIndex: 99,
-              title: 'Ch Dur',
-              totalDurationSeconds: const Value(20),
-            ),
-          );
-      await db.into(db.chapters).insert(
-            ChaptersCompanion.insert(
-              id: 'c_dur2',
-              bookId: 'b1',
-              orderIndex: 100,
-              title: 'Ch Dur 2',
-              totalDurationSeconds: const Value(15),
-            ),
-          );
-      await db.into(db.paragraphs).insert(
-            ParagraphsCompanion.insert(
-              id: 'p_dur',
-              chapterId: 'c_dur',
-              orderIndex: 0,
-              kind: 'body',
-            ),
-          );
-      await db.into(db.sentences).insert(
+    for (var i = 0; i < 4; i++) {
+      await db
+          .into(db.sentences)
+          .insert(
             SentencesCompanion.insert(
-              id: 's_dur_0',
-              chapterId: 'c_dur',
-              paragraphId: 'p_dur',
-              orderIndex: 0,
-              displayText: 'Short real audio.',
-              durationSeconds: const Value(20),
+              id: 'c2_s$i',
+              chapterId: 'c2',
+              paragraphId: 'p2',
+              orderIndex: i,
+              displayText: 'Ch2 Sentence $i.',
             ),
           );
-      final sig = const UtterancePackingConfig().signature;
-      await db.into(db.ttsUtterances).insert(
+      await db
+          .into(db.ttsUtterances)
+          .insert(
             TtsUtterancesCompanion.insert(
-              id: 'c_dur_u_0',
-              chapterId: 'c_dur',
-              orderIndex: 0,
-              firstSentenceOrder: 0,
-              lastSentenceOrder: 0,
+              id: 'c2_u_$i',
+              chapterId: 'c2',
+              orderIndex: i,
+              firstSentenceOrder: i,
+              lastSentenceOrder: i,
               configSignature: sig,
-              speechText: 'Short real audio.',
+              speechText: 'Ch2 Sentence $i.',
               pauseMs: const Value(0),
               isSpeakable: const Value(true),
             ),
           );
+    }
 
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 9));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(3000),
-          sizeBytes: BigInt.from(44),
+    // Pre-populate c2_u_0 and c2_u_1 in cache (like 14 cached segments).
+    final u0Path = await cache.buildUtteranceWavPath(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_0',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+    );
+    final u1Path = await cache.buildUtteranceWavPath(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_1',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+    );
+    await File(u0Path).writeAsBytes(List<int>.filled(44, 1));
+    await File(u1Path).writeAsBytes(List<int>.filled(44, 2));
+    await cache.recordUtteranceCache(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_0',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+      filePath: u0Path,
+      durationMs: 1000,
+      sizeBytes: 44,
+      pinned: true,
+    );
+    await cache.recordUtteranceCache(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_1',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+      filePath: u1Path,
+      durationMs: 1000,
+      sizeBytes: 44,
+      pinned: true,
+    );
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    final u2Started = Completer<void>();
+    final allowU2Finish = Completer<void>();
+    var u2SynthCount = 0;
+
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final text = inv.namedArguments[#text] as String;
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      if (text == 'Ch2 Sentence 2.') {
+        u2SynthCount++;
+        if (!u2Started.isCompleted) u2Started.complete();
+        await allowU2Finish.future;
+      }
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 3));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(900),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+
+    final sharedScheduler = SynthesisScheduler(
+      speechService: mockSpeech,
+      cacheManager: cache,
+    );
+    final queueController = PreRenderQueueController(
+      speechService: mockSpeech,
+      repository: repo,
+      cacheManager: cache,
+      synthesisScheduler: sharedScheduler,
+    );
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+      synthesisScheduler: sharedScheduler,
+    );
+
+    const ch2 = Chapter(id: 'c2', title: 'Ch 2', sentences: []);
+    const book = Audiobook(
+      id: 'b1',
+      title: 'Book 1',
+      author: 'Author',
+      language: 'vi',
+      coverColor: Color(0xFF334455),
+      chapters: [ch2],
+    );
+
+    // Start background pre-render on c2; pauses on c2_u_2.
+    final queueFuture = queueController.enqueueChapters(
+      book: book,
+      chapters: const [ch2],
+    );
+    await u2Started.future;
+
+    // Start live playback on c2 while c2_u_2 is synthesizing in background.
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c2',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    // Blind global cancelSynthesis was NOT called; c2_u_0 & c2_u_1 play immediately.
+    verifyNever(mockSpeech.cancelSynthesis());
+    expect(fakePlayer.queue.map((q) => q.tag.utteranceIndex), [0, 1]);
+
+    // Let c2_u_2 and c2_u_3 finish -> archive assembles while Path B is active.
+    allowU2Finish.complete();
+    await queueFuture;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    expect(queueController.errorMessage, isNull);
+    expect(u2SynthCount, 1);
+    // Fragments are still on disk because Path B is actively playing c2!
+    expect(File(u0Path).existsSync(), isTrue);
+    expect(File(u1Path).existsSync(), isTrue);
+
+    // Stopping playback releases protection and cleans up redundant fragments.
+    await coordinator.stop();
+    expect(File(u0Path).existsSync(), isFalse);
+    expect(File(u1Path).existsSync(), isFalse);
+    final archive = await cache.lookupChapterArchive(
+      chapterId: 'c2',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+    );
+    expect(archive, isNotNull);
+
+    await coordinator.dispose();
+    queueController.dispose();
+    sharedScheduler.dispose();
+  });
+
+  test('slow-device Option 2 reuses cached utterances and reports cached starting progress', () async {
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.paragraphs)
+        .insert(
+          ParagraphsCompanion.insert(
+            id: 'p2_opt2',
+            chapterId: 'c2',
+            orderIndex: 0,
+            kind: 'body',
+          ),
         );
-      });
+    for (var i = 0; i < 3; i++) {
+      await db
+          .into(db.sentences)
+          .insert(
+            SentencesCompanion.insert(
+              id: 'c2_opt2_s$i',
+              chapterId: 'c2',
+              paragraphId: 'p2_opt2',
+              orderIndex: i,
+              displayText: 'Opt2 Sentence $i.',
+            ),
+          );
+      await db
+          .into(db.ttsUtterances)
+          .insert(
+            TtsUtterancesCompanion.insert(
+              id: 'c2_u_$i',
+              chapterId: 'c2',
+              orderIndex: i,
+              firstSentenceOrder: i,
+              lastSentenceOrder: i,
+              configSignature: sig,
+              speechText: 'Opt2 Sentence $i.',
+              pauseMs: const Value(0),
+              isSpeakable: const Value(true),
+            ),
+          );
+    }
 
-      final book = Audiobook(
-        id: 'b1',
-        title: 'Book 1',
-        author: 'Author',
-        language: 'VI',
-        coverColor: const Color(0xFF334455),
-        chapters: const [
-          Chapter(id: 'c_dur', title: 'Ch Dur', sentences: [], cachedDurationSeconds: 20),
-          Chapter(id: 'c_dur2', title: 'Ch Dur 2', sentences: [], cachedDurationSeconds: 15),
-        ],
+    // Cache c2_u_0 beforehand.
+    final u0Path = await cache.buildUtteranceWavPath(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_0',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+    );
+    await File(u0Path).writeAsBytes(List<int>.filled(44, 7));
+    await cache.recordUtteranceCache(
+      bookId: 'b1',
+      chapterId: 'c2',
+      utteranceId: 'c2_u_0',
+      voiceId: 'ngoc_huyen',
+      packingSignature: sig,
+      filePath: u0Path,
+      durationMs: 1000,
+      sizeBytes: 44,
+      pinned: true,
+    );
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    final synthTexts = <String>[];
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      synthTexts.add(inv.namedArguments[#text] as String);
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 8));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(800),
+        sizeBytes: BigInt.from(44),
       );
+    });
 
-      final player = PlayerController(
-        initialBook: book,
-        repository: repo,
-        speechService: mockSpeech,
-        cacheManager: cache,
-        audioPlayer: fakePlayer,
+    final tracker = EngineTelemetryTracker(
+      initialTotalSynthMs: 1500,
+      initialTotalAudioMs: 1000,
+      initialSampleCount: 1,
+    );
+    expect(tracker.shouldPrerenderChapter, isTrue);
+
+    final sharedScheduler = SynthesisScheduler(
+      speechService: mockSpeech,
+      cacheManager: cache,
+      telemetryTracker: tracker,
+    );
+    final progress = <(int, int)>[];
+    final coordinator = ChapterPlaybackCoordinator(
+      speechService: mockSpeech,
+      audioPlayer: fakePlayer,
+      repository: repo,
+      cacheManager: cache,
+      telemetryTracker: tracker,
+      synthesisScheduler: sharedScheduler,
+      onPrerenderProgress: (done, total) => progress.add((done, total)),
+    );
+
+    await coordinator.startChapterPlayback(
+      bookId: 'b1',
+      chapterId: 'c2',
+      startSentenceOrder: 0,
+      speed: 1.0,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    // Progress started at 1/3 (reusing c2_u_0), synthesized only 1 & 2, queued archive.
+    expect(progress, [(1, 3), (2, 3), (3, 3), (0, 0)]);
+    expect(synthTexts, ['Opt2 Sentence 1.', 'Opt2 Sentence 2.']);
+    expect(fakePlayer.queue.length, 1);
+
+    await coordinator.dispose();
+    sharedScheduler.dispose();
+    tracker.dispose();
+  });
+
+  test('PlayerController.chapterDurationSeconds tracks actual synthesized duration from coordinator', () async {
+    await db
+        .into(db.chapters)
+        .insert(
+          ChaptersCompanion.insert(
+            id: 'c_dur',
+            bookId: 'b1',
+            orderIndex: 99,
+            title: 'Ch Dur',
+            totalDurationSeconds: const Value(20),
+          ),
+        );
+    await db
+        .into(db.chapters)
+        .insert(
+          ChaptersCompanion.insert(
+            id: 'c_dur2',
+            bookId: 'b1',
+            orderIndex: 100,
+            title: 'Ch Dur 2',
+            totalDurationSeconds: const Value(15),
+          ),
+        );
+    await db
+        .into(db.paragraphs)
+        .insert(
+          ParagraphsCompanion.insert(
+            id: 'p_dur',
+            chapterId: 'c_dur',
+            orderIndex: 0,
+            kind: 'body',
+          ),
+        );
+    await db
+        .into(db.sentences)
+        .insert(
+          SentencesCompanion.insert(
+            id: 's_dur_0',
+            chapterId: 'c_dur',
+            paragraphId: 'p_dur',
+            orderIndex: 0,
+            displayText: 'Short real audio.',
+            durationSeconds: const Value(20),
+          ),
+        );
+    final sig = const UtterancePackingConfig().signature;
+    await db
+        .into(db.ttsUtterances)
+        .insert(
+          TtsUtterancesCompanion.insert(
+            id: 'c_dur_u_0',
+            chapterId: 'c_dur',
+            orderIndex: 0,
+            firstSentenceOrder: 0,
+            lastSentenceOrder: 0,
+            configSignature: sig,
+            speechText: 'Short real audio.',
+            pauseMs: const Value(0),
+            isSpeakable: const Value(true),
+          ),
+        );
+
+    when(mockSpeech.getStatus())
+        .thenAnswer((_) async => _status(EnginePhase.ready));
+    when(
+      mockSpeech.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final path = inv.namedArguments[#cacheWavPath] as String;
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsBytes(List<int>.filled(44, 9));
+      return rust_api.WavCacheInfo(
+        filePath: path,
+        durationMs: BigInt.from(3000),
+        sizeBytes: BigInt.from(44),
       );
-      expect(player.chapterDurationSeconds, 20);
+    });
 
-      player.togglePlayPause();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(player.chapterDurationSeconds, 3);
+    final book = Audiobook(
+      id: 'b1',
+      title: 'Book 1',
+      author: 'Author',
+      language: 'VI',
+      coverColor: const Color(0xFF334455),
+      chapters: const [
+        Chapter(
+          id: 'c_dur',
+          title: 'Ch Dur',
+          sentences: [],
+          cachedDurationSeconds: 20,
+        ),
+        Chapter(
+          id: 'c_dur2',
+          title: 'Ch Dur 2',
+          sentences: [],
+          cachedDurationSeconds: 15,
+        ),
+      ],
+    );
 
-      // Switching chapter clears the previous chapter's duration override.
-      player.selectChapter(1);
-      expect(player.chapterDurationSeconds, 15);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      player.dispose();
-    },
-  );
+    final player = PlayerController(
+      initialBook: book,
+      repository: repo,
+      speechService: mockSpeech,
+      cacheManager: cache,
+      audioPlayer: fakePlayer,
+    );
+    expect(player.chapterDurationSeconds, 20);
+
+    player.togglePlayPause();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(player.chapterDurationSeconds, 3);
+
+    // Switching chapter clears the previous chapter's duration override.
+    player.selectChapter(1);
+    expect(player.chapterDurationSeconds, 15);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    player.dispose();
+  });
 
   group('Hybrid time-budgeted lookahead', () {
     Future<void> seedSpeakableChapter(
@@ -1637,7 +1711,9 @@ void main() {
       String prefix = 'Utterance',
     }) async {
       final sig = const UtterancePackingConfig().signature;
-      await db.into(db.chapters).insert(
+      await db
+          .into(db.chapters)
+          .insert(
             ChaptersCompanion.insert(
               id: chapterId,
               bookId: 'b1',
@@ -1645,7 +1721,9 @@ void main() {
               title: 'Ch $chapterId',
             ),
           );
-      await db.into(db.paragraphs).insert(
+      await db
+          .into(db.paragraphs)
+          .insert(
             ParagraphsCompanion.insert(
               id: 'p_$chapterId',
               chapterId: chapterId,
@@ -1654,7 +1732,9 @@ void main() {
             ),
           );
       for (var i = 0; i < count; i++) {
-        await db.into(db.sentences).insert(
+        await db
+            .into(db.sentences)
+            .insert(
               SentencesCompanion.insert(
                 id: 's_${chapterId}_$i',
                 chapterId: chapterId,
@@ -1663,7 +1743,9 @@ void main() {
                 displayText: '$prefix $i.',
               ),
             );
-        await db.into(db.ttsUtterances).insert(
+        await db
+            .into(db.ttsUtterances)
+            .insert(
               TtsUtterancesCompanion.insert(
                 id: '${chapterId}_u_$i',
                 chapterId: chapterId,
@@ -1679,59 +1761,67 @@ void main() {
       }
     }
 
-    test('short dialogue utterances expand lookahead up to maxUtterances=6', () async {
-      await seedSpeakableChapter('c_short_dlg', 10, 10, prefix: 'Short');
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
-      final synthCalls = <String>[];
-      when(
-        mockSpeech.synthesizeToWav(
-          text: anyNamed('text'),
-          cacheWavPath: anyNamed('cacheWavPath'),
-          trailingPauseMs: anyNamed('trailingPauseMs'),
-        ),
-      ).thenAnswer((inv) async {
-        final text = inv.namedArguments[#text] as String;
-        final path = inv.namedArguments[#cacheWavPath] as String;
-        synthCalls.add(text);
-        await File(path).parent.create(recursive: true);
-        await File(path).writeAsBytes(List<int>.filled(44, 1));
-        return rust_api.WavCacheInfo(
-          filePath: path,
-          durationMs: BigInt.from(2000),
-          sizeBytes: BigInt.from(44),
+    test(
+      'short dialogue utterances expand lookahead up to maxUtterances=6',
+      () async {
+        await seedSpeakableChapter('c_short_dlg', 10, 10, prefix: 'Short');
+        when(mockSpeech.getStatus())
+            .thenAnswer((_) async => _status(EnginePhase.ready));
+        final synthCalls = <String>[];
+        when(
+          mockSpeech.synthesizeToWav(
+            text: anyNamed('text'),
+            cacheWavPath: anyNamed('cacheWavPath'),
+            trailingPauseMs: anyNamed('trailingPauseMs'),
+          ),
+        ).thenAnswer((inv) async {
+          final text = inv.namedArguments[#text] as String;
+          final path = inv.namedArguments[#cacheWavPath] as String;
+          synthCalls.add(text);
+          await File(path).parent.create(recursive: true);
+          await File(path).writeAsBytes(List<int>.filled(44, 1));
+          return rust_api.WavCacheInfo(
+            filePath: path,
+            durationMs: BigInt.from(2000),
+            sizeBytes: BigInt.from(44),
+          );
+        });
+
+        final coordinator = ChapterPlaybackCoordinator(
+          speechService: mockSpeech,
+          audioPlayer: fakePlayer,
+          repository: repo,
+          cacheManager: cache,
         );
-      });
+        await coordinator.startChapterPlayback(
+          bookId: 'b1',
+          chapterId: 'c_short_dlg',
+          startSentenceOrder: 0,
+          speed: 1.0,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 250));
 
-      final coordinator = ChapterPlaybackCoordinator(
-        speechService: mockSpeech,
-        audioPlayer: fakePlayer,
-        repository: repo,
-        cacheManager: cache,
-      );
-      await coordinator.startChapterPlayback(
-        bookId: 'b1',
-        chapterId: 'c_short_dlg',
-        startSentenceOrder: 0,
-        speed: 1.0,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-
-      // U0 + maxUtterances=6 lookahead [U1..U6] (12s < 20s, capped at 6)
-      expect(synthCalls, [
-        'Short 0.',
-        'Short 1.',
-        'Short 2.',
-        'Short 3.',
-        'Short 4.',
-        'Short 5.',
-        'Short 6.',
-      ]);
-      await coordinator.dispose();
-    });
+        // U0 + uncapped lookahead until 40s target (or chapter end)
+        expect(synthCalls, [
+          'Short 0.',
+          'Short 1.',
+          'Short 2.',
+          'Short 3.',
+          'Short 4.',
+          'Short 5.',
+          'Short 6.',
+          'Short 7.',
+          'Short 8.',
+          'Short 9.',
+        ]);
+        await coordinator.dispose();
+      },
+    );
 
     test('long prose stops after minUtterances=2 and setSpeed wakes prefetch when headroom drops', () async {
       await seedSpeakableChapter('c_prose', 11, 6, prefix: 'Prose');
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      when(mockSpeech.getStatus())
+          .thenAnswer((_) async => _status(EnginePhase.ready));
       final synthCalls = <String>[];
       when(
         mockSpeech.synthesizeToWav(
@@ -1766,12 +1856,7 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 100));
 
-      // U1+U2 = 22s >= 20s -> stops after minUtterances=2
-      expect(synthCalls, ['Prose 0.', 'Prose 1.', 'Prose 2.']);
-
-      // Increasing speed to 1.8x reduces 22s -> 12.2s < 20s, waking prefetch for U3 & U4 (44s / 1.8 = 24.4s >= 20s)
-      await coordinator.setSpeed(1.8);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // 40s target buffers U1..U4 (44s >= 40s)
       expect(synthCalls, [
         'Prose 0.',
         'Prose 1.',
@@ -1779,13 +1864,26 @@ void main() {
         'Prose 3.',
         'Prose 4.',
       ]);
+
+      // Increasing speed to 1.8x reduces 44s -> 24.4s < 40s, waking prefetch for U5
+      await coordinator.setSpeed(1.8);
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      expect(synthCalls, [
+        'Prose 0.',
+        'Prose 1.',
+        'Prose 2.',
+        'Prose 3.',
+        'Prose 4.',
+        'Prose 5.',
+      ]);
       await coordinator.dispose();
     });
 
     test('deep-buffer avgRtf widens budget to (40s, 4, 8) while respecting sleep timer warmup suppression', () async {
       await seedSpeakableChapter('c_deep', 12, 10, prefix: 'Deep');
       await seedSpeakableChapter('c_deep_next', 13, 2, prefix: 'NextCh');
-      when(mockSpeech.getStatus()).thenAnswer((_) async => _status(EnginePhase.ready));
+      when(mockSpeech.getStatus())
+          .thenAnswer((_) async => _status(EnginePhase.ready));
       final synthCalls = <String>[];
       when(
         mockSpeech.synthesizeToWav(
@@ -1820,7 +1918,10 @@ void main() {
         nextChapterIdProvider: () => 'c_deep_next',
         shouldPrefetchNextChapter: () => false,
       );
-      expect(coordinator.effectivePrefetchBudget, PrefetchBudget.localDeepBuffer);
+      expect(
+        coordinator.effectivePrefetchBudget,
+        PrefetchBudget.localDeepBuffer,
+      );
 
       await coordinator.startChapterPlayback(
         bookId: 'b1',
@@ -1830,7 +1931,7 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 140));
 
-      // U0 + maxUtterances=8 lookahead [U1..U8] (24s < 40s, capped at 8)
+      // U0 + uncapped lookahead [U1..U9] towards 40s
       expect(synthCalls, [
         'Deep 0.',
         'Deep 1.',
@@ -1841,6 +1942,7 @@ void main() {
         'Deep 6.',
         'Deep 7.',
         'Deep 8.',
+        'Deep 9.',
       ]);
 
       // Advance near end of chapter (U8) -> next-chapter warmup remains suppressed

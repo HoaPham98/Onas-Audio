@@ -28,7 +28,7 @@ class PrefetchBudget {
   int get targetRealMs => targetRealSeconds * 1000;
 
   static const PrefetchBudget localNormal = PrefetchBudget(
-    targetRealSeconds: 20,
+    targetRealSeconds: 40,
     minUtterances: 2,
     maxUtterances: 6,
   );
@@ -64,7 +64,12 @@ class EngineTelemetryTracker extends ChangeNotifier {
     double? initialLastTtfaMs,
     String? initialActiveBackend,
     Future<void> Function(PlaybackSynthesisPolicy)? onPolicyChanged,
-    Future<void> Function(int synthMs, int audioMs, int samples, double? ttfaMs)?
+    Future<void> Function(
+      int synthMs,
+      int audioMs,
+      int samples,
+      double? ttfaMs,
+    )?
     onTotalsChanged,
   }) : _policy = initialPolicy,
        _totalSynthMs = initialTotalSynthMs < 0 ? 0 : initialTotalSynthMs,

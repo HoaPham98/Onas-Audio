@@ -670,6 +670,15 @@ class AudiobookRepository {
         );
   }
 
+  Future<void> updateChapterDurationSeconds({
+    required String chapterId,
+    required int durationSeconds,
+  }) async {
+    if (durationSeconds <= 0) return;
+    await (_db.update(_db.chapters)..where((t) => t.id.equals(chapterId)))
+        .write(ChaptersCompanion(totalDurationSeconds: Value(durationSeconds)));
+  }
+
   Future<void> _insertUtterancesBatch(
     String chapterId,
     String signature,

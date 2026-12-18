@@ -17,8 +17,7 @@ class LibraryController extends ChangeNotifier {
     AudiobookRepository? repository,
   }) : _repository = repository,
        _books = List<Audiobook>.of(
-         initialBooks ??
-             (repository == null ? buildSampleLibrary() : const []),
+         initialBooks ?? (repository == null ? buildSampleLibrary() : const []),
        ) {
     if (_repository != null) {
       _sub = _repository.watchBooks().listen((rows) {
@@ -159,10 +158,7 @@ class LibraryController extends ChangeNotifier {
   }
 
   /// Adds an in-memory sample book (used by unit tests and offline fallback).
-  Audiobook importSampleEpub({
-    required String title,
-    required String author,
-  }) {
+  Audiobook importSampleEpub({required String title, required String author}) {
     final book = Audiobook(
       id: 'imported-${_books.length + 1}',
       title: title,
@@ -187,6 +183,33 @@ class LibraryController extends ChangeNotifier {
     _books.insert(0, book);
     notifyListeners();
     return book;
+  }
+
+  void updateChapterDuration({
+    required String bookId,
+    required String chapterId,
+    required int durationSeconds,
+  }) {
+    if (durationSeconds <= 0) return;
+    final bookIdx = _books.indexWhere((b) => b.id == bookId);
+    if (bookIdx < 0) return;
+    final book = _books[bookIdx];
+    var changed = false;
+    final updatedChapters = book.chapters
+        .map((ch) {
+          if (ch.id != chapterId) return ch;
+          changed = true;
+          return Chapter(
+            id: ch.id,
+            title: ch.title,
+            sentences: const [],
+            cachedDurationSeconds: durationSeconds,
+          );
+        })
+        .toList(growable: false);
+    if (!changed) return;
+    _books[bookIdx] = book.copyWith(chapters: updatedChapters);
+    notifyListeners();
   }
 
   @override
