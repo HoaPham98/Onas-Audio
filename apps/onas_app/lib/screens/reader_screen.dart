@@ -420,13 +420,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
         book: book,
         chapter: chapter,
       );
+      final isDesktopWide =
+          !widget.spec.isMediumPortrait && widget.spec.width >= 1200;
       return OnasTwoPane(
         spec: widget.spec,
-        startPaneFraction: 0.60,
+        startPaneFraction: isDesktopWide ? 0.74 : 0.62,
         minStartPaneWidth: 420,
-        maxStartPaneWidth: 780,
+        maxStartPaneWidth: math.max(420.0, widget.spec.width - 420.0),
         // Medium two-pane dock needs room for the 264dp-wide audio controls.
-        minEndPaneWidth: widget.spec.isMediumPortrait ? 340 : 200,
+        minEndPaneWidth: widget.spec.isMediumPortrait ? 340 : 320,
         startPane: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: ClipRRect(
@@ -1512,6 +1514,54 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                   ),
                 ),
               );
+              final resumeAutoScrollBtn = _autoScrollPaused
+                  ? Semantics(
+                      liveRegion: true,
+                      button: true,
+                      label: 'Quay lại câu đang phát',
+                      child: compactToolbar
+                          ? IconButton(
+                              key: const Key('ereaderResumeAutoScrollBtn'),
+                              tooltip: 'Quay lại câu đang phát',
+                              onPressed: () {
+                                setState(() => _autoScrollPaused = false);
+                                _scheduleScrollToActive();
+                              },
+                              color: accentColor,
+                              icon: const Icon(Icons.my_location_rounded),
+                            )
+                          : TextButton.icon(
+                              key: const Key('ereaderResumeAutoScrollBtn'),
+                              onPressed: () {
+                                setState(() => _autoScrollPaused = false);
+                                _scheduleScrollToActive();
+                              },
+                              style: TextButton.styleFrom(
+                                foregroundColor: accentColor,
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.my_location_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                'Quay lại câu đang phát',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: OnasFontResolver.ui(
+                                  widget.fontFamily,
+                                  base: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                    )
+                  : null;
               if (compactToolbar) {
                 return Row(
                   children: [
@@ -1523,6 +1573,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                         color: fgColor,
                         icon: const Icon(Icons.list_rounded),
                       ),
+                    if (resumeAutoScrollBtn != null) resumeAutoScrollBtn,
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerRight,
@@ -1573,7 +1624,14 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                         ),
                       ),
                     ),
-                  const Spacer(),
+                  if (resumeAutoScrollBtn != null && widget.showTocButton)
+                    const SizedBox(width: 4),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: resumeAutoScrollBtn ?? const SizedBox.shrink(),
+                    ),
+                  ),
                   audioBtn,
                   const SizedBox(width: 8),
                   contrastBtn,
@@ -1689,7 +1747,10 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                 0.0,
                 collapseExtent,
               );
-              final radius = tokens.readerSheetRadius * (1.0 - t);
+              final radius = ereaderSheetTopRadiusForCollapse(
+                tokens.readerSheetRadius,
+                t,
+              );
               return Stack(
                 children: [
                   Positioned(
@@ -1697,11 +1758,9 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                     right: 16,
                     top: cardTop,
                     bottom: 0,
-                    child: ClipRRect(
-                      key: const Key('ereaderReaderSheetFrame'),
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(radius),
-                      ),
+                    child: EreaderAnimatedSheetClip(
+                      clipKey: const Key('ereaderReaderSheetFrame'),
+                      radius: radius,
                       child: ColoredBox(
                         color: sheetBg,
                         child: const SizedBox.expand(),
@@ -1717,7 +1776,6 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
           order: const NumericFocusOrder(1),
           child: scrollContent,
         ),
-        if (_autoScrollPaused) _buildPausedResumeOverlay(),
       ],
     );
 
@@ -1789,7 +1847,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
               ),
             ),
           ),
-          if (_autoScrollPaused) _buildPausedResumeOverlay(),
+          if (_autoScrollPaused) const SizedBox.shrink(),
         ],
       ),
     );
@@ -2153,11 +2211,11 @@ class _EreaderCompactToolbarDelegate extends SliverPersistentHeaderDelegate {
             final offset = positions.isEmpty ? 0.0 : positions.first.pixels;
             final collapse = collapseExtent <= 0 ? 1.0 : collapseExtent;
             final t = (offset / collapse).clamp(0.0, 1.0);
-            final radius = sheetRadius * (1.0 - t);
+            final radius = ereaderSheetTopRadiusForCollapse(sheetRadius, t);
             final badgeParallax = disableAnimations ? 0.0 : offset * 0.12;
-            return ClipRRect(
-              key: const Key('ereaderCompactToolbarSurface'),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+            return EreaderAnimatedSheetClip(
+              clipKey: const Key('ereaderCompactToolbarSurface'),
+              radius: radius,
               child: ColoredBox(
                 color: backgroundColor,
                 child: Stack(

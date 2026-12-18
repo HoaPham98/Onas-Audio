@@ -610,11 +610,12 @@ void main() {
             0.0,
           );
 
-          // Halfway through the 140dp collapse extent: radius scrubs 28 -> 14
-          // and orb parallax stays within 12% of its 120dp diameter.
+          // Through the first 75% of the 140dp collapse extent (<= 105dp),
+          // the prototype keeps the 28dp radius intact while orb parallax
+          // stays within 12% of its 120dp diameter.
           scrollController.jumpTo(70);
           await tester.pump();
-          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 14.0);
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 28.0);
           final orbDy = tester
               .widget<Transform>(
                 find.byKey(const Key('ereaderHeroOrbParallax')),
@@ -625,9 +626,20 @@ void main() {
           expect(orbDy, greaterThan(0));
           expect(orbDy, lessThanOrEqualTo(120 * 0.12 * 0.5 + 0.5));
 
+          // Delayed radius scrub starts at 75% (105dp) and hits 14 at 87.5%.
+          scrollController.jumpTo(105);
+          await tester.pump();
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 28.0);
+          scrollController.jumpTo(122.5);
+          await tester.pumpAndSettle();
+          expect(
+            _sheetTopRadius(tester, 'ereaderLibraryListSheet'),
+            closeTo(14.0, 0.2),
+          );
+
           // At full collapse (140dp) the sheet docks flush with radius 0.
           scrollController.jumpTo(140);
-          await tester.pump();
+          await tester.pumpAndSettle();
           expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 0.0);
 
           // Further scrolling removes the hero completely from the viewport.
@@ -678,7 +690,7 @@ void main() {
           scrollController.jumpTo(70);
           await tester.pump();
           expect(find.byKey(const Key('ereaderHeroOrbParallax')), findsNothing);
-          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 14.0);
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 28.0);
           expect(tester.takeException(), isNull);
         },
       );

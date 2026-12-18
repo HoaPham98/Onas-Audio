@@ -612,7 +612,8 @@ void main() {
           final scrollController = _readerScrollController(tester);
           scrollController.jumpTo(headerHeight * 0.5);
           await tester.pump();
-          expect(_readerFrameRadius(tester), closeTo(14.0, 0.7));
+          // Prototype delayed scrub: radius stays 28 through the first 75%.
+          expect(_readerFrameRadius(tester), closeTo(28.0, 0.7));
           final badgeTop = tester
               .widget<Positioned>(
                 find.byKey(const Key('ereaderReaderBadgeParallax')),
@@ -623,6 +624,10 @@ void main() {
             badgeTop,
             lessThanOrEqualTo(-12 + headerHeight * 0.12 * 0.5 + 0.5),
           );
+
+          scrollController.jumpTo(headerHeight * 0.875);
+          await tester.pumpAndSettle();
+          expect(_readerFrameRadius(tester), closeTo(14.0, 0.7));
 
           scrollController.jumpTo(headerHeight + 100);
           await tester.pumpAndSettle();
@@ -766,7 +771,7 @@ void main() {
               )
               .top!;
           expect(badgeTop, -12.0);
-          expect(_readerFrameRadius(tester), closeTo(14.0, 0.7));
+          expect(_readerFrameRadius(tester), closeTo(28.0, 0.7));
 
           controller.selectSentence(12);
           await tester.pump();

@@ -817,9 +817,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
       builder: (context, child) {
         final offset = controller.hasClients ? controller.offset : 0.0;
         final t = (offset / _compactHeroCollapseExtent).clamp(0.0, 1.0);
-        final radius = tokens.readerSheetRadius * (1.0 - t);
-        return ClipRRect(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+        final radius = ereaderSheetTopRadiusForCollapse(
+          tokens.readerSheetRadius,
+          t,
+        );
+        return EreaderAnimatedSheetClip(
+          radius: radius,
           child: ColoredBox(color: tokens.readerSheetBg, child: child),
         );
       },

@@ -4,6 +4,54 @@ import 'package:flutter/material.dart';
 
 import '../theme/onas_theme.dart';
 
+/// Prototype-matched Variant A corner radius scrub: keeps the full sheet top
+/// radius through the first 75% of the collapse, then scrubs linearly to 0
+/// over the final 25% so the sheet docks flush below `EreaderTopChrome`.
+double ereaderSheetTopRadiusForCollapse(
+  double sheetRadius,
+  double collapseProgress,
+) {
+  final scrub = ((collapseProgress - 0.75) / 0.25).clamp(0.0, 1.0);
+  return sheetRadius * (1.0 - scrub);
+}
+
+/// Clips the top corners of an E.reader sheet with a smooth 200ms transition
+/// so fast mouse-wheel ticks or flings visibly animate `28dp <-> 0dp`.
+class EreaderAnimatedSheetClip extends StatelessWidget {
+  const EreaderAnimatedSheetClip({
+    super.key,
+    this.clipKey,
+    required this.radius,
+    required this.child,
+  });
+
+  final Key? clipKey;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: radius),
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, animatedRadius, child) {
+        return ClipRRect(
+          key: clipKey,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(animatedRadius),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
 /// Vector-only painter for the signature *E.reader* decorative composition:
 /// a solid coral orb, a thin coral ring, and a white inner arc.
 class EreaderOrbPainter extends CustomPainter {

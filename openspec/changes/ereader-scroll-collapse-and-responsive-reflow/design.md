@@ -22,7 +22,7 @@ See `proposal.md` for motivation and scope. All changes are confined to the Flut
 ### 1. Single `CustomScrollView` + Scroll-Scrubbed Variant A Hero Collapse (Compact Portrait)
 - **Choice**: Replace `Column(hero, Expanded(sheet))` on Compact portrait with a `CustomScrollView` driven by one `ScrollController` (`PageStorageKey` preserved). A `SliverPersistentHeader(pinned: false, floating: false)` or `SliverLayoutBuilder` / `ValueListenableBuilder` computes normalized `t = clamp(offset / heroHeight, 0, 1)`:
   - Cream hero + `EreaderOrb` translate subtly (`<= 12%` parallax) and fade/collapse to `0dp` as `t -> 1`.
-  - Charcoal sheet top corner radius transitions `28dp -> 0dp` as `t -> 1` so it docks flush below `EreaderTopChrome` when fully scrolled.
+  - Charcoal sheet top corner radius keeps `28dp` through `t <= 0.75` and scrubs `28dp -> 0dp` over `t` 0.75–1.0 (matching the prototype HTML delayed radius curve) so it docks flush below `EreaderTopChrome` when fully scrolled; the pinned compact Reader toolbar shares the same `ereaderSheetTopRadiusForCollapse` curve.
   - When `MediaQuery.disableAnimationsOf(context)` is `true`, parallax/scale/fade are skipped (`duration: Duration.zero` / linear clip).
 - **Alternatives Considered**:
   - *Variant B (48dp Morph Sticky Bar)*: Rejected because the user selected Variant A to maximize vertical reading/list area on small phones.
