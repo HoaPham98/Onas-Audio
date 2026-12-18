@@ -6,23 +6,20 @@ import 'package:flutter_soloud/flutter_soloud.dart' as soloud;
 
 import 'audio_player_backend.dart';
 
-typedef SoLoudSpeedApplier =
-    void Function(
-      soloud.AudioSource source,
-      soloud.SoundHandle? handle,
-      double speed,
-    );
+typedef SoLoudSpeedApplier = void Function(
+  soloud.AudioSource source,
+  soloud.SoundHandle? handle,
+  double speed,
+);
 
 /// [AudioPlayerBackend] powered by `flutter_soloud` (`SoLoud` + `miniaudio`)
 /// using 100% local file playback (`loadFile`, zero loopback HTTP proxy) and
 /// `signalsmith-stretch` (`pitchShiftFilter.timeStretch`) for `0.8x-2.0x`
 /// pitch-preserving speech playback with `1.0x` passthrough.
 class SoLoudPlayerBackend implements AudioPlayerBackend {
-  SoLoudPlayerBackend({
-    soloud.SoLoud? engine,
-    SoLoudSpeedApplier? speedApplier,
-  }) : _injectedEngine = engine,
-       _speedApplier = speedApplier;
+  SoLoudPlayerBackend({soloud.SoLoud? engine, SoLoudSpeedApplier? speedApplier})
+    : _injectedEngine = engine,
+      _speedApplier = speedApplier;
 
   final soloud.SoLoud? _injectedEngine;
   final SoLoudSpeedApplier? _speedApplier;
@@ -128,7 +125,9 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
         _loadSourceForIndex(nextIdx).then<void>(
           (_) {},
           onError: (Object err) {
-            debugPrint('[SoLoudPlayerBackend] preload error idx=$nextIdx: $err');
+            debugPrint(
+              '[SoLoudPlayerBackend] preload error idx=$nextIdx: $err',
+            );
           },
         ),
       );
@@ -329,10 +328,7 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     }
     final copyLen = emitLen - offset;
     out.setRange(offset, emitLen, chunk, 0);
-    return (
-      bytes: out,
-      nextRemainder: hasOdd ? chunk[copyLen] : null,
-    );
+    return (bytes: out, nextRemainder: hasOdd ? chunk[copyLen] : null);
   }
 
   Future<void> _onVoiceEndedNaturally(int finishedIndex, int gen) async {
@@ -340,9 +336,6 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     if (_currentIndex != finishedIndex) return;
     _advancingQueue = true;
     try {
-      await _disposeSourceAt(finishedIndex);
-      if (_disposed || gen != _queueGeneration) return;
-
       final nextIdx = finishedIndex + 1;
       if (nextIdx < _queue.length) {
         await _startIndex(
@@ -351,7 +344,10 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
           autoPlay: true,
           gen: gen,
         );
+        unawaited(_disposeSourceAt(finishedIndex));
       } else {
+        await _disposeSourceAt(finishedIndex);
+        if (_disposed || gen != _queueGeneration) return;
         _activeHandle = null;
         _isPlaying = false;
         _isPaused = false;
@@ -368,7 +364,7 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
 
   void _startPollTimer(int gen) {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(milliseconds: 80), (_) {
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 25), (_) {
       if (_disposed || gen != _queueGeneration || !_soloud.isInitialized) {
         return;
       }
@@ -512,7 +508,10 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
     final appendedIdx = _queue.length - 1;
     if (!_soloud.isInitialized) return;
 
-    if (_isCompleted && !_isPaused && _activeHandle == null && !_advancingQueue) {
+    if (_isCompleted &&
+        !_isPaused &&
+        _activeHandle == null &&
+        !_advancingQueue) {
       await _startIndex(
         appendedIdx,
         initialPositionMs: 0,
