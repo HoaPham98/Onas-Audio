@@ -94,9 +94,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     BuildContext context,
     OnasPalette palette,
     Audiobook book,
-    Chapter chapter,
   ) {
     final fontFamily = _themeController.readerFontFamily;
+    final author = normalizeVietnameseNfc(book.author).trim();
     return Padding(
       key: const Key('ereaderReaderCreamHeader'),
       padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
@@ -121,20 +121,22 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  chapter.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OnasFontResolver.ui(
-                    fontFamily,
-                    base: TextStyle(
-                      color: palette.primary,
-                      fontSize: 12,
-                      height: 1.3,
+                if (author.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    author,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: OnasFontResolver.ui(
+                      fontFamily,
+                      base: TextStyle(
+                        color: palette.primary,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -156,6 +158,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     required Audiobook book,
     required Chapter chapter,
     Widget? audioOverlay,
+    Widget? scrollAwayHeader,
+    bool? showTocButton,
   }) {
     return _SentenceReaderPane(
       book: book,
@@ -165,7 +169,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
       activeRangeEnd: widget.controller.activeRangeEnd,
       isPlaying: widget.controller.isPlaying,
       showTocButton:
-          widget.spec.isTabletop || !widget.spec.hasVerticalSplit,
+          showTocButton ??
+          (widget.spec.isTabletop || !widget.spec.hasVerticalSplit),
       viewMode: _themeController.readerViewMode,
       fontFamily: _themeController.readerFontFamily,
       fontSize: _themeController.readerFontSize,
@@ -178,6 +183,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       onToggleAudio: _toggleEreaderAudio,
       onToggleContrast: _toggleEreaderSheetContrast,
       ereaderAudioOverlay: audioOverlay,
+      ereaderScrollAwayHeader: scrollAwayHeader,
     );
   }
 
@@ -272,6 +278,83 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  Widget _buildEreaderShortLandscapeLayout(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required Audiobook book,
+    required Chapter chapter,
+    required Color sheetBg,
+    required ReaderFontFamily fontFamily,
+  }) {
+    final pane = _buildEreaderReaderPane(
+      context,
+      book: book,
+      chapter: chapter,
+      showTocButton: false,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Reserve at least 250dp for the inline scrubber + quick TOC column.
+        final rowWidth = math.max(0.0, constraints.maxWidth - 44.0);
+        final leftWidth = math.min(
+          constraints.maxWidth * 0.58,
+          math.max(240.0, rowWidth - 250.0),
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: leftWidth.clamp(0.0, constraints.maxWidth).toDouble(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(tokens.readerSheetRadius),
+                  child: ColoredBox(color: sheetBg, child: pane),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_ereaderAudioVisible) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: ColoredBox(
+                          color: sheetBg,
+                          child: EreaderInlineAudioBar(
+                            controller: widget.controller,
+                            fontFamily: fontFamily,
+                            lightSheet: _ereaderLightSheet,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Expanded(
+                      child: _ChapterTocList(
+                        book: book,
+                        activeIndex: widget.controller.chapterIndex,
+                        preRenderQueueController:
+                            widget.preRenderQueueController,
+                        onSelect: widget.controller.selectChapter,
+                        ereaderMode: true,
+                        embedded: false,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildEreaderWorkspace(
     BuildContext context,
     OnasPalette palette,
@@ -306,7 +389,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(tokens.readerSheetRadius),
+                    borderRadius: BorderRadius.circular(
+                      tokens.readerSheetRadius,
+                    ),
                     child: ColoredBox(color: sheetBg, child: pane),
                   ),
                 ),
@@ -340,6 +425,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         startPaneFraction: 0.60,
         minStartPaneWidth: 420,
         maxStartPaneWidth: 780,
+        // Medium two-pane dock needs room for the 264dp-wide audio controls.
+        minEndPaneWidth: widget.spec.isMediumPortrait ? 340 : 200,
         startPane: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: ClipRRect(
@@ -353,6 +440,46 @@ class _ReaderScreenState extends State<ReaderScreen> {
       );
     }
 
+    if (widget.spec.isShortLandscape) {
+      return _buildEreaderShortLandscapeLayout(
+        context,
+        palette: palette,
+        tokens: tokens,
+        book: book,
+        chapter: chapter,
+        sheetBg: sheetBg,
+        fontFamily: fontFamily,
+      );
+    }
+
+    if (widget.spec.isCompactPortrait) {
+      final overlay = _ereaderAudioVisible
+          ? EreaderInlineAudioBar(
+              controller: widget.controller,
+              fontFamily: fontFamily,
+              lightSheet: _ereaderLightSheet,
+            )
+          : null;
+      final pane = _buildEreaderReaderPane(
+        context,
+        book: book,
+        chapter: chapter,
+        audioOverlay: overlay,
+        scrollAwayHeader: _buildEreaderCompactHeader(context, palette, book),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: pane),
+          if (_ereaderAudioVisible)
+            EreaderCompactAudioFooter(
+              controller: widget.controller,
+              fontFamily: fontFamily,
+            ),
+        ],
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final short =
@@ -361,6 +488,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ? EreaderInlineAudioBar(
                 controller: widget.controller,
                 fontFamily: fontFamily,
+                lightSheet: _ereaderLightSheet,
               )
             : null;
         final pane = _buildEreaderReaderPane(
@@ -372,8 +500,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!short)
-              _buildEreaderCompactHeader(context, palette, book, chapter),
+            if (!short) _buildEreaderCompactHeader(context, palette, book),
             Expanded(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -414,13 +541,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           );
         }
 
-        return _buildEreaderWorkspace(
-          context,
-          palette,
-          tokens,
-          book,
-          chapter,
-        );
+        return _buildEreaderWorkspace(context, palette, tokens, book, chapter);
       },
     );
   }
@@ -591,54 +712,54 @@ class _ChapterTocList extends StatelessWidget {
         shrinkWrap: embedded,
         physics: embedded ? const NeverScrollableScrollPhysics() : null,
         itemCount: book.chapters.length,
-      itemBuilder: (context, index) {
-        final ch = book.chapters[index];
-        final selected = index == activeIndex;
-        final isCached = queue?.isChapterCached(ch.id) ?? false;
-        return ListTile(
-          minTileHeight: 48,
-          selected: selected,
-          selectedTileColor: palette.accentSoft,
-          leading: Icon(
-            selected
-                ? Icons.play_circle_filled_rounded
-                : Icons.article_outlined,
-            color: selected ? palette.accent : palette.primary,
-          ),
-          title: Text(
-            ch.title,
-            style: TextStyle(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: palette.foreground,
+        itemBuilder: (context, index) {
+          final ch = book.chapters[index];
+          final selected = index == activeIndex;
+          final isCached = queue?.isChapterCached(ch.id) ?? false;
+          return ListTile(
+            minTileHeight: 48,
+            selected: selected,
+            selectedTileColor: palette.accentSoft,
+            leading: Icon(
+              selected
+                  ? Icons.play_circle_filled_rounded
+                  : Icons.article_outlined,
+              color: selected ? palette.accent : palette.primary,
             ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isCached) ...[
-                Icon(
-                  Icons.offline_pin_rounded,
-                  size: 16,
-                  color: palette.accent,
-                  semanticLabel: 'Đã tạo offline',
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                PlayerController.formatDuration(ch.totalDurationSeconds),
-                style:
-                    OnasTheme.tabular(
-                      Theme.of(context).textTheme.labelSmall ??
-                          const TextStyle(fontSize: 11),
-                    ).copyWith(
-                      color: selected ? palette.foreground : palette.primary,
-                    ),
+            title: Text(
+              ch.title,
+              style: TextStyle(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: palette.foreground,
               ),
-            ],
-          ),
-          onTap: () => onSelect(index),
-        );
-      },
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isCached) ...[
+                  Icon(
+                    Icons.offline_pin_rounded,
+                    size: 16,
+                    color: palette.accent,
+                    semanticLabel: 'Đã tạo offline',
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  PlayerController.formatDuration(ch.totalDurationSeconds),
+                  style:
+                      OnasTheme.tabular(
+                        Theme.of(context).textTheme.labelSmall ??
+                            const TextStyle(fontSize: 11),
+                      ).copyWith(
+                        color: selected ? palette.foreground : palette.primary,
+                      ),
+                ),
+              ],
+            ),
+            onTap: () => onSelect(index),
+          );
+        },
       ),
     );
   }
@@ -827,6 +948,16 @@ class _ParagraphBlock {
   final List<Sentence> sentences;
 }
 
+typedef _SheetColors = ({
+  Color titleColor,
+  Color bodyColor,
+  Color mutedColor,
+  Color accentColor,
+  Color hairlineColor,
+  Color highlightBg,
+  Color highlightFg,
+});
+
 class _SentenceReaderPane extends StatefulWidget {
   const _SentenceReaderPane({
     required this.book,
@@ -848,6 +979,7 @@ class _SentenceReaderPane extends StatefulWidget {
     this.onToggleAudio,
     this.onToggleContrast,
     this.ereaderAudioOverlay,
+    this.ereaderScrollAwayHeader,
   });
 
   final Audiobook book;
@@ -869,25 +1001,46 @@ class _SentenceReaderPane extends StatefulWidget {
   final VoidCallback? onToggleAudio;
   final VoidCallback? onToggleContrast;
   final Widget? ereaderAudioOverlay;
+  final Widget? ereaderScrollAwayHeader;
 
   @override
   State<_SentenceReaderPane> createState() => _SentenceReaderPaneState();
 }
 
+final RegExp _headingInvisibleChars = RegExp(
+  r'[\u200B-\u200D\uFEFF\u00AD\u2060]',
+);
+final RegExp _headingWhitespace = RegExp(r'\s+');
+
+String _normalizeChapterHeading(String text) {
+  return normalizeVietnameseNfc(text)
+      .replaceAll(_headingInvisibleChars, '')
+      .replaceAll(_headingWhitespace, ' ')
+      .trim()
+      .toLowerCase();
+}
+
 class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
+  static const double _compactToolbarExtent = 64.0;
+
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _itemKeys = {};
   final Map<int, GlobalKey> _paragraphTextKeys = {};
+  final GlobalKey _headerMeasureKey = GlobalKey();
   late List<_ParagraphBlock> _paragraphs;
+  late String _normalizedChapterTitle;
 
   bool _autoScrollPaused = false;
   bool _programmaticScrolling = false;
+  bool _headerMeasureScheduled = false;
+  double _headerExtent = 54.0;
   int _scrollToken = 0;
 
   @override
   void initState() {
     super.initState();
     _paragraphs = _groupParagraphs(widget.chapter.sentences);
+    _normalizedChapterTitle = _normalizeChapterHeading(widget.chapter.title);
     if (widget.activeRangeStart > 0 || widget.isPlaying) {
       _scheduleScrollToActive(immediate: true);
     }
@@ -897,9 +1050,12 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
   void didUpdateWidget(covariant _SentenceReaderPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     final chapterChanged = widget.chapter.id != oldWidget.chapter.id;
+    final titleChanged = widget.chapter.title != oldWidget.chapter.title;
     if (chapterChanged ||
+        titleChanged ||
         widget.chapter.sentences.length != oldWidget.chapter.sentences.length) {
       _paragraphs = _groupParagraphs(widget.chapter.sentences);
+      _normalizedChapterTitle = _normalizeChapterHeading(widget.chapter.title);
     }
 
     if (chapterChanged) {
@@ -971,6 +1127,25 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
       }
     }
     return (_paragraphs.length - 1).clamp(0, _paragraphs.length);
+  }
+
+  bool _isDuplicateTitleBlock(_ParagraphBlock block) {
+    if (block.kind != 'heading' || _normalizedChapterTitle.isEmpty) {
+      return false;
+    }
+    final text = block.sentences.map((sentence) => sentence.text).join(' ');
+    return _normalizeChapterHeading(text) == _normalizedChapterTitle;
+  }
+
+  bool _isDuplicateTitleSentence(int sentenceIndex) {
+    if (_normalizedChapterTitle.isEmpty) return false;
+    for (final block in _paragraphs) {
+      if (sentenceIndex >= block.startIndex &&
+          sentenceIndex <= block.endIndex) {
+        return _isDuplicateTitleBlock(block);
+      }
+    }
+    return false;
   }
 
   GlobalKey _keyForItem(int itemIndex) =>
@@ -1119,15 +1294,113 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     return true;
   }
 
-  ({
-    Color titleColor,
-    Color bodyColor,
-    Color mutedColor,
-    Color accentColor,
-    Color hairlineColor,
-    Color highlightBg,
-    Color highlightFg,
-  }) _resolveSheetColors(OnasPalette palette, OnasComponentTokens tokens) {
+  bool _handleUserScroll(UserScrollNotification notification) {
+    if (!_programmaticScrolling &&
+        notification.direction != ScrollDirection.idle &&
+        !_autoScrollPaused) {
+      setState(() => _autoScrollPaused = true);
+    }
+    return false;
+  }
+
+  void _ensureHeaderMeasured() {
+    if (_headerMeasureScheduled) return;
+    _headerMeasureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _headerMeasureScheduled = false;
+      if (!mounted) return;
+      final box =
+          _headerMeasureKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final measured = box.size.height;
+      if ((measured - _headerExtent).abs() > 0.5) {
+        setState(() => _headerExtent = measured);
+      }
+    });
+  }
+
+  Widget _buildProseItem(
+    BuildContext context,
+    OnasPalette palette,
+    TextStyle baseStyle,
+    _SheetColors sheetColors,
+    bool isBookMode,
+    int itemIndex,
+  ) {
+    if (itemIndex == 0) {
+      return _buildEditorialHeader(
+        context,
+        palette,
+        titleColor: sheetColors.titleColor,
+        mutedColor: sheetColors.mutedColor,
+        accentColor: sheetColors.accentColor,
+        hairlineColor: sheetColors.hairlineColor,
+      );
+    }
+    if (isBookMode) {
+      final paraIndex = itemIndex - 1;
+      return _buildBookParagraphItem(
+        context,
+        palette,
+        baseStyle,
+        itemIndex,
+        paraIndex,
+        accentColor: sheetColors.accentColor,
+        mutedColor: sheetColors.mutedColor,
+        hairlineColor: sheetColors.hairlineColor,
+        highlightColor: sheetColors.highlightBg,
+        activeTextColor: sheetColors.highlightFg,
+      );
+    }
+    final sentenceIndex = itemIndex - 1;
+    return _buildFocusSentenceItem(
+      context,
+      palette,
+      baseStyle,
+      itemIndex,
+      sentenceIndex,
+      accentColor: sheetColors.accentColor,
+      mutedColor: sheetColors.mutedColor,
+      highlightColor: sheetColors.highlightBg,
+      activeTextColor: sheetColors.highlightFg,
+    );
+  }
+
+  Widget _buildPausedResumeOverlay() {
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 16,
+      child: Align(
+        alignment: Alignment.bottomRight,
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(0),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: 'Đã tạm dừng cuộn theo câu đang phát',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: FloatingActionButton.extended(
+                heroTag: 'reader_resume_autoscroll',
+                onPressed: () {
+                  setState(() => _autoScrollPaused = false);
+                  _scheduleScrollToActive();
+                },
+                icon: const Icon(Icons.my_location_rounded),
+                label: const Text('Quay lại câu đang phát'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  _SheetColors _resolveSheetColors(
+    OnasPalette palette,
+    OnasComponentTokens tokens,
+  ) {
     if (!widget.ereaderMode) {
       return (
         titleColor: palette.foreground,
@@ -1161,10 +1434,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     );
   }
 
-  TextStyle _readingBaseStyle(
-    BuildContext context,
-    Color bodyColor,
-  ) {
+  TextStyle _readingBaseStyle(BuildContext context, Color bodyColor) {
     final base = Theme.of(context).textTheme.bodyLarge ?? const TextStyle();
     final styled = base.copyWith(
       fontSize: widget.fontSize,
@@ -1185,26 +1455,12 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
-          child: Row(
-            children: [
-              if (widget.showTocButton)
-                TextButton.icon(
-                  onPressed: widget.onOpenToc,
-                  style: TextButton.styleFrom(
-                    foregroundColor: fgColor,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  icon: const Icon(Icons.list_rounded, size: 18),
-                  label: Text(
-                    'Mục lục',
-                    style: OnasFontResolver.ui(
-                      widget.fontFamily,
-                      base: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ),
-              const Spacer(),
-              IconButton(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
+              final compactToolbar =
+                  constraints.maxWidth < 305 || textScale > 1.3;
+              final audioBtn = IconButton(
                 key: const Key('ereaderAudioToggleBtn'),
                 tooltip: widget.audioVisible
                     ? 'Ẩn trình phát sách nói'
@@ -1216,8 +1472,8 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                       ? Icons.mic_rounded
                       : Icons.mic_none_rounded,
                 ),
-              ),
-              IconButton(
+              );
+              final contrastBtn = IconButton(
                 key: const Key('ereaderContrastToggleBtn'),
                 tooltip: widget.lightSheet
                     ? 'Chuyển nền đọc than chì'
@@ -1225,33 +1481,107 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                 onPressed: widget.onToggleContrast,
                 color: fgColor,
                 icon: const Icon(Icons.contrast_rounded),
-              ),
-              TextButton(
+              );
+              final appearanceBtn = TextButton(
                 key: const Key('readerAppearanceButton'),
                 onPressed: widget.onOpenAppearance,
                 style: TextButton.styleFrom(
                   foregroundColor: fgColor,
                   minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
                 child: Semantics(
                   button: true,
                   label: 'Cỡ chữ & kiểu đọc',
                   child: ExcludeSemantics(
-                    child: Text(
-                      'Aa ⌄',
-                      style: OnasFontResolver.ui(
-                        widget.fontFamily,
-                        base: TextStyle(
-                          color: fgColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Aa ⌄',
+                        maxLines: 1,
+                        style: OnasFontResolver.ui(
+                          widget.fontFamily,
+                          base: TextStyle(
+                            color: fgColor,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              );
+              if (compactToolbar) {
+                return Row(
+                  children: [
+                    if (widget.showTocButton)
+                      IconButton(
+                        key: const Key('ereaderTocToolbarBtn'),
+                        tooltip: 'Mục lục',
+                        onPressed: widget.onOpenToc,
+                        color: fgColor,
+                        icon: const Icon(Icons.list_rounded),
+                      ),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            audioBtn,
+                            const SizedBox(width: 8),
+                            contrastBtn,
+                            const SizedBox(width: 8),
+                            Flexible(child: appearanceBtn),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  if (widget.showTocButton)
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: TextButton(
+                        onPressed: widget.onOpenToc,
+                        style: TextButton.styleFrom(
+                          foregroundColor: fgColor,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.list_rounded, size: 18),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Mục lục',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: OnasFontResolver.ui(
+                                  widget.fontFamily,
+                                  base: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  audioBtn,
+                  const SizedBox(width: 8),
+                  contrastBtn,
+                  const SizedBox(width: 8),
+                  appearanceBtn,
+                ],
+              );
+            },
           ),
         ),
         Padding(
@@ -1263,6 +1593,157 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildScrollAwayEreader(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required _SheetColors sheetColors,
+    required TextStyle baseStyle,
+    required bool isBookMode,
+    required int itemCount,
+  }) {
+    final header = widget.ereaderScrollAwayHeader!;
+    final overlay = widget.ereaderAudioOverlay;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final sheetBg = widget.lightSheet ? palette.surface : tokens.readerSheetBg;
+    _ensureHeaderMeasured();
+
+    final scrollContent = NotificationListener<UserScrollNotification>(
+      key: const PageStorageKey<String>('reader_sentence_list'),
+      onNotification: _handleUserScroll,
+      child: CustomScrollView(
+        key: ValueKey<String>(
+          'reader_${widget.chapter.id}_${widget.viewMode.name}',
+        ),
+        controller: _scrollController,
+        slivers: [
+          SliverToBoxAdapter(
+            child: KeyedSubtree(
+              key: const Key('ereaderScrollAwayHeader'),
+              child: SizedBox(key: _headerMeasureKey, child: header),
+            ),
+          ),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _EreaderCompactToolbarDelegate(
+              extent: _compactToolbarExtent,
+              backgroundColor: sheetBg,
+              horizontalInset: 16,
+              scrollController: _scrollController,
+              collapseExtent: _headerExtent,
+              sheetRadius: tokens.readerSheetRadius,
+              disableAnimations: disableAnimations,
+              badgeStrokeColor: sheetColors.hairlineColor,
+              child: _buildEreaderToolbar(
+                context,
+                sheetColors.titleColor,
+                sheetColors.accentColor,
+                sheetColors.hairlineColor,
+              ),
+            ),
+          ),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, itemIndex) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  36,
+                  itemIndex == 0 ? 24 : 0,
+                  36,
+                  0,
+                ),
+                child: _buildProseItem(
+                  context,
+                  palette,
+                  baseStyle,
+                  sheetColors,
+                  isBookMode,
+                  itemIndex,
+                ),
+              ),
+              childCount: itemCount,
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: SizedBox(height: 0),
+          ),
+        ],
+      ),
+    );
+
+    final scrollArea = Stack(
+      children: [
+        Positioned.fill(
+          child: AnimatedBuilder(
+            animation: _scrollController,
+            builder: (context, _) {
+              final positions = _scrollController.positions;
+              final offset = positions.isEmpty ? 0.0 : positions.first.pixels;
+              final collapseExtent = _headerExtent <= 0 ? 1.0 : _headerExtent;
+              final t = (offset / collapseExtent).clamp(0.0, 1.0);
+              final cardTop = (collapseExtent - offset).clamp(
+                0.0,
+                collapseExtent,
+              );
+              final radius = tokens.readerSheetRadius * (1.0 - t);
+              return Stack(
+                children: [
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    top: cardTop,
+                    bottom: 0,
+                    child: ClipRRect(
+                      key: const Key('ereaderReaderSheetFrame'),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(radius),
+                      ),
+                      child: ColoredBox(
+                        color: sheetBg,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: scrollContent,
+        ),
+        if (_autoScrollPaused) _buildPausedResumeOverlay(),
+      ],
+    );
+
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: scrollArea),
+          if (overlay != null)
+            FocusTraversalOrder(
+              order: const NumericFocusOrder(0),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(tokens.readerSheetRadius),
+                  ),
+                  child: ColoredBox(color: sheetBg, child: overlay),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 12),
+        ],
+      ),
     );
   }
 
@@ -1284,14 +1765,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
             order: const NumericFocusOrder(1),
             child: NotificationListener<UserScrollNotification>(
               key: const PageStorageKey<String>('reader_sentence_list'),
-              onNotification: (notification) {
-                if (!_programmaticScrolling &&
-                    notification.direction != ScrollDirection.idle &&
-                    !_autoScrollPaused) {
-                  setState(() => _autoScrollPaused = true);
-                }
-                return false;
-              },
+              onNotification: _handleUserScroll,
               child: ListView.builder(
                 key: ValueKey<String>(
                   'reader_${widget.chapter.id}_${widget.viewMode.name}',
@@ -1304,77 +1778,34 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
                   widget.ereaderAudioOverlay != null ? 24 : 96,
                 ),
                 itemCount: itemCount,
-                itemBuilder: (context, itemIndex) {
-                  if (itemIndex == 0) {
-                    return _buildEditorialHeader(
-                      context,
-                      palette,
-                      titleColor: sheetColors.titleColor,
-                      mutedColor: sheetColors.mutedColor,
-                      accentColor: sheetColors.accentColor,
-                      hairlineColor: sheetColors.hairlineColor,
-                    );
-                  }
-                  if (isBookMode) {
-                    final paraIndex = itemIndex - 1;
-                    return _buildBookParagraphItem(
-                      context,
-                      palette,
-                      baseStyle,
-                      itemIndex,
-                      paraIndex,
-                      accentColor: sheetColors.accentColor,
-                      mutedColor: sheetColors.mutedColor,
-                      hairlineColor: sheetColors.hairlineColor,
-                      highlightColor: sheetColors.highlightBg,
-                      activeTextColor: sheetColors.highlightFg,
-                    );
-                  }
-                  final sentenceIndex = itemIndex - 1;
-                  return _buildFocusSentenceItem(
-                    context,
-                    palette,
-                    baseStyle,
-                    itemIndex,
-                    sentenceIndex,
-                    accentColor: sheetColors.accentColor,
-                    mutedColor: sheetColors.mutedColor,
-                    highlightColor: sheetColors.highlightBg,
-                    activeTextColor: sheetColors.highlightFg,
-                  );
-                },
-              ),
-            ),
-          ),
-          if (_autoScrollPaused)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: FocusTraversalOrder(
-                  order: const NumericFocusOrder(0),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: FloatingActionButton.extended(
-                      heroTag: 'reader_resume_autoscroll',
-                      onPressed: () {
-                        setState(() => _autoScrollPaused = false);
-                        _scheduleScrollToActive();
-                      },
-                      icon: const Icon(Icons.my_location_rounded),
-                      label: const Text('Quay lại câu đang phát'),
-                    ),
-                  ),
+                itemBuilder: (context, itemIndex) => _buildProseItem(
+                  context,
+                  palette,
+                  baseStyle,
+                  sheetColors,
+                  isBookMode,
+                  itemIndex,
                 ),
               ),
             ),
+          ),
+          if (_autoScrollPaused) _buildPausedResumeOverlay(),
         ],
       ),
     );
 
     if (widget.ereaderMode) {
+      if (widget.ereaderScrollAwayHeader != null) {
+        return _buildScrollAwayEreader(
+          context,
+          palette: palette,
+          tokens: tokens,
+          sheetColors: sheetColors,
+          baseStyle: baseStyle,
+          isBookMode: isBookMode,
+          itemCount: itemCount,
+        );
+      }
       return Stack(
         children: [
           Positioned(
@@ -1469,6 +1900,7 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     required Color hairlineColor,
   }) {
     return Center(
+      key: const Key('ereaderEditorialHeader'),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680),
         child: Padding(
@@ -1476,15 +1908,6 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'CHƯƠNG ${widget.chapterNumber} • ${widget.book.title.toUpperCase()}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: mutedColor,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
               Semantics(
                 header: true,
                 child: Text(
@@ -1533,6 +1956,9 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     required Color activeTextColor,
   }) {
     final block = _paragraphs[paraIndex];
+    if (_isDuplicateTitleBlock(block)) {
+      return SizedBox.shrink(key: _keyForItem(itemIndex));
+    }
     final hasActiveSentence =
         widget.activeRangeEnd >= block.startIndex &&
         widget.activeRangeStart <= block.endIndex;
@@ -1619,6 +2045,9 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
     required Color highlightColor,
     required Color activeTextColor,
   }) {
+    if (_isDuplicateTitleSentence(sentenceIndex)) {
+      return SizedBox.shrink(key: _keyForItem(itemIndex));
+    }
     final sentence = widget.chapter.sentences[sentenceIndex];
     final isActive =
         sentenceIndex >= widget.activeRangeStart &&
@@ -1674,6 +2103,96 @@ class _SentenceReaderPaneState extends State<_SentenceReaderPane> {
         ),
       ),
     );
+  }
+}
+
+class _EreaderCompactToolbarDelegate extends SliverPersistentHeaderDelegate {
+  const _EreaderCompactToolbarDelegate({
+    required this.extent,
+    required this.backgroundColor,
+    required this.horizontalInset,
+    required this.scrollController,
+    required this.collapseExtent,
+    required this.sheetRadius,
+    required this.disableAnimations,
+    required this.badgeStrokeColor,
+    required this.child,
+  });
+
+  final double extent;
+  final Color backgroundColor;
+  final double horizontalInset;
+  final ScrollController scrollController;
+  final double collapseExtent;
+  final double sheetRadius;
+  final bool disableAnimations;
+  final Color badgeStrokeColor;
+  final Widget child;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox(
+      height: extent,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+        child: AnimatedBuilder(
+          animation: scrollController,
+          child: child,
+          builder: (context, toolbarChild) {
+            final positions = scrollController.positions;
+            final offset = positions.isEmpty ? 0.0 : positions.first.pixels;
+            final collapse = collapseExtent <= 0 ? 1.0 : collapseExtent;
+            final t = (offset / collapse).clamp(0.0, 1.0);
+            final radius = sheetRadius * (1.0 - t);
+            final badgeParallax = disableAnimations ? 0.0 : offset * 0.12;
+            return ClipRRect(
+              key: const Key('ereaderCompactToolbarSurface'),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+              child: ColoredBox(
+                color: backgroundColor,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      key: const Key('ereaderReaderBadgeParallax'),
+                      left: -10,
+                      top: -12 + badgeParallax,
+                      child: EreaderHerringboneBadge(
+                        size: 78,
+                        strokeColor: badgeStrokeColor,
+                      ),
+                    ),
+                    Align(alignment: Alignment.topCenter, child: toolbarChild),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _EreaderCompactToolbarDelegate oldDelegate) {
+    return oldDelegate.extent != extent ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.horizontalInset != horizontalInset ||
+        oldDelegate.scrollController != scrollController ||
+        oldDelegate.collapseExtent != collapseExtent ||
+        oldDelegate.sheetRadius != sheetRadius ||
+        oldDelegate.disableAnimations != disableAnimations ||
+        oldDelegate.badgeStrokeColor != badgeStrokeColor ||
+        oldDelegate.child != child;
   }
 }
 

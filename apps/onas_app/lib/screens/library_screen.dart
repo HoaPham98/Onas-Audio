@@ -38,8 +38,15 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   late final TextEditingController _searchCtrl;
+  final ScrollController _compactListScrollController = ScrollController();
+  final ScrollController _compactDetailScrollController = ScrollController();
   String? _selectedBookId;
   bool _ereaderDetailMode = false;
+
+  /// Collapse-distance used to scrub the sheet's top corner radius from
+  /// `readerSheetRadius` to `0` as the cream hero scrolls away.
+  static const double _compactHeroCollapseExtent = 140.0;
+  static const double _compactHeroOrbSize = 120.0;
 
   @override
   void initState() {
@@ -49,6 +56,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    _compactListScrollController.dispose();
+    _compactDetailScrollController.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -104,6 +113,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _selectedBookId = null;
           _ereaderDetailMode = false;
         });
+        _resetCompactScrollAfterFrame();
       }
     }
   }
@@ -140,16 +150,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _handleEreaderSearchChanged('');
   }
 
-  bool get _usesTwoPaneLibrary =>
-      widget.spec.isExpanded || widget.spec.verticalHinge != null;
+  bool get _usesTwoPaneLibrary => widget.spec.hasVerticalSplit;
+
+  void _resetCompactScrollAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final controller in [
+        _compactListScrollController,
+        _compactDetailScrollController,
+      ]) {
+        if (controller.hasClients) controller.jumpTo(0);
+      }
+    });
+  }
 
   void _selectEreaderBook(Audiobook book) {
     setState(() {
       _selectedBookId = book.id;
-      if (!_usesTwoPaneLibrary) {
+      if (!_usesTwoPaneLibrary && !widget.spec.isShortLandscape) {
         _ereaderDetailMode = true;
       }
     });
+    if (widget.spec.isCompactPortrait) {
+      _resetCompactScrollAfterFrame();
+    }
   }
 
   void _stepEreaderBook(List<Audiobook> allBooks, int delta) {
@@ -162,11 +186,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final safeIndex = currentIndex < 0 ? 0 : currentIndex;
     final target = (safeIndex + delta + allBooks.length) % allBooks.length;
     setState(() => _selectedBookId = allBooks[target].id);
+    if (widget.spec.isCompactPortrait) {
+      _resetCompactScrollAfterFrame();
+    }
   }
 
   void _leaveEreaderDetail() {
     if (!_ereaderDetailMode) return;
     setState(() => _ereaderDetailMode = false);
+    if (widget.spec.isCompactPortrait) {
+      _resetCompactScrollAfterFrame();
+    }
   }
 
   Widget _wrapEreaderLayeredSheet(OnasComponentTokens tokens, Widget child) {
@@ -204,6 +234,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required int selectedIndex,
     required bool isImporting,
   }) {
+    if (_usesTwoPaneLibrary) {
+      final listSheet = _buildEreaderListSheet(
+        context,
+        palette: palette,
+        tokens: tokens,
+        visibleBooks: visibleBooks,
+        selectedId: selected?.id,
+        isImporting: isImporting,
+      );
+      return OnasTwoPane(
+        spec: widget.spec,
+        startPane: selected == null
+            ? _buildEreaderEmptyContextPane(context, palette)
+            : _buildEreaderContextPane(
+                context,
+                palette: palette,
+                tokens: tokens,
+                allBooks: allBooks,
+                selected: selected,
+                selectedIndex: selectedIndex,
+              ),
+        endPane: _wrapEreaderSideSheet(tokens, listSheet),
+      );
+    }
+
+    if (widget.spec.isShortLandscape) {
+      return _buildEreaderShortLandscapeLayout(
+        context,
+        palette: palette,
+        tokens: tokens,
+        allBooks: allBooks,
+        visibleBooks: visibleBooks,
+        selected: selected,
+        selectedIndex: selectedIndex,
+        isImporting: isImporting,
+      );
+    }
+
     if (selected == null) {
       final listSheet = _buildEreaderListSheet(
         context,
@@ -213,13 +281,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
         selectedId: null,
         isImporting: isImporting,
       );
-      if (_usesTwoPaneLibrary) {
-        return OnasTwoPane(
-          spec: widget.spec,
-          startPane: _buildEreaderEmptyContextPane(context, palette),
-          endPane: _wrapEreaderSideSheet(tokens, listSheet),
-        );
-      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -241,28 +302,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
       );
     }
 
-    if (_usesTwoPaneLibrary) {
-      final contextPane = _buildEreaderContextPane(
-        context,
-        palette: palette,
-        tokens: tokens,
-        allBooks: allBooks,
-        selected: selected,
-        selectedIndex: selectedIndex,
-      );
-      final listSheet = _buildEreaderListSheet(
-        context,
-        palette: palette,
-        tokens: tokens,
-        visibleBooks: visibleBooks,
-        selectedId: selected.id,
-        isImporting: isImporting,
-      );
-      return OnasTwoPane(
-        spec: widget.spec,
-        startPane: contextPane,
-        endPane: _wrapEreaderSideSheet(tokens, listSheet),
-      );
+    if (widget.spec.isCompactPortrait) {
+      return _ereaderDetailMode
+          ? _buildCompactDetailScroll(
+              context,
+              palette: palette,
+              tokens: tokens,
+              allBooks: allBooks,
+              selected: selected,
+              selectedIndex: selectedIndex,
+            )
+          : _buildCompactListScroll(
+              context,
+              palette: palette,
+              tokens: tokens,
+              allBooks: allBooks,
+              visibleBooks: visibleBooks,
+              selected: selected,
+              selectedIndex: selectedIndex,
+              isImporting: isImporting,
+            );
     }
 
     return LayoutBuilder(
@@ -380,6 +439,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required int selectedIndex,
     required bool detail,
     required bool dense,
+    bool compactStepper = false,
+    ScrollController? orbScrollController,
   }) {
     final displaySmall = OnasFontResolver.display(
       widget.fontFamily,
@@ -399,15 +460,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
         height: 1.2,
       ),
     );
-    final titleStyle = OnasFontResolver.display(
-      widget.fontFamily,
-      base: Theme.of(context).textTheme.headlineSmall?.copyWith(
-        color: palette.foreground,
-        fontSize: 23,
-        fontWeight: FontWeight.w600,
-        height: 1.2,
-      ),
-    );
     final authorStyle = OnasFontResolver.ui(
       widget.fontFamily,
       base: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -416,28 +468,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
         fontWeight: FontWeight.w500,
       ),
     );
-    final metaStyle = OnasTheme.tabular(
-      OnasFontResolver.ui(
-        widget.fontFamily,
-        base: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: palette.primary, fontSize: 12, height: 1.35),
-      ),
+
+    Widget orb = EreaderOrb(
+      size: _compactHeroOrbSize,
+      orbColor: palette.accent,
+      ringColor: palette.accent,
     );
-    final pct = (selected.progress * 100).round();
+    final parallaxController = orbScrollController;
+    if (parallaxController != null &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      orb = AnimatedBuilder(
+        animation: parallaxController,
+        child: orb,
+        builder: (context, child) {
+          final offset = parallaxController.hasClients
+              ? parallaxController.offset
+              : 0.0;
+          final t = (offset / _compactHeroCollapseExtent).clamp(0.0, 1.0);
+          return Transform.translate(
+            key: const Key('ereaderHeroOrbParallax'),
+            offset: Offset(0, _compactHeroOrbSize * 0.12 * t),
+            child: child,
+          );
+        },
+      );
+    }
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        if (!dense)
-          Positioned(
-            right: -30,
-            top: -34,
-            child: EreaderOrb(
-              size: 120,
-              orbColor: palette.accent,
-              ringColor: palette.accent,
-            ),
-          ),
+        if (!dense) Positioned(right: -30, top: -34, child: orb),
         Padding(
           padding: EdgeInsets.fromLTRB(20, dense ? 8 : 14, 20, dense ? 6 : 14),
           child: Column(
@@ -466,25 +526,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 selectedIndex: selectedIndex,
                 palette: palette,
                 fontFamily: widget.fontFamily,
-                compact: widget.spec.isCompact,
+                compact: compactStepper || widget.spec.isCompact,
                 onPrevious: () => _stepEreaderBook(allBooks, -1),
                 onNext: () => _stepEreaderBook(allBooks, 1),
               ),
-              if (detail && !dense) ...[
-                const SizedBox(height: 10),
-                Text(
-                  normalizeVietnameseNfc(selected.title),
-                  key: const Key('ereaderDetailHeroTitle'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${selected.chapters.length} chương • Đã nghe $pct%',
-                  style: metaStyle,
-                ),
-              ],
             ],
           ),
         ),
@@ -609,79 +654,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required List<Audiobook> visibleBooks,
     required String? selectedId,
     required bool isImporting,
+    bool dense = false,
   }) {
-    final searchField = _buildEreaderSearchField(context, palette, tokens);
-    final importButton = _buildEreaderImportButton(
-      context,
-      palette,
-      tokens,
-      isImporting,
-    );
     return Column(
       key: const Key('ereaderLibraryListSheet'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 10, 8),
-          child: LayoutBuilder(
-            builder: (context, headerConstraints) {
-              final wideHeader = headerConstraints.maxWidth >= 520;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: wideHeader
-                        ? Row(
-                            children: [
-                              Expanded(child: searchField),
-                              const SizedBox(width: 12),
-                              importButton,
-                            ],
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              searchField,
-                              const SizedBox(height: 4),
-                              importButton,
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 8),
-                  const EreaderHerringboneBadge(size: 80),
-                ],
-              );
-            },
-          ),
+        _buildEreaderListSheetHeader(
+          context,
+          palette: palette,
+          tokens: tokens,
+          isImporting: isImporting,
+          dense: dense,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Divider(
-            height: 1,
-            thickness: 1,
-            color: tokens.readerSheetHairline.withValues(alpha: 0.5),
-          ),
-        ),
+        _buildEreaderListDivider(tokens),
         const SizedBox(height: 2),
         Expanded(
           child: visibleBooks.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Không tìm thấy sách phù hợp.',
-                      textAlign: TextAlign.center,
-                      style: OnasFontResolver.ui(
-                        widget.fontFamily,
-                        base: TextStyle(
-                          color: tokens.readerSheetBody,
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                )
+              ? _buildEreaderListEmptyState(tokens)
               : ListView.separated(
                   key: const PageStorageKey<String>(
                     'ereader_library_book_list',
@@ -709,6 +699,416 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildEreaderListSheetHeader(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required bool isImporting,
+    bool dense = false,
+  }) {
+    final searchField = _buildEreaderSearchField(context, palette, tokens);
+    final importButton = _buildEreaderImportButton(
+      context,
+      palette,
+      tokens,
+      isImporting,
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        dense ? 16 : 20,
+        dense ? 6 : 10,
+        dense ? 8 : 10,
+        dense ? 6 : 8,
+      ),
+      child: LayoutBuilder(
+        builder: (context, headerConstraints) {
+          final maxWidth = headerConstraints.maxWidth;
+          if (dense && maxWidth < 520) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: searchField),
+                const SizedBox(width: 8),
+                importButton,
+                if (maxWidth >= 440) ...[
+                  const SizedBox(width: 8),
+                  const EreaderHerringboneBadge(size: 56),
+                ],
+              ],
+            );
+          }
+          final wideHeader = maxWidth >= 520;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: wideHeader
+                    ? Row(
+                        children: [
+                          Expanded(child: searchField),
+                          const SizedBox(width: 12),
+                          importButton,
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          searchField,
+                          const SizedBox(height: 8),
+                          importButton,
+                        ],
+                      ),
+              ),
+              const SizedBox(width: 8),
+              const EreaderHerringboneBadge(size: 80),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEreaderListDivider(OnasComponentTokens tokens) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: tokens.readerSheetHairline.withValues(alpha: 0.5),
+      ),
+    );
+  }
+
+  Widget _buildEreaderListEmptyState(OnasComponentTokens tokens) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          'Không tìm thấy sách phù hợp.',
+          textAlign: TextAlign.center,
+          style: OnasFontResolver.ui(
+            widget.fontFamily,
+            base: TextStyle(
+              color: tokens.readerSheetBody,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Clips the top of the charcoal sheet as it scrolls over the collapsing
+  /// cream hero: the top corner radius scrubs `readerSheetRadius -> 0` so the
+  /// sheet docks flush below `EreaderTopChrome` at full collapse.
+  Widget _buildCompactSheetTopFrame(
+    BuildContext context,
+    OnasComponentTokens tokens,
+    ScrollController controller,
+    Widget child,
+  ) {
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, child) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final t = (offset / _compactHeroCollapseExtent).clamp(0.0, 1.0);
+        final radius = tokens.readerSheetRadius * (1.0 - t);
+        return ClipRRect(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+          child: ColoredBox(color: tokens.readerSheetBg, child: child),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactListScroll(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required List<Audiobook> allBooks,
+    required List<Audiobook> visibleBooks,
+    required Audiobook selected,
+    required int selectedIndex,
+    required bool isImporting,
+  }) {
+    final sheetBg = tokens.readerSheetBg;
+    final header = _buildEreaderListSheetHeader(
+      context,
+      palette: palette,
+      tokens: tokens,
+      isImporting: isImporting,
+    );
+    return CustomScrollView(
+      key: const PageStorageKey<String>('ereader_library_book_list'),
+      controller: _compactListScrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: KeyedSubtree(
+            key: const Key('ereaderScrollAwayHero'),
+            child: _buildEreaderHero(
+              context,
+              palette: palette,
+              selected: selected,
+              allBooks: allBooks,
+              selectedIndex: selectedIndex,
+              detail: false,
+              dense: false,
+              orbScrollController: _compactListScrollController,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _buildCompactSheetTopFrame(
+            context,
+            tokens,
+            _compactListScrollController,
+            KeyedSubtree(
+              key: const Key('ereaderLibraryListSheet'),
+              child: header,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: ColoredBox(
+            color: sheetBg,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildEreaderListDivider(tokens),
+                const SizedBox(height: 2),
+              ],
+            ),
+          ),
+        ),
+        if (visibleBooks.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: ColoredBox(
+              color: sheetBg,
+              child: _buildEreaderListEmptyState(tokens),
+            ),
+          )
+        else ...[
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (index.isOdd) {
+                return ColoredBox(
+                  color: sheetBg,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 20, 0),
+                    child: Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: tokens.readerSheetHairline.withValues(alpha: 0.5),
+                    ),
+                  ),
+                );
+              }
+              final rowIndex = index ~/ 2;
+              final book = visibleBooks[rowIndex];
+              return ColoredBox(
+                color: sheetBg,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    rowIndex == 0 ? 6 : 0,
+                    10,
+                    0,
+                  ),
+                  child: _buildEreaderBookListRow(
+                    context,
+                    palette: palette,
+                    tokens: tokens,
+                    book: book,
+                    selected: book.id == selected.id,
+                  ),
+                ),
+              );
+            }, childCount: visibleBooks.length * 2 - 1),
+          ),
+          SliverToBoxAdapter(
+            child: ColoredBox(
+              color: sheetBg,
+              child: const SizedBox(height: 24),
+            ),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: ColoredBox(color: sheetBg, child: const SizedBox(height: 0)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCompactDetailScroll(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required List<Audiobook> allBooks,
+    required Audiobook selected,
+    required int selectedIndex,
+  }) {
+    final sheetBg = tokens.readerSheetBg;
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(1),
+              child: CustomScrollView(
+                key: const PageStorageKey<String>(
+                  'ereader_library_detail_scroll',
+                ),
+                controller: _compactDetailScrollController,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: KeyedSubtree(
+                      key: const Key('ereaderScrollAwayHero'),
+                      child: _buildEreaderHero(
+                        context,
+                        palette: palette,
+                        selected: selected,
+                        allBooks: allBooks,
+                        selectedIndex: selectedIndex,
+                        detail: true,
+                        dense: false,
+                        orbScrollController: _compactDetailScrollController,
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: _buildCompactSheetTopFrame(
+                      context,
+                      tokens,
+                      _compactDetailScrollController,
+                      KeyedSubtree(
+                        key: const Key('ereaderDetailSheet'),
+                        child: _buildEreaderDetailHeaderBlock(
+                          context,
+                          palette,
+                          tokens,
+                          selected,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: ColoredBox(
+                      color: sheetBg,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'MỤC LỤC CHƯƠNG',
+                            style: _ereaderDetailSectionStyle(tokens),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      if (index == selected.chapters.length) {
+                        return ColoredBox(
+                          color: sheetBg,
+                          child: const SizedBox(height: 12),
+                        );
+                      }
+                      return ColoredBox(
+                        color: sheetBg,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+                          child: _buildEreaderTocRow(
+                            context,
+                            palette: palette,
+                            tokens: tokens,
+                            book: selected,
+                            chapterIndex: index,
+                            onCharcoal: true,
+                          ),
+                        ),
+                      );
+                    }, childCount: selected.chapters.length + 1),
+                  ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: ColoredBox(
+                      color: sheetBg,
+                      child: const SizedBox(height: 0),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(0),
+            child: _buildEreaderDetailPinnedCta(
+              context,
+              palette,
+              tokens,
+              selected,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEreaderShortLandscapeLayout(
+    BuildContext context, {
+    required OnasPalette palette,
+    required OnasComponentTokens tokens,
+    required List<Audiobook> allBooks,
+    required List<Audiobook> visibleBooks,
+    required Audiobook? selected,
+    required int selectedIndex,
+    required bool isImporting,
+  }) {
+    final listSheet = _wrapEreaderSideSheet(
+      tokens,
+      _buildEreaderListSheet(
+        context,
+        palette: palette,
+        tokens: tokens,
+        visibleBooks: visibleBooks,
+        selectedId: selected?.id,
+        isImporting: isImporting,
+        dense: true,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final leftWidth = (constraints.maxWidth * 0.46).clamp(260.0, 380.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: leftWidth,
+              child: selected == null
+                  ? _buildEreaderEmptyContextPane(context, palette)
+                  : _buildEreaderContextPane(
+                      context,
+                      palette: palette,
+                      tokens: tokens,
+                      allBooks: allBooks,
+                      selected: selected,
+                      selectedIndex: selectedIndex,
+                    ),
+            ),
+            Expanded(child: listSheet),
+          ],
+        );
+      },
     );
   }
 
@@ -883,7 +1283,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 selectedIndex: selectedIndex,
                 palette: palette,
                 fontFamily: widget.fontFamily,
-                compact: false,
+                compact: widget.spec.isShortLandscape || widget.spec.isCompact,
                 onPrevious: () => _stepEreaderBook(allBooks, -1),
                 onNext: () => _stepEreaderBook(allBooks, 1),
               ),
@@ -1008,7 +1408,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget _buildEreaderDetailSheet(
+  TextStyle _ereaderDetailSectionStyle(OnasComponentTokens tokens) {
+    return OnasFontResolver.ui(
+      widget.fontFamily,
+      base: TextStyle(
+        color: tokens.readerSheetBody,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.1,
+        height: 1.3,
+      ),
+    );
+  }
+
+  Widget _buildEreaderDetailHeaderBlock(
     BuildContext context,
     OnasPalette palette,
     OnasComponentTokens tokens,
@@ -1027,18 +1440,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       widget.fontFamily,
       base: TextStyle(color: tokens.readerSheetBody, fontSize: 12, height: 1.4),
     );
-    final sectionStyle = OnasFontResolver.ui(
-      widget.fontFamily,
-      base: TextStyle(
-        color: tokens.readerSheetBody,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.1,
-        height: 1.3,
-      ),
-    );
     final pct = (selected.progress * 100).round();
-    final headerBlock = Padding(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1113,6 +1516,50 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildEreaderDetailPinnedCta(
+    BuildContext context,
+    OnasPalette palette,
+    OnasComponentTokens tokens,
+    Audiobook selected,
+  ) {
+    return Container(
+      key: const Key('ereaderDetailPinnedCta'),
+      padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
+      decoration: BoxDecoration(
+        color: tokens.readerSheetBg,
+        border: Border(
+          top: BorderSide(
+            color: tokens.readerSheetHairline.withValues(alpha: 0.4),
+          ),
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: _buildEreaderOpenBookButton(
+          context,
+          palette: palette,
+          tokens: tokens,
+          book: selected,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEreaderDetailSheet(
+    BuildContext context,
+    OnasPalette palette,
+    OnasComponentTokens tokens,
+    Audiobook selected,
+  ) {
+    final sectionStyle = _ereaderDetailSectionStyle(tokens);
+    final headerBlock = _buildEreaderDetailHeaderBlock(
+      context,
+      palette,
+      tokens,
+      selected,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1158,54 +1605,53 @@ class _LibraryScreenState extends State<LibraryScreen> {
           );
         }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            headerBlock,
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
-              child: Semantics(
-                header: true,
-                child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
+        return FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(-1),
+                child: headerBlock,
               ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                key: const PageStorageKey<String>(
-                  'ereader_library_detail_scroll',
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
-                itemCount: selected.chapters.length,
-                itemBuilder: (context, index) => _buildEreaderTocRow(
-                  context,
-                  palette: palette,
-                  tokens: tokens,
-                  book: selected,
-                  chapterIndex: index,
-                  onCharcoal: true,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+                child: Semantics(
+                  header: true,
+                  child: Text('MỤC LỤC CHƯƠNG', style: sectionStyle),
                 ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: tokens.readerSheetHairline.withValues(alpha: 0.4),
+              Expanded(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: ListView.builder(
+                    key: const PageStorageKey<String>(
+                      'ereader_library_detail_scroll',
+                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
+                    itemCount: selected.chapters.length,
+                    itemBuilder: (context, index) => _buildEreaderTocRow(
+                      context,
+                      palette: palette,
+                      tokens: tokens,
+                      book: selected,
+                      chapterIndex: index,
+                      onCharcoal: true,
+                    ),
                   ),
                 ),
               ),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _buildEreaderOpenBookButton(
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: _buildEreaderDetailPinnedCta(
                   context,
-                  palette: palette,
-                  tokens: tokens,
-                  book: selected,
+                  palette,
+                  tokens,
+                  selected,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -1575,6 +2021,7 @@ class _EreaderIndexStepper extends StatelessWidget {
         icon: Icons.arrow_back_rounded,
         onPressed: onPrevious,
       ),
+      const SizedBox(width: 8),
       actionButton(
         key: const Key('ereaderNextBookBtn'),
         label: 'Sách tiếp',
@@ -1613,12 +2060,49 @@ class _EreaderIndexStepper extends StatelessWidget {
     if (ghostIndices.isEmpty) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: [activeColumn, const Spacer(), ...arrows],
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.bottomLeft,
+                child: activeColumn,
+              ),
+            ),
+          ),
+          ...arrows,
+        ],
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+        // Hide decorative ghost previews when the viewport is narrow OR when
+        // large text scaling would push the numerals into the rounded sheet
+        // edge / action buttons.
+        final hideGhosts =
+            constraints.maxWidth < 320 ||
+            constraints.maxWidth < (compact ? 320 : 380) * textScale;
+        if (hideGhosts) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomLeft,
+                    child: activeColumn,
+                  ),
+                ),
+              ),
+              ...arrows,
+            ],
+          );
+        }
         // Leave headroom for letter-spacing and text scaling before placing
         // the active index, ghost indices, and arrows on one line.
         final inline = constraints.maxWidth >= (compact ? 320 : 380);
@@ -1626,8 +2110,16 @@ class _EreaderIndexStepper extends StatelessWidget {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              activeColumn,
-              const Spacer(),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomLeft,
+                    child: activeColumn,
+                  ),
+                ),
+              ),
               ghosts,
               SizedBox(width: compact ? 4 : 8),
               ...arrows,
@@ -1640,7 +2132,19 @@ class _EreaderIndexStepper extends StatelessWidget {
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
-              children: [activeColumn, const Spacer(), ...arrows],
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.bottomLeft,
+                      child: activeColumn,
+                    ),
+                  ),
+                ),
+                ...arrows,
+              ],
             ),
             const SizedBox(height: 6),
             Align(alignment: Alignment.centerRight, child: ghosts),

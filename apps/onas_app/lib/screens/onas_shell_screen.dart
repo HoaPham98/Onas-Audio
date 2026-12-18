@@ -64,15 +64,22 @@ class _OnasShellScreenState extends State<OnasShellScreen> {
     return Row(
       children: [
         Expanded(
+          flex: 2,
           child: Align(
             alignment: Alignment.centerLeft,
             child: EreaderBrand(fontFamily: fontFamily),
           ),
         ),
-        EreaderNavTabs(
-          activeTab: _selectedTab,
-          fontFamily: fontFamily,
-          onSelectTab: (index) => setState(() => _selectedTab = index),
+        Expanded(
+          flex: 3,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: EreaderNavTabs(
+              activeTab: _selectedTab,
+              fontFamily: fontFamily,
+              onSelectTab: (index) => setState(() => _selectedTab = index),
+            ),
+          ),
         ),
       ],
     );

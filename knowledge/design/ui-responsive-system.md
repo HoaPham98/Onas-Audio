@@ -3,7 +3,7 @@ type: Design System
 title: Onas Responsive UI/UX System
 description: Visual tokens, adaptive breakpoints, foldable/rotation rules, and core MVP screens for Onas across Desktop, Mobile, Tablet, and Foldables.
 tags: [ui, ux, responsive, flutter, foldable, design-system, accessibility]
-timestamp: 2026-12-03T11:12:00+07:00
+timestamp: 2026-12-18T12:00:00+07:00
 status: stable
 ---
 
@@ -64,8 +64,22 @@ All screens wrap outer chrome in `SafeArea` and compute layout from `LayoutBuild
 
 ### Screen Rotation (Portrait & Landscape)
 - Never lock screen orientation; preserve scroll and reading offsets using `PageStorageKey` and Drift/controller state.
-- **Short Landscape (`width >= 600dp && height < 500dp`)**: Full Player switches from vertical stacking to a 2-column horizontal layout (Cover/Active Text left, Controls right) to prevent vertical `RenderFlex` overflow.
+- **Short Landscape (`width >= 560dp && height < 500dp`)**: Full Player switches from vertical stacking to a 2-column horizontal layout (Cover/Active Text left, Controls right) to prevent vertical `RenderFlex` overflow.
 - Respect `SafeArea` insets on all edges for notches, Dynamic Island, and gesture bars in landscape.
+
+### E.reader Adaptive Posture Matrix (`OnasAdaptiveSpec`)
+
+`OnasAdaptiveSpec` (`apps/onas_app/lib/layout/onas_adaptive_layout.dart`) resolves five posture booleans from viewport constraints and `MediaQuery.displayFeaturesOf`: `isCompactPortrait`, `isShortLandscape` (`width >= 560 && height < 500`), `isMediumPortrait` (`600–839dp` width with `height >= 500`), `hasVerticalSplit`, and `isTabletop`.
+
+| Posture | Trigger | LibraryScreen | ReaderScreen | Audio Surface |
+| :--- | :--- | :--- | :--- | :--- |
+| **Compact Portrait (Variant A scroll-away)** | `width < 600`, `height >= 500`, no hinge | Single `CustomScrollView` (`PageStorageKey('ereader_library_book_list')` / `'ereader_library_detail_scroll'`): cream hero scrolls completely off (`0dp` at full collapse), `28dp → 0dp` sheet top radius over `140dp`, orb parallax `<= 12%` (`120dp × 0.12`), detail primary CTA pinned outside scroll and ordered first in keyboard/switch traversal (`FocusTraversalGroup`). Detail hero omits duplicate `ereaderDetailHeroTitle`. Ghost stepper numerals hidden below `320dp`. | Single `CustomScrollView` (`PageStorageKey('reader_sentence_list')`, one `ScrollController`): cream header scrolls off (`0dp`), `28dp → 0dp` frame radius over measured header height, `<= 12%` badge parallax, opaque sheet-background toolbar pinned via `SliverPersistentHeader(64dp)` clipped to the same 16dp-inset frame and `28dp → 0dp` top radius (herringbone badge layered inside the clipped toolbar surface; prose list uses a 36dp horizontal gutter), cream header shows book title + author while the editorial header shows chapter title only (no duplicate chapter title, no chapter/book unwrapping from top chrome), and EPUB `heading` blocks whose normalized text repeats the chapter title are hidden in both Book Page and Focus modes without disturbing sentence indexes or auto-scroll. Unified `ScrollController` powers mid-chapter auto-scroll without snapping to offset `0`. | Charcoal `EreaderInlineAudioBar` embedded at sheet bottom (`>= 8dp` gaps, `>= 48x48dp` controls, palette-aware track contrast on light sheet) + single-row `EreaderCompactAudioFooter` (`1×` speed pill + `Hẹn giờ` pill, `>= 48x48dp`, `>= 8dp` spacing, tabular elapsed / `-remaining`, `<= 72dp` tall). |
+| **Short Landscape** | `width >= 560`, `height < 500` | Side-by-side: cream context pane left (`46%`, clamped `260–380dp`) beside charcoal list/detail sheet; no vertical hero collapse. | Side-by-side: prose sheet left (`~58%`) beside charcoal inline audio bar + quick TOC right; no footer. | Inline `EreaderInlineAudioBar` in right column. |
+| **Medium Portrait / Unfolded Square** | `width 600–839`, `height >= 500` | `OnasTwoPane` with independent cream context pane + charcoal list sheet. | `OnasTwoPane(60% start, minEndPaneWidth: 340)` with prose left and TOC + `EreaderAudioDock` right. `EreaderAudioDock` switches to compact padding/gaps below `320dp` inner width so all five `>= 48dp` transport controls fit a `~300dp` end pane without overflow. | Side `EreaderAudioDock` (bottom of end pane). |
+| **Foldable / Expanded / Desktop** | Vertical hinge (`postureFlat`), `width >= 840`, or Tabletop horizontal hinge (`postureHalfOpened`) | Hinge-aware or Master-Detail `OnasTwoPane`; top chrome navigation controls stay aligned to the right pane off the hinge gap. | Vertical-hinge/Expanded two-pane (`60%` start) with side `EreaderAudioDock`; Tabletop splits prose above hinge and `EreaderAudioDock` below hinge. | Side `EreaderAudioDock` (or lower tabletop pane). |
+
+- **Reduced motion (`MediaQuery.disableAnimationsOf`)**: Disables Library orb parallax and Reader badge parallax (pinned at base offsets) and snaps programmatic auto-scroll without animated interpolation.
+- **Large text & narrow compact (`2.0x` text scale, `300–320dp`)**: Ghost stepper numerals hide and the active index scales down inside its row; the pinned Reader toolbar collapses `"Mục lục"` to an accessible icon button and fits `"Aa ⌄"`, with `>= 8dp` control gaps. `EreaderCompactAudioFooter` keeps a single row at normal text scale and `>= 320dp` width, and reflows its pills above the timer when text scale exceeds `1.2x` or width is below `320dp`. `EreaderInlineAudioBar` accepts `lightSheet` so icons, active track, inactive/buffered track, and thumb use the current palette's readable contrast on a light reading sheet. `EreaderAudioDock` scales down its transport row and timer readout under extreme 2.0x/narrow-pane constraints while preserving `>= 48dp` controls and `>= 8dp` gaps at normal sizes. `EreaderTopChrome` primary row allocates flexible space (`brand` flex 2 left, `EreaderNavTabs` flex 3 right-aligned with `8dp` gaps and ellipsizing labels), and `MiniPlayerBar` hides/scales its tabular time readout when the title slot is narrow so no `RenderFlex` overflows. Paused auto-scroll FAB exposes `liveRegion` semantics, and keyboard/switch focus traversal prioritizes bottom audio controls and primary CTAs.
 
 ## 3. Core MVP Screens
 
@@ -79,10 +93,11 @@ All screens wrap outer chrome in `SafeArea` and compute layout from `LayoutBuild
 - **Reduced motion**: Honor `MediaQuery.disableAnimationsOf(context)`.
 - **Semantics**: Explicit `Semantics` labels on all icon-only controls; audit with `flutter_a11y_agent`.
 - **Automated Viewport Matrix (`WidgetTester`)**:
+  - Narrow Compact (`300x700`, ghost numerals hidden)
   - Mobile Portrait (`375x812`) & Landscape (`812x375`)
-  - Tablet Portrait (`768x1024`) & Landscape (`1024x768`)
+  - Medium Tablet Portrait (`600x960`, `768x1024`) & Landscape (`1024x768`)
   - Foldable Dual-Pane (`840x900` with simulated center hinge `DisplayFeature`)
-  - Desktop (`1440x900`)
+  - Desktop (`1280x800`, `1440x900`)
 
 ## 5. Adaptive Telemetry & Offline Pre-Render UX
 

@@ -15,6 +15,63 @@ String? _textOf(WidgetTester tester, String key) {
   return tester.widget<Text>(find.byKey(Key(key))).data;
 }
 
+double _sheetTopRadius(WidgetTester tester, String sheetKey) {
+  final sheet = find.byKey(Key(sheetKey));
+  final clipFinder = find
+      .ancestor(of: sheet, matching: find.byType(ClipRRect))
+      .first;
+  final clip = tester.widget<ClipRRect>(clipFinder);
+  final geometry = clip.borderRadius;
+  final resolved = geometry is BorderRadius
+      ? geometry
+      : geometry.resolve(Directionality.of(tester.element(sheet)));
+  return resolved.topLeft.x;
+}
+
+List<Audiobook> _manyBooks(int count) {
+  final base = buildSampleLibrary().first;
+  return List.generate(
+    count,
+    (i) => Audiobook(
+      id: 'scroll_book_$i',
+      title: 'Sách Số ${i + 1}',
+      author: 'Tác giả ${i + 1}',
+      language: 'vi',
+      coverColor: const Color(0xFF3D3D3D),
+      chapters: base.chapters,
+      progress: 0.1 * (i + 1),
+      currentChapterIndex: 0,
+    ),
+  );
+}
+
+Audiobook _manyChapterBook() {
+  final chapters = List<Chapter>.generate(
+    120,
+    (i) => Chapter(
+      id: 'detail_ch_${i + 1}',
+      title: 'Chương ${i + 1}',
+      sentences: [
+        Sentence(
+          id: 'detail_s_${i + 1}_0',
+          text: 'Câu mẫu chương ${i + 1}.',
+          durationSeconds: 4,
+        ),
+      ],
+    ),
+  );
+  return Audiobook(
+    id: 'long-detail',
+    title: 'Hồ Sơ Pháp Y',
+    author: 'Ngu Hoả Hoả',
+    language: 'vi',
+    coverColor: const Color(0xFF4A4A4A),
+    chapters: chapters,
+    currentChapterIndex: 10,
+    progress: 0.31,
+  );
+}
+
 void main() {
   setUpAll(configureOfflineFonts);
 
@@ -168,7 +225,7 @@ void main() {
 
       expect(find.byKey(const Key('ereaderDetailTitle')), findsOneWidget);
       expect(_textOf(tester, 'ereaderDetailTitle'), 'Số Đỏ');
-      expect(find.byKey(const Key('ereaderDetailHeroTitle')), findsOneWidget);
+      expect(find.byKey(const Key('ereaderDetailHeroTitle')), findsNothing);
       expect(find.byKey(const Key('ereaderLibrarySearchField')), findsNothing);
       expect(find.byKey(const Key('ereaderTocRow_sd-1')), findsOneWidget);
       expect(_textOf(tester, 'ereaderTocStatus_sd-1'), 'Chưa tạo');
@@ -261,7 +318,7 @@ void main() {
       await tester.tap(find.byKey(const Key('ereaderBookRow_so-do')));
       await tester.pumpAndSettle();
 
-        expect(find.text('Số Đỏ'), findsWidgets);
+      expect(find.text('Số Đỏ'), findsWidgets);
       expect(_textOf(tester, 'ereaderTocStatus_sd-1'), 'Đã tạo audio');
       expect(find.byIcon(Icons.offline_pin_rounded), findsOneWidget);
 
@@ -508,4 +565,251 @@ void main() {
       },
     );
   });
+
+  group(
+    'E.reader Library scroll-away, narrow width, and responsive postures',
+    () {
+      testWidgets(
+        'Compact 375x812 uses one scroll view with Variant A hero collapse, radius scrub, and <=12% orb parallax',
+        (tester) async {
+          final controller = LibraryController(initialBooks: _manyBooks(10));
+          await pumpEreaderApp(
+            tester,
+            size: const Size(375, 812),
+            libraryController: controller,
+          );
+
+          expect(
+            find.byKey(const Key('ereaderScrollAwayHero')),
+            findsOneWidget,
+          );
+          final scrollFinder = find.byKey(
+            const PageStorageKey<String>('ereader_library_book_list'),
+          );
+          expect(scrollFinder, findsOneWidget);
+          final scrollController = tester
+              .widget<CustomScrollView>(scrollFinder)
+              .controller!;
+          final heroRect = tester.getRect(
+            find.byKey(const Key('ereaderScrollAwayHero')),
+          );
+          final sheetRect = tester.getRect(
+            find.byKey(const Key('ereaderLibraryListSheet')),
+          );
+          expect(heroRect.height, greaterThan(100));
+          expect(sheetRect.top, closeTo(heroRect.bottom, 0.5));
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 28.0);
+          expect(
+            tester
+                .widget<Transform>(
+                  find.byKey(const Key('ereaderHeroOrbParallax')),
+                )
+                .transform
+                .getTranslation()
+                .y,
+            0.0,
+          );
+
+          // Halfway through the 140dp collapse extent: radius scrubs 28 -> 14
+          // and orb parallax stays within 12% of its 120dp diameter.
+          scrollController.jumpTo(70);
+          await tester.pump();
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 14.0);
+          final orbDy = tester
+              .widget<Transform>(
+                find.byKey(const Key('ereaderHeroOrbParallax')),
+              )
+              .transform
+              .getTranslation()
+              .y;
+          expect(orbDy, greaterThan(0));
+          expect(orbDy, lessThanOrEqualTo(120 * 0.12 * 0.5 + 0.5));
+
+          // At full collapse (140dp) the sheet docks flush with radius 0.
+          scrollController.jumpTo(140);
+          await tester.pump();
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 0.0);
+
+          // Further scrolling removes the hero completely from the viewport.
+          scrollController.jumpTo(scrollController.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+          expect(
+            scrollController.offset,
+            greaterThanOrEqualTo(heroRect.height),
+          );
+          final heroAfter = find.byKey(const Key('ereaderScrollAwayHero'));
+          if (heroAfter.evaluate().isNotEmpty) {
+            final chromeBottom = tester
+                .getRect(find.byType(EreaderTopChrome))
+                .bottom;
+            expect(
+              tester.getRect(heroAfter).bottom,
+              lessThanOrEqualTo(chromeBottom),
+            );
+          }
+          expect(find.byType(EreaderHerringboneBadge), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'Compact 375x812 skips orb parallax when disableAnimations is enabled',
+        (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          final controller = LibraryController(initialBooks: _manyBooks(10));
+          await pumpEreaderApp(
+            tester,
+            size: const Size(375, 812),
+            libraryController: controller,
+          );
+
+          expect(find.byKey(const Key('ereaderHeroOrbParallax')), findsNothing);
+          final scrollController = tester
+              .widget<CustomScrollView>(
+                find.byKey(
+                  const PageStorageKey<String>('ereader_library_book_list'),
+                ),
+              )
+              .controller!;
+          scrollController.jumpTo(70);
+          await tester.pump();
+          expect(find.byKey(const Key('ereaderHeroOrbParallax')), findsNothing);
+          expect(_sheetTopRadius(tester, 'ereaderLibraryListSheet'), 14.0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'Compact 375x812 detail scrolls away hero while keeping primary CTA pinned',
+        (tester) async {
+          final controller = LibraryController(
+            initialBooks: [_manyChapterBook()],
+          );
+          await pumpEreaderApp(
+            tester,
+            size: const Size(375, 812),
+            libraryController: controller,
+          );
+          await tester.tap(find.byKey(const Key('ereaderBookRow_long-detail')));
+          await tester.pumpAndSettle();
+
+          final cta = find.byKey(const Key('ereaderOpenBookBtn'));
+          expect(cta, findsOneWidget);
+          final ctaBefore = tester.getRect(cta);
+          expect(ctaBefore.bottom, lessThanOrEqualTo(812));
+          final heroBefore = tester.getRect(
+            find.byKey(const Key('ereaderScrollAwayHero')),
+          );
+          expect(heroBefore.height, greaterThan(0));
+          final scrollFinder = find.byKey(
+            const PageStorageKey<String>('ereader_library_detail_scroll'),
+          );
+          expect(scrollFinder, findsOneWidget);
+          final scrollController = tester
+              .widget<CustomScrollView>(scrollFinder)
+              .controller!;
+
+          scrollController.jumpTo(260);
+          await tester.pumpAndSettle();
+          final ctaAfter = tester.getRect(cta);
+          expect(ctaAfter.top, closeTo(ctaBefore.top, 0.5));
+          expect(ctaAfter.bottom, lessThanOrEqualTo(812));
+          expect(scrollController.offset, greaterThan(0));
+          final hero = find.byKey(const Key('ereaderScrollAwayHero'));
+          if (hero.evaluate().isNotEmpty) {
+            expect(tester.getRect(hero).bottom, lessThan(heroBefore.bottom));
+          }
+
+          // Returning to the list restores the hero to the top of the scroll view.
+          scrollController.jumpTo(0);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('ereaderLibraryBackToListBtn')),
+          );
+          await tester.pumpAndSettle();
+          final listScroll = tester
+              .widget<CustomScrollView>(
+                find.byKey(
+                  const PageStorageKey<String>('ereader_library_book_list'),
+                ),
+              )
+              .controller!;
+          expect(listScroll.offset, 0);
+          expect(
+            find.byKey(const Key('ereaderScrollAwayHero')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('Narrow 300dp compact hides ghost numerals cleanly', (
+        tester,
+      ) async {
+        await pumpEreaderApp(tester, size: const Size(300, 700));
+
+        expect(find.byKey(const Key('ereaderBookIndexActive')), findsOneWidget);
+        expect(_textOf(tester, 'ereaderBookIndexActive'), '01');
+        expect(find.byKey(const Key('ereaderBookIndexGhost0')), findsNothing);
+        expect(find.byKey(const Key('ereaderBookIndexGhost1')), findsNothing);
+        expect(find.byKey(const Key('ereaderBookRow_de-men')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets(
+        'Short landscape 812x375 places cream context beside charcoal list sheet without hero collapse',
+        (tester) async {
+          await pumpEreaderApp(tester, size: const Size(812, 375));
+
+          expect(find.byKey(const Key('ereaderScrollAwayHero')), findsNothing);
+          expect(find.byType(OnasTwoPane), findsNothing);
+          expect(
+            find.byKey(const Key('ereaderLibrarySearchField')),
+            findsOneWidget,
+          );
+          final leftRect = tester.getRect(
+            find.byKey(const Key('ereaderLibraryContextPane')),
+          );
+          final sheetRect = tester.getRect(
+            find.byKey(const Key('ereaderLibraryListSheet')),
+          );
+          final chromeBottom = tester
+              .getRect(find.byType(EreaderTopChrome))
+              .bottom;
+          expect(leftRect.right, lessThanOrEqualTo(sheetRect.left + 0.5));
+          expect(sheetRect.right, lessThanOrEqualTo(796));
+          expect(sheetRect.top, greaterThanOrEqualTo(chromeBottom + 11));
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'Medium 768x1024 uses two-pane Library with independent cream context and charcoal sheet',
+        (tester) async {
+          await pumpEreaderApp(tester, size: const Size(768, 1024));
+
+          expect(find.byType(OnasTwoPane), findsOneWidget);
+          expect(find.byKey(const Key('ereaderScrollAwayHero')), findsNothing);
+          final leftRect = tester.getRect(
+            find.byKey(const Key('ereaderLibraryContextPane')),
+          );
+          final sheetRect = tester.getRect(
+            find.byKey(const Key('ereaderLibraryListSheet')),
+          );
+          expect(leftRect.right, lessThanOrEqualTo(sheetRect.left));
+          expect(sheetRect.right, lessThanOrEqualTo(752));
+          expect(
+            find.byKey(const Key('ereaderLibrarySearchField')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    },
+  );
 }

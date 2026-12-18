@@ -116,67 +116,90 @@ class MiniPlayerBar extends StatelessWidget {
                           child: InkWell(
                             onTap: onExpand,
                             borderRadius: BorderRadius.circular(10),
-                            child: ExcludeSemantics(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
-                                ),
-                                child: Row(
-                                  children: [
-                                    _BookCoverArt(
-                                      book: book,
-                                      size: 40,
-                                      radius: 8,
-                                      iconSize: 20,
+                            child: LayoutBuilder(
+                              builder: (context, leftConstraints) {
+                                final showTime =
+                                    leftConstraints.maxWidth >= 190;
+                                final maxTimeWidth =
+                                    (leftConstraints.maxWidth * 0.42).clamp(
+                                      56.0,
+                                      110.0,
+                                    );
+                                return ExcludeSemantics(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            book.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: isEreader
-                                                ? OnasFontResolver.ui(
-                                                    fontFamily,
-                                                    base: titleStyle,
-                                                  )
-                                                : titleStyle,
+                                    child: Row(
+                                      children: [
+                                        _BookCoverArt(
+                                          book: book,
+                                          size: 40,
+                                          radius: 8,
+                                          iconSize: 20,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                book.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: isEreader
+                                                    ? OnasFontResolver.ui(
+                                                        fontFamily,
+                                                        base: titleStyle,
+                                                      )
+                                                    : titleStyle,
+                                              ),
+                                              Text(
+                                                chapter?.title ?? book.author,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: isEreader
+                                                    ? OnasFontResolver.ui(
+                                                        fontFamily,
+                                                        base: subtitleStyle,
+                                                      )
+                                                    : subtitleStyle,
+                                              ),
+                                            ],
                                           ),
-                                          Text(
-                                            chapter?.title ?? book.author,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: isEreader
-                                                ? OnasFontResolver.ui(
-                                                    fontFamily,
-                                                    base: subtitleStyle,
-                                                  )
-                                                : subtitleStyle,
+                                        ),
+                                        if (showTime) ...[
+                                          const SizedBox(width: 8),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: maxTimeWidth,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerRight,
+                                              child: Text(
+                                                '$pos / $dur',
+                                                maxLines: 1,
+                                                style: isEreader
+                                                    ? OnasTheme.tabular(
+                                                        OnasFontResolver.display(
+                                                          fontFamily,
+                                                          base: timeTextStyle,
+                                                        ),
+                                                      )
+                                                    : timeTextStyle,
+                                              ),
+                                            ),
                                           ),
                                         ],
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '$pos / $dur',
-                                      style: isEreader
-                                          ? OnasTheme.tabular(
-                                              OnasFontResolver.display(
-                                                fontFamily,
-                                                base: timeTextStyle,
-                                              ),
-                                            )
-                                          : timeTextStyle,
-                                    ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -291,9 +314,8 @@ void _showSleepTimerSheet(BuildContext context, PlayerController controller) {
               header: true,
               child: Text(
                 'Hẹn giờ tắt',
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(ctx).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ),
@@ -351,8 +373,7 @@ void _showPlaybackSpeedSheet(
                   max: 2.0,
                   divisions: 24,
                   label: '${controller.speed.toStringAsFixed(2)}x',
-                  semanticFormatterCallback: (v) =>
-                      '${v.toStringAsFixed(2)}x',
+                  semanticFormatterCallback: (v) => '${v.toStringAsFixed(2)}x',
                   onChanged: controller.setSpeed,
                 ),
               ),
@@ -391,10 +412,12 @@ class EreaderInlineAudioBar extends StatefulWidget {
     super.key,
     required this.controller,
     this.fontFamily = ReaderFontFamily.beVietnamPro,
+    this.lightSheet = false,
   });
 
   final PlayerController controller;
   final ReaderFontFamily fontFamily;
+  final bool lightSheet;
 
   @override
   State<EreaderInlineAudioBar> createState() => _EreaderInlineAudioBarState();
@@ -405,7 +428,23 @@ class _EreaderInlineAudioBarState extends State<EreaderInlineAudioBar> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = OnasThemeExtension.of(context);
     final tokens = OnasComponentTokens.of(context);
+    final fgColor = widget.lightSheet
+        ? palette.foreground
+        : tokens.readerSheetText;
+    final accentColor = widget.lightSheet
+        ? palette.secondary
+        : tokens.readerSheetAccent;
+    final trackColor = widget.lightSheet
+        ? palette.foreground.withValues(alpha: 0.6)
+        : tokens.audioScrubberTrack;
+    final bufferedColor = widget.lightSheet
+        ? palette.secondary.withValues(alpha: 0.75)
+        : tokens.readerSheetBody.withValues(alpha: 0.35);
+    final dividerColor = widget.lightSheet
+        ? palette.border
+        : tokens.readerToolbarDivider.withValues(alpha: 0.55);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -422,26 +461,19 @@ class _EreaderInlineAudioBarState extends State<EreaderInlineAudioBar> {
         final reduceMotion = MediaQuery.disableAnimationsOf(context);
         final sliderTheme = SliderTheme.of(context).copyWith(
           trackHeight: 2.5,
-          activeTrackColor: tokens.readerSheetAccent,
-          inactiveTrackColor: tokens.audioScrubberTrack,
-          secondaryActiveTrackColor: tokens.readerSheetBody.withValues(
-            alpha: 0.35,
-          ),
-          thumbColor: tokens.readerSheetAccent,
-          overlayColor: tokens.readerSheetAccent.withValues(alpha: 0.16),
+          activeTrackColor: accentColor,
+          inactiveTrackColor: trackColor,
+          secondaryActiveTrackColor: bufferedColor,
+          thumbColor: accentColor,
+          overlayColor: accentColor.withValues(alpha: 0.16),
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
         );
         return Container(
           key: const Key('ereaderInlineAudioBar'),
-          padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
           decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(
-                color: tokens.readerToolbarDivider.withValues(alpha: 0.55),
-                width: 1,
-              ),
-            ),
+            border: Border(top: BorderSide(color: dividerColor, width: 1)),
           ),
           child: Row(
             children: [
@@ -449,34 +481,38 @@ class _EreaderInlineAudioBarState extends State<EreaderInlineAudioBar> {
                 key: const Key('ereaderInlineRewindBtn'),
                 tooltip: 'Tua lùi 15 giây',
                 onPressed: () => controller.seekBySeconds(-15),
-                color: tokens.readerSheetText,
+                color: fgColor,
                 icon: const _SkipBadgeIcon(seconds: 15, forward: false),
               ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Semantics(
                   label: 'Tiến độ phát chương',
                   child: SliderTheme(
                     data: sliderTheme,
-                    child: Slider(
-                      key: const Key('ereaderInlineScrubber'),
-                      value: posSec.toDouble(),
-                      secondaryTrackValue: bufferedSec,
-                      max: maxSec.toDouble(),
-                      semanticFormatterCallback: (value) =>
-                          PlayerController.formatDuration(value.round()),
-                      onChanged: (value) =>
-                          setState(() => _dragSeconds = value),
-                      onChangeEnd: (value) {
-                        setState(() => _dragSeconds = null);
-                        controller.seekBySeconds(
-                          value.round() - controller.positionInChapterSeconds,
-                        );
-                      },
+                    child: SizedBox(
+                      height: 48,
+                      child: Slider(
+                        key: const Key('ereaderInlineScrubber'),
+                        value: posSec.toDouble(),
+                        secondaryTrackValue: bufferedSec,
+                        max: maxSec.toDouble(),
+                        semanticFormatterCallback: (value) =>
+                            PlayerController.formatDuration(value.round()),
+                        onChanged: (value) =>
+                            setState(() => _dragSeconds = value),
+                        onChangeEnd: (value) {
+                          setState(() => _dragSeconds = null);
+                          controller.seekBySeconds(
+                            value.round() - controller.positionInChapterSeconds,
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 8),
               Stack(
                 alignment: Alignment.center,
                 children: [
@@ -490,7 +526,7 @@ class _EreaderInlineAudioBarState extends State<EreaderInlineAudioBar> {
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             value: reduceMotion ? 0.65 : null,
-                            color: tokens.readerSheetAccent,
+                            color: accentColor,
                           ),
                         ),
                       ),
@@ -525,11 +561,12 @@ class _EreaderInlineAudioBarState extends State<EreaderInlineAudioBar> {
                   ),
                 ],
               ),
+              const SizedBox(width: 8),
               IconButton(
                 key: const Key('ereaderInlineForwardBtn'),
                 tooltip: 'Tua tới 15 giây',
                 onPressed: () => controller.seekBySeconds(15),
-                color: tokens.readerSheetText,
+                color: fgColor,
                 icon: const _SkipBadgeIcon(seconds: 15, forward: true),
               ),
             ],
@@ -551,31 +588,16 @@ class EreaderCompactAudioFooter extends StatelessWidget {
   final PlayerController controller;
   final ReaderFontFamily fontFamily;
 
-  String _formatSpeed(double speed) =>
-      speed.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final palette = OnasThemeExtension.of(context);
-        final tokens = OnasComponentTokens.of(context);
         final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
         final posSec = controller.positionInChapterSeconds.clamp(0, maxSec);
         final remainingSec = (maxSec - posSec).clamp(0, maxSec);
-        final uiBase =
-            Theme.of(context).textTheme.labelSmall ??
-            const TextStyle(fontSize: 11);
-        final speedStyle = OnasFontResolver.ui(
-          fontFamily,
-          base: uiBase.copyWith(
-            color: palette.foreground,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
-            height: 1.35,
-          ),
-        );
+        final speedLabel = _formatSpeedLabel(controller.speed);
         final elapsedStyle = OnasTheme.tabular(
           OnasFontResolver.display(
             fontFamily,
@@ -602,116 +624,86 @@ class EreaderCompactAudioFooter extends StatelessWidget {
         final sleepActive = controller.sleepTimerMinutes != null;
         final elapsed = PlayerController.formatDuration(posSec);
         final remaining = PlayerController.formatDuration(remainingSec);
-        return Container(
-          key: const Key('ereaderCompactAudioFooter'),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+        final timerColumn = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              elapsed,
+              key: const Key('ereaderElapsedTimer'),
+              semanticsLabel: 'Đã phát $elapsed',
+              style: elapsedStyle,
+            ),
+            const SizedBox(height: 1),
+            Text(
+              '-$remaining',
+              key: const Key('ereaderRemainingTimer'),
+              semanticsLabel: 'Còn lại $remaining',
+              style: remainingStyle,
+            ),
+          ],
+        );
+        final speedPill = _EreaderDockPill(
+          key: const Key('ereaderFooterSpeedBtn'),
+          icon: Icons.speed_rounded,
+          label: speedLabel,
+          semanticLabel: 'Đổi tốc độ phát, hiện tại $speedLabel',
+          fontFamily: fontFamily,
+          onTap: () => _showPlaybackSpeedSheet(context, controller),
+        );
+        final sleepPill = _EreaderDockPill(
+          key: const Key('ereaderFooterSleepBtn'),
+          icon: Icons.bedtime_outlined,
+          label: sleepText,
+          semanticLabel: 'Hẹn giờ tắt: $sleepText',
+          selected: sleepActive,
+          fontFamily: fontFamily,
+          onTap: () => _showSleepTimerSheet(context, controller),
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
+            final stackedFooter = textScale > 1.2 || constraints.maxWidth < 320;
+            if (stackedFooter) {
+              return Container(
+                key: const Key('ereaderCompactAudioFooter'),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Semantics(
-                      button: true,
-                      label:
-                          'Đổi tốc độ phát, hiện tại ${_formatSpeed(controller.speed)}x',
-                      onTap: () => _showPlaybackSpeedSheet(context, controller),
-                      child: ExcludeSemantics(
-                        child: Material(
-                          color: palette.surface,
-                          shape: StadiumBorder(
-                            side: BorderSide(
-                              color: tokens.chromeHairline.withValues(
-                                alpha: 0.28,
-                              ),
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: const Key('ereaderFooterSpeedBtn'),
-                            onTap: () =>
-                                _showPlaybackSpeedSheet(context, controller),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.speed_rounded,
-                                      size: 16,
-                                      color: palette.secondary,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Flexible(
-                                      child: Text(
-                                        'Tốc độ: ${_formatSpeed(controller.speed)}×',
-                                        key: const Key(
-                                          'ereaderFooterSpeedText',
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: speedStyle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 16,
-                                      color: palette.primary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [speedPill, sleepPill],
                     ),
-                    _EreaderDockPill(
-                      key: const Key('ereaderFooterSleepBtn'),
-                      icon: Icons.bedtime_outlined,
-                      label: sleepText,
-                      semanticLabel: 'Hẹn giờ tắt: $sleepText',
-                      selected: sleepActive,
-                      fontFamily: fontFamily,
-                      onTap: () => _showSleepTimerSheet(context, controller),
-                    ),
+                    const SizedBox(height: 8),
+                    Align(alignment: Alignment.centerRight, child: timerColumn),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
+              );
+            }
+            return Container(
+              key: const Key('ereaderCompactAudioFooter'),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    elapsed,
-                    key: const Key('ereaderElapsedTimer'),
-                    semanticsLabel: 'Đã phát $elapsed',
-                    style: elapsedStyle,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        speedPill,
+                        const SizedBox(width: 8),
+                        Flexible(child: sleepPill),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 1),
-                  Text(
-                    '-$remaining',
-                    key: const Key('ereaderRemainingTimer'),
-                    semanticsLabel: 'Còn lại $remaining',
-                    style: remainingStyle,
-                  ),
+                  const SizedBox(width: 8),
+                  timerColumn,
                 ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -767,8 +759,8 @@ class _EreaderAudioDockState extends State<EreaderAudioDock> {
         final sliderTheme = SliderTheme.of(context).copyWith(
           trackHeight: 2.5,
           activeTrackColor: palette.accent,
-          inactiveTrackColor: palette.accent.withValues(alpha: 0.16),
-          secondaryActiveTrackColor: palette.accent.withValues(alpha: 0.34),
+          inactiveTrackColor: palette.primary.withValues(alpha: 0.7),
+          secondaryActiveTrackColor: palette.accent.withValues(alpha: 0.85),
           thumbColor: palette.accent,
           overlayColor: palette.accent.withValues(alpha: 0.14),
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
@@ -798,300 +790,345 @@ class _EreaderAudioDockState extends State<EreaderAudioDock> {
           ),
         );
 
-        return Container(
-          key: const Key('ereaderAudioDock'),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: tokens.chromeHairline.withValues(alpha: 0.22),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
+        return LayoutBuilder(
+          builder: (context, dockConstraints) {
+            // Medium two-pane end panes (e.g. 600-768dp wide) leave ~300dp for
+            // the dock; trim horizontal chrome while keeping all five controls
+            // at >= 48dp hit targets and >= 8dp gaps without overflowing.
+            final compactDock = dockConstraints.maxWidth < 320;
+            final horizontalPadding = compactDock ? 8.0 : 16.0;
+            final smallGap = 8.0;
+            final largeGap = compactDock ? 8.0 : 10.0;
+            return Container(
+              key: const Key('ereaderAudioDock'),
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                14,
+                horizontalPadding,
+                14,
+              ),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: tokens.chromeHairline.withValues(alpha: 0.22),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: palette.accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        'ĐIỀU KHIỂN ÂM THANH',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: OnasFontResolver.ui(
-                          fontFamily,
-                          base: TextStyle(
-                            color: palette.primary,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.1,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      ExcludeSemantics(
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'ĐIỀU KHIỂN ÂM THANH',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: OnasFontResolver.ui(
+                              fontFamily,
+                              base: TextStyle(
+                                color: palette.primary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 180),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Semantics(
+                            label: 'Đã phát $elapsed trên $total',
+                            child: ExcludeSemantics(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Text(elapsed, style: elapsedStyle),
+                                  Text(' / $total', style: totalStyle),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (controller.playbackError != null) ...[
+                    const SizedBox(height: 10),
+                    Material(
+                      color: colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            ExcludeSemantics(
+                              child: Icon(
+                                Icons.error_outline_rounded,
+                                size: 18,
+                                color: colorScheme.onErrorContainer,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Semantics(
+                                container: true,
+                                liveRegion: true,
+                                child: Text(
+                                  controller.playbackError!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: colorScheme.onErrorContainer,
+                                      ),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: controller.retryPlayback,
+                              style: TextButton.styleFrom(
+                                foregroundColor: colorScheme.onErrorContainer,
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Semantics(
+                    label: 'Tiến độ phát chương',
+                    child: SliderTheme(
+                      data: sliderTheme,
+                      child: Slider(
+                        key: const Key('ereaderDockScrubber'),
+                        value: posSec.toDouble(),
+                        secondaryTrackValue: bufferedSec,
+                        max: maxSec.toDouble(),
+                        semanticFormatterCallback: (v) =>
+                            PlayerController.formatDuration(v.round()),
+                        onChanged: (v) => setState(() => _dragSeconds = v),
+                        onChangeEnd: (v) {
+                          setState(() => _dragSeconds = null);
+                          controller.seekBySeconds(
+                            v.round() - controller.positionInChapterSeconds,
+                          );
+                        },
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Semantics(
-                    label: 'Đã phát $elapsed trên $total',
-                    child: ExcludeSemantics(
+                  const SizedBox(height: 2),
+                  Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(elapsed, style: elapsedStyle),
-                          Text(' / $total', style: totalStyle),
+                          IconButton(
+                            onPressed: controller.hasPreviousChapter
+                                ? controller.previousChapter
+                                : null,
+                            tooltip: 'Chương trước',
+                            color: palette.foreground,
+                            disabledColor: palette.primary.withValues(
+                              alpha: 0.4,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: const Icon(
+                              Icons.skip_previous_rounded,
+                              size: 22,
+                            ),
+                          ),
+                          SizedBox(width: smallGap),
+                          IconButton(
+                            onPressed: () => controller.seekBySeconds(-15),
+                            tooltip: 'Tua lùi 15 giây',
+                            color: palette.foreground,
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: const _SkipBadgeIcon(
+                              seconds: 15,
+                              forward: false,
+                            ),
+                          ),
+                          SizedBox(width: largeGap),
+                          SizedBox(
+                            width: 60,
+                            height: 60,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                if (isBusy)
+                                  ExcludeSemantics(
+                                    key: const ValueKey<String>(
+                                      'ereaderDockBusySpinner',
+                                    ),
+                                    child: IgnorePointer(
+                                      child: SizedBox(
+                                        width: 60,
+                                        height: 60,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          value: reduceMotion ? 0.65 : null,
+                                          color: palette.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Semantics(
+                                  button: true,
+                                  label: controller.isPlaying
+                                      ? 'Tạm dừng'
+                                      : 'Phát sách nói',
+                                  onTap: controller.togglePlayPause,
+                                  child: ExcludeSemantics(
+                                    child: Material(
+                                      key: const ValueKey<String>(
+                                        'ereaderDockPlayPauseSlot',
+                                      ),
+                                      color: tokens.audioPlayButtonBg,
+                                      shape: const CircleBorder(),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        onTap: controller.togglePlayPause,
+                                        customBorder: const CircleBorder(),
+                                        child: SizedBox(
+                                          width: 52,
+                                          height: 52,
+                                          child: Icon(
+                                            controller.isPlaying
+                                                ? Icons.pause_rounded
+                                                : Icons.play_arrow_rounded,
+                                            color: tokens.audioPlayButtonFg,
+                                            size: 28,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: largeGap),
+                          IconButton(
+                            onPressed: () => controller.seekBySeconds(15),
+                            tooltip: 'Tua tới 15 giây',
+                            color: palette.foreground,
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: const _SkipBadgeIcon(
+                              seconds: 15,
+                              forward: true,
+                            ),
+                          ),
+                          SizedBox(width: smallGap),
+                          IconButton(
+                            onPressed: controller.hasNextChapter
+                                ? controller.nextChapter
+                                : null,
+                            tooltip: 'Chương sau',
+                            color: palette.foreground,
+                            disabledColor: palette.primary.withValues(
+                              alpha: 0.4,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: const Icon(Icons.skip_next_rounded, size: 22),
+                          ),
                         ],
                       ),
                     ),
                   ),
-                ],
-              ),
-              if (controller.playbackError != null) ...[
-                const SizedBox(height: 10),
-                Material(
-                  color: colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            Icons.error_outline_rounded,
-                            size: 18,
-                            color: colorScheme.onErrorContainer,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Semantics(
-                            container: true,
-                            liveRegion: true,
-                            child: Text(
-                              controller.playbackError!,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colorScheme.onErrorContainer),
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: controller.retryPlayback,
-                          style: TextButton.styleFrom(
-                            foregroundColor: colorScheme.onErrorContainer,
-                            minimumSize: const Size(48, 40),
-                          ),
-                          child: const Text('Thử lại'),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 10),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: tokens.chromeHairline.withValues(alpha: 0.14),
                   ),
-                ),
-              ],
-              const SizedBox(height: 4),
-              Semantics(
-                label: 'Tiến độ phát chương',
-                child: SliderTheme(
-                  data: sliderTheme,
-                  child: Slider(
-                    key: const Key('ereaderDockScrubber'),
-                    value: posSec.toDouble(),
-                    secondaryTrackValue: bufferedSec,
-                    max: maxSec.toDouble(),
-                    semanticFormatterCallback: (v) =>
-                        PlayerController.formatDuration(v.round()),
-                    onChanged: (v) => setState(() => _dragSeconds = v),
-                    onChangeEnd: (v) {
-                      setState(() => _dragSeconds = null);
-                      controller.seekBySeconds(
-                        v.round() - controller.positionInChapterSeconds,
-                      );
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: controller.hasPreviousChapter
-                        ? controller.previousChapter
-                        : null,
-                    tooltip: 'Chương trước',
-                    color: palette.foreground,
-                    disabledColor: palette.primary.withValues(alpha: 0.4),
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    icon: const Icon(Icons.skip_previous_rounded, size: 22),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: () => controller.seekBySeconds(-15),
-                    tooltip: 'Tua lùi 15 giây',
-                    color: palette.foreground,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    icon: const _SkipBadgeIcon(seconds: 15, forward: false),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        if (isBusy)
-                          ExcludeSemantics(
-                            key: const ValueKey<String>(
-                              'ereaderDockBusySpinner',
-                            ),
-                            child: IgnorePointer(
-                              child: SizedBox(
-                                width: 60,
-                                height: 60,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  value: reduceMotion ? 0.65 : null,
-                                  color: palette.accent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        Semantics(
-                          button: true,
-                          label: controller.isPlaying
-                              ? 'Tạm dừng'
-                              : 'Phát sách nói',
-                          onTap: controller.togglePlayPause,
-                          child: ExcludeSemantics(
-                            child: Material(
-                              key: const ValueKey<String>(
-                                'ereaderDockPlayPauseSlot',
-                              ),
-                              color: tokens.audioPlayButtonBg,
-                              shape: const CircleBorder(),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: controller.togglePlayPause,
-                                customBorder: const CircleBorder(),
-                                child: SizedBox(
-                                  width: 52,
-                                  height: 52,
-                                  child: Icon(
-                                    controller.isPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    color: tokens.audioPlayButtonFg,
-                                    size: 28,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  IconButton(
-                    onPressed: () => controller.seekBySeconds(15),
-                    tooltip: 'Tua tới 15 giây',
-                    color: palette.foreground,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    icon: const _SkipBadgeIcon(seconds: 15, forward: true),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: controller.hasNextChapter
-                        ? controller.nextChapter
-                        : null,
-                    tooltip: 'Chương sau',
-                    color: palette.foreground,
-                    disabledColor: palette.primary.withValues(alpha: 0.4),
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    icon: const Icon(Icons.skip_next_rounded, size: 22),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _EreaderDockPill(
+                        key: const Key('ereaderDockSpeedBtn'),
+                        icon: Icons.speed_rounded,
+                        label: speedText,
+                        trailingIcon: Icons.keyboard_arrow_down_rounded,
+                        semanticLabel: 'Đổi tốc độ phát, hiện tại $speedText',
+                        fontFamily: fontFamily,
+                        onTap: () =>
+                            _showPlaybackSpeedSheet(context, controller),
+                      ),
+                      _EreaderDockPill(
+                        key: const Key('ereaderDockSleepBtn'),
+                        icon: Icons.bedtime_outlined,
+                        label: sleepText,
+                        semanticLabel: 'Hẹn giờ tắt: $sleepText',
+                        selected: sleepActive,
+                        fontFamily: fontFamily,
+                        onTap: () => _showSleepTimerSheet(context, controller),
+                      ),
+                      _EreaderDockPill(
+                        key: const Key('ereaderDockPinBtn'),
+                        icon: controller.isChapterPinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                        label: controller.isChapterPinned
+                            ? 'Đã ghim'
+                            : 'Ghim offline',
+                        semanticLabel: controller.isChapterPinned
+                            ? 'Bỏ ghim chương offline'
+                            : 'Ghim chương offline',
+                        selected: controller.isChapterPinned,
+                        fontFamily: fontFamily,
+                        onTap: controller.toggleChapterPinned,
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: tokens.chromeHairline.withValues(alpha: 0.14),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _EreaderDockPill(
-                    key: const Key('ereaderDockSpeedBtn'),
-                    icon: Icons.speed_rounded,
-                    label: speedText,
-                    trailingIcon: Icons.keyboard_arrow_down_rounded,
-                    semanticLabel: 'Đổi tốc độ phát, hiện tại $speedText',
-                    fontFamily: fontFamily,
-                    onTap: () => _showPlaybackSpeedSheet(context, controller),
-                  ),
-                  _EreaderDockPill(
-                    key: const Key('ereaderDockSleepBtn'),
-                    icon: Icons.bedtime_outlined,
-                    label: sleepText,
-                    semanticLabel: 'Hẹn giờ tắt: $sleepText',
-                    selected: sleepActive,
-                    fontFamily: fontFamily,
-                    onTap: () => _showSleepTimerSheet(context, controller),
-                  ),
-                  _EreaderDockPill(
-                    key: const Key('ereaderDockPinBtn'),
-                    icon: controller.isChapterPinned
-                        ? Icons.push_pin_rounded
-                        : Icons.push_pin_outlined,
-                    label: controller.isChapterPinned
-                        ? 'Đã ghim'
-                        : 'Ghim offline',
-                    semanticLabel: controller.isChapterPinned
-                        ? 'Bỏ ghim chương offline'
-                        : 'Ghim chương offline',
-                    selected: controller.isChapterPinned,
-                    fontFamily: fontFamily,
-                    onTap: controller.toggleChapterPinned,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -1166,7 +1203,14 @@ class _EreaderDockPill extends StatelessWidget {
                       color: selected ? palette.secondary : palette.primary,
                     ),
                     const SizedBox(width: 6),
-                    Text(label, style: labelStyle),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: labelStyle,
+                      ),
+                    ),
                     if (trailingIcon != null) ...[
                       const SizedBox(width: 2),
                       Icon(trailingIcon, size: 16, color: palette.primary),

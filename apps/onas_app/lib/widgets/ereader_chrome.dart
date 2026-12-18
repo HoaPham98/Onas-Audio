@@ -323,22 +323,28 @@ class EreaderNavTabs extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _EreaderNavLabel(
-          key: const Key('ereaderNavLibrary'),
-          label: 'Thư viện',
-          selected: activeTab == 0,
-          fontFamily: fontFamily,
-          palette: palette,
-          onTap: select == null ? null : () => select(0),
+        Flexible(
+          child: _EreaderNavLabel(
+            key: const Key('ereaderNavLibrary'),
+            label: 'Thư viện',
+            selected: activeTab == 0,
+            fontFamily: fontFamily,
+            palette: palette,
+            onTap: select == null ? null : () => select(0),
+          ),
         ),
-        _EreaderNavLabel(
-          key: const Key('ereaderNavReader'),
-          label: 'Đọc & Nghe',
-          selected: activeTab == 1,
-          fontFamily: fontFamily,
-          palette: palette,
-          onTap: select == null ? null : () => select(1),
+        const SizedBox(width: 8),
+        Flexible(
+          child: _EreaderNavLabel(
+            key: const Key('ereaderNavReader'),
+            label: 'Đọc & Nghe',
+            selected: activeTab == 1,
+            fontFamily: fontFamily,
+            palette: palette,
+            onTap: select == null ? null : () => select(1),
+          ),
         ),
+        const SizedBox(width: 8),
         Semantics(
           button: true,
           selected: activeTab == 2,
@@ -399,8 +405,7 @@ class _EreaderNavLabel extends StatelessWidget {
         child: ExcludeSemantics(
           child: Container(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
@@ -409,11 +414,19 @@ class _EreaderNavLabel extends StatelessWidget {
                 ),
               ),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: OnasFontResolver.ui(fontFamily, base: base),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: OnasFontResolver.ui(fontFamily, base: base),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

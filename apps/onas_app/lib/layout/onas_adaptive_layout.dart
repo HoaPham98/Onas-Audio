@@ -36,7 +36,23 @@ class OnasAdaptiveSpec {
   bool get isCompact => sizeClass == OnasWindowSizeClass.compact;
   bool get isMedium => sizeClass == OnasWindowSizeClass.medium;
   bool get isExpanded => sizeClass == OnasWindowSizeClass.expanded;
-  bool get hasVerticalSplit => verticalHinge != null || isExpanded;
+
+  /// Single-pane mobile portrait (`width < 600dp`, `height >= 500dp`, and no
+  /// foldable hinge) — the only posture where scroll-driven hero collapse runs.
+  bool get isCompactPortrait =>
+      isCompact &&
+      height >= 500 &&
+      !isShortLandscape &&
+      verticalHinge == null &&
+      horizontalHalfOpenedHinge == null;
+
+  /// Tablet portrait / unfolded-square Medium posture (`600..839dp` width with
+  /// `height >= 500dp`), kept distinct from Short Landscape (`height < 500dp`).
+  bool get isMediumPortrait =>
+      isMedium && height >= 500 && !isShortLandscape;
+
+  bool get hasVerticalSplit =>
+      verticalHinge != null || isExpanded || isMediumPortrait;
   bool get isTabletop => horizontalHalfOpenedHinge != null;
 
   /// Resolves adaptive layout metrics from [BoxConstraints] and [DisplayFeature]s.
@@ -98,6 +114,7 @@ class OnasTwoPane extends StatelessWidget {
     this.startPaneFraction = 0.36,
     this.minStartPaneWidth = 280,
     this.maxStartPaneWidth = 380,
+    this.minEndPaneWidth = 200,
   });
 
   final OnasAdaptiveSpec spec;
@@ -106,6 +123,7 @@ class OnasTwoPane extends StatelessWidget {
   final double startPaneFraction;
   final double minStartPaneWidth;
   final double maxStartPaneWidth;
+  final double minEndPaneWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -136,15 +154,17 @@ class OnasTwoPane extends StatelessWidget {
       );
     }
 
-    if (spec.isExpanded) {
+    if (spec.isExpanded || spec.isMediumPortrait) {
       final computedLeft = (spec.width * startPaneFraction).clamp(
         minStartPaneWidth,
         maxStartPaneWidth,
       );
+      final maxLeft = (spec.width - minEndPaneWidth).clamp(0.0, spec.width);
+      final leftWidth = computedLeft.clamp(0.0, maxLeft);
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: computedLeft, child: startPane),
+          SizedBox(width: leftWidth, child: startPane),
           const VerticalDivider(width: 1),
           Expanded(child: endPane),
         ],

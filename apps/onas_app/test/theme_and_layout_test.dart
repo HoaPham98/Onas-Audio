@@ -69,6 +69,19 @@ void main() {
       );
       expect(compact.sizeClass, OnasWindowSizeClass.compact);
       expect(compact.isShortLandscape, isFalse);
+      expect(compact.isCompactPortrait, isTrue);
+      expect(compact.isMediumPortrait, isFalse);
+      expect(compact.hasVerticalSplit, isFalse);
+
+      final mediumPortrait = OnasAdaptiveSpec.resolve(
+        constraints: const BoxConstraints.tightFor(width: 768, height: 1024),
+        displayFeatures: const [],
+      );
+      expect(mediumPortrait.sizeClass, OnasWindowSizeClass.medium);
+      expect(mediumPortrait.isShortLandscape, isFalse);
+      expect(mediumPortrait.isCompactPortrait, isFalse);
+      expect(mediumPortrait.isMediumPortrait, isTrue);
+      expect(mediumPortrait.hasVerticalSplit, isTrue);
 
       final shortLandscape = OnasAdaptiveSpec.resolve(
         constraints: const BoxConstraints.tightFor(width: 812, height: 375),
@@ -76,6 +89,9 @@ void main() {
       );
       expect(shortLandscape.sizeClass, OnasWindowSizeClass.medium);
       expect(shortLandscape.isShortLandscape, isTrue);
+      expect(shortLandscape.isCompactPortrait, isFalse);
+      expect(shortLandscape.isMediumPortrait, isFalse);
+      expect(shortLandscape.hasVerticalSplit, isFalse);
 
       final expanded = OnasAdaptiveSpec.resolve(
         constraints: const BoxConstraints.tightFor(width: 1440, height: 900),
@@ -83,6 +99,7 @@ void main() {
       );
       expect(expanded.sizeClass, OnasWindowSizeClass.expanded);
       expect(expanded.isExpanded, isTrue);
+      expect(expanded.hasVerticalSplit, isTrue);
     });
 
     test('detects vertical flat hinge and horizontal half-opened hinge', () {
@@ -142,6 +159,38 @@ void main() {
       final rightRect = tester.getRect(find.text('RIGHT'));
       expect(leftRect.right, lessThanOrEqualTo(380));
       expect(rightRect.left, greaterThanOrEqualTo(404));
+    });
+
+    testWidgets('OnasTwoPane splits Medium portrait 768x1024 into two panes', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(768, 1024);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final spec = OnasAdaptiveSpec.resolve(
+        constraints: const BoxConstraints.tightFor(width: 768, height: 1024),
+        displayFeatures: const [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnasTwoPane(
+            spec: spec,
+            startPane: const Text('LEFT'),
+            endPane: const Text('RIGHT'),
+          ),
+        ),
+      );
+
+      final leftRect = tester.getRect(find.text('LEFT'));
+      final rightRect = tester.getRect(find.text('RIGHT'));
+      expect(leftRect.left, 0);
+      expect(leftRect.right, lessThanOrEqualTo(280));
+      expect(rightRect.left, greaterThanOrEqualTo(280));
+      expect(rightRect.right, lessThanOrEqualTo(768));
     });
   });
 }
