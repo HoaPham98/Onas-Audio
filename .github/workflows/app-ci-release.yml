@@ -130,7 +130,11 @@ jobs:
 
   build-windows:
     needs: [check-native-cache, ensure-native-windows]
-    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-windows.result == 'success' || needs.ensure-native-windows.result == 'skipped')
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      always() &&
+      needs.check-native-cache.result == 'success' &&
+      (needs.ensure-native-windows.result == 'success' || needs.ensure-native-windows.result == 'skipped')
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -231,7 +235,11 @@ jobs:
 
   build-android:
     needs: [check-native-cache, ensure-native-android]
-    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-android.result == 'success' || needs.ensure-native-android.result == 'skipped')
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      always() &&
+      needs.check-native-cache.result == 'success' &&
+      (needs.ensure-native-android.result == 'success' || needs.ensure-native-android.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -301,7 +309,11 @@ jobs:
 
   build-ios:
     needs: [check-native-cache, ensure-native-ios]
-    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-ios.result == 'success' || needs.ensure-native-ios.result == 'skipped')
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      always() &&
+      needs.check-native-cache.result == 'success' &&
+      (needs.ensure-native-ios.result == 'success' || needs.ensure-native-ios.result == 'skipped')
     runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -347,7 +359,11 @@ jobs:
 
   build-linux:
     needs: [check-native-cache, ensure-native-linux]
-    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-linux.result == 'success' || needs.ensure-native-linux.result == 'skipped')
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      always() &&
+      needs.check-native-cache.result == 'success' &&
+      (needs.ensure-native-linux.result == 'success' || needs.ensure-native-linux.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -394,7 +410,11 @@ jobs:
 
   build-macos:
     needs: [check-native-cache, ensure-native-macos]
-    if: always() && needs.check-native-cache.result == 'success' && (needs.ensure-native-macos.result == 'success' || needs.ensure-native-macos.result == 'skipped')
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      always() &&
+      needs.check-native-cache.result == 'success' &&
+      (needs.ensure-native-macos.result == 'success' || needs.ensure-native-macos.result == 'skipped')
     runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}
