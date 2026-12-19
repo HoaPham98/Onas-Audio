@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onas_app/controllers/library_controller.dart';
 import 'package:onas_app/controllers/player_controller.dart';
 import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/services/desktop_media_controls_bridge.dart';
@@ -142,6 +143,51 @@ void main() {
       await sub.cancel();
       await handler.dispose();
       ctrl.dispose();
+    });
+
+    test('exposes Android Auto browse tree, playFromMediaId, and search', () async {
+      final books = buildSampleLibrary();
+      final library = LibraryController(initialBooks: books);
+      final ctrl = PlayerController(initialBook: books.first);
+      final handler = OnasAudioHandler(
+        ctrl,
+        libraryController: library,
+        isAndroid: () => true,
+        fileExists: (_) => false,
+      );
+
+      // Root returns browsable audiobooks.
+      final rootChildren = await handler.getChildren(AudioService.browsableRootId);
+      expect(rootChildren, hasLength(books.length));
+      expect(rootChildren.first.id, 'book:${books.first.id}');
+      expect(rootChildren.first.playable, isFalse);
+
+      // Book returns playable chapters.
+      final chapterChildren = await handler.getChildren('book:${books.first.id}');
+      expect(chapterChildren, hasLength(books.first.chapters.length));
+      expect(chapterChildren.first.id, 'chapter:${books.first.id}:0');
+      expect(chapterChildren.first.playable, isTrue);
+
+      // Recent returns active book/chapter.
+      final recentChildren = await handler.getChildren(AudioService.recentRootId);
+      expect(recentChildren, hasLength(1));
+      expect(recentChildren.first.album, books.first.title);
+
+      // playFromMediaId loads chapter directly and starts playback.
+      final targetBook = books.length > 1 ? books[1] : books.first;
+      final targetChapterIndex = targetBook.chapters.length > 1 ? 1 : 0;
+      await handler.playFromMediaId('chapter:${targetBook.id}:$targetChapterIndex');
+      expect(ctrl.activeBook?.id, targetBook.id);
+      expect(ctrl.chapterIndex, targetChapterIndex);
+      expect(ctrl.isPlaying, isTrue);
+
+      // Search filters by title/author case-insensitively.
+      final results = await handler.search(books.first.title.substring(0, 3).toLowerCase());
+      expect(results.any((m) => m.id == 'book:${books.first.id}'), isTrue);
+
+      await handler.dispose();
+      ctrl.dispose();
+      library.dispose();
     });
   });
 

@@ -163,7 +163,10 @@ Future<void> main() async {
   } else {
     try {
       audioHandler = await AudioService.init<OnasAudioHandler>(
-        builder: () => OnasAudioHandler(playerController),
+        builder: () => OnasAudioHandler(
+          playerController,
+          libraryController: libraryController,
+        ),
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.onas.onas_app.channel.audio',
           androidNotificationChannelName: 'Onas Sách Nói',
@@ -172,6 +175,11 @@ Future<void> main() async {
           androidStopForegroundOnPause: true,
           fastForwardInterval: Duration(seconds: 15),
           rewindInterval: Duration(seconds: 15),
+          androidBrowsableRootExtras: {
+            'android.media.browse.CONTENT_STYLE_SUPPORTED': true,
+            'android.media.browse.CONTENT_STYLE_BROWSABLE_HINT': 2,
+            'android.media.browse.CONTENT_STYLE_PLAYABLE_HINT': 1,
+          },
         ),
       );
     } catch (e) {
