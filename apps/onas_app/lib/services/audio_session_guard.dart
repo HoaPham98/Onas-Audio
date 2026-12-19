@@ -15,13 +15,16 @@ class AudioSessionGuard {
     required Stream<AudioInterruptionEvent> interruptionStream,
     required Stream<void> becomingNoisyStream,
     Listenable? playbackListenable,
+    Future<bool> Function(bool active)? onSetActive,
   }) : _isPlaying = isPlaying,
        _onPause = onPause,
        _onResume = onResume,
-       _playbackListenable = playbackListenable {
+       _playbackListenable = playbackListenable,
+       _onSetActive = onSetActive {
     _interruptionSub = interruptionStream.listen(_handleInterruption);
     _noisySub = becomingNoisyStream.listen((_) => _handleBecomingNoisy());
     _playbackListenable?.addListener(_handlePlaybackStateChanged);
+    _syncAudioFocus();
   }
 
   /// Binds [AudioSessionGuard] to a live [AudioSession] and [PlayerController].
@@ -44,6 +47,7 @@ class AudioSessionGuard {
       interruptionStream: session.interruptionEventStream,
       becomingNoisyStream: session.becomingNoisyEventStream,
       playbackListenable: controller,
+      onSetActive: (active) => session.setActive(active),
     );
   }
 
@@ -51,11 +55,13 @@ class AudioSessionGuard {
   final VoidCallback _onPause;
   final VoidCallback _onResume;
   final Listenable? _playbackListenable;
+  final Future<bool> Function(bool active)? _onSetActive;
 
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
   StreamSubscription<void>? _noisySub;
   bool _pausedByInterruption = false;
   bool _applyingSessionAction = false;
+  bool _lastActive = false;
   bool _disposed = false;
 
   bool get pausedByInterruption => _pausedByInterruption;
@@ -100,11 +106,31 @@ class AudioSessionGuard {
   }
 
   void _handlePlaybackStateChanged() {
-    if (_disposed || _applyingSessionAction) return;
-    // Any manual play/pause/stop/chapter change while paused by an interruption
-    // cancels automatic resume when the interruption later ends.
-    if (_pausedByInterruption) {
+    if (_disposed) return;
+    if (!_applyingSessionAction && _pausedByInterruption) {
+      // Any manual play/pause/stop/chapter change while paused by an interruption
+      // cancels automatic resume when the interruption later ends.
       _pausedByInterruption = false;
+    }
+    _syncAudioFocus();
+  }
+
+  void _syncAudioFocus() {
+    if (_disposed) return;
+    final shouldBeActive = _isPlaying();
+    if (shouldBeActive == _lastActive) return;
+    // Keep focus active while paused by a transient interruption so the OS
+    // still delivers the interruption-end event.
+    if (!shouldBeActive && _pausedByInterruption) return;
+    _lastActive = shouldBeActive;
+    final setActive = _onSetActive;
+    if (setActive != null) {
+      unawaited(
+        setActive(shouldBeActive).catchError((Object e) {
+          debugPrint('[AudioSessionGuard] setActive($shouldBeActive) failed: $e');
+          return false;
+        }),
+      );
     }
   }
 
@@ -122,6 +148,17 @@ class AudioSessionGuard {
     _disposed = true;
     _pausedByInterruption = false;
     _playbackListenable?.removeListener(_handlePlaybackStateChanged);
+    if (_lastActive) {
+      _lastActive = false;
+      final setActive = _onSetActive;
+      if (setActive != null) {
+        try {
+          await setActive(false);
+        } catch (e) {
+          debugPrint('[AudioSessionGuard] setActive(false) on dispose failed: $e');
+        }
+      }
+    }
     await _interruptionSub?.cancel();
     await _noisySub?.cancel();
   }

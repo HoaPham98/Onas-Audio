@@ -104,5 +104,60 @@ void main() {
       expect(state.playing, isFalse);
       expect(resumeCount, 0);
     });
+
+    test('activates and deactivates audio focus with playback state', () async {
+      final localInterruptions =
+          StreamController<AudioInterruptionEvent>.broadcast();
+      final localNoisy = StreamController<void>.broadcast();
+      final localState = _PlaybackFlag();
+      final activeCalls = <bool>[];
+      final focusGuard = AudioSessionGuard(
+        isPlaying: () => localState.playing,
+        onPause: () => localState.setPlaying(false),
+        onResume: () => localState.setPlaying(true),
+        interruptionStream: localInterruptions.stream,
+        becomingNoisyStream: localNoisy.stream,
+        playbackListenable: localState,
+        onSetActive: (active) async {
+          activeCalls.add(active);
+          return true;
+        },
+      );
+
+      localState.setPlaying(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(activeCalls, [true]);
+
+      // Transient interruption keeps focus active until interruption ends or user stops.
+      localInterruptions.add(
+        AudioInterruptionEvent(true, AudioInterruptionType.pause),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(localState.playing, isFalse);
+      expect(activeCalls, [true]);
+
+      // Interruption ends -> resumes playback, focus stays active.
+      localInterruptions.add(
+        AudioInterruptionEvent(false, AudioInterruptionType.pause),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(localState.playing, isTrue);
+      expect(activeCalls, [true]);
+
+      // Manual pause/stop abandons focus.
+      localState.setPlaying(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(activeCalls, [true, false]);
+
+      localState.setPlaying(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(activeCalls, [true, false, true]);
+
+      await focusGuard.dispose();
+      expect(activeCalls, [true, false, true, false]);
+      await localInterruptions.close();
+      await localNoisy.close();
+      localState.dispose();
+    });
   });
 }
