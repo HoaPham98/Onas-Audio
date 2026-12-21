@@ -29,6 +29,8 @@ jobs:
           flutter pub get
           mkdir -p .dart_tool
           touch .dart_tool/onas_skip_native
+      - name: Test AltStore source generator
+        run: python3 -m unittest discover -s scripts/tests -p "test_*.py"
       - name: Analyze & Run Mocked Flutter Tests
         working-directory: apps/onas_app
         run: |
@@ -49,6 +51,8 @@ jobs:
       app_version: ${{ steps.ver.outputs.app_version }}
       tag_label: ${{ steps.ver.outputs.tag_label }}
       build_name_arg: ${{ steps.ver.outputs.build_name_arg }}
+      ios_build_number: ${{ steps.ver.outputs.ios_build_number }}
+      ios_build_number_arg: ${{ steps.ver.outputs.ios_build_number_arg }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -68,9 +72,12 @@ jobs:
             TAG_LBL="v${APP_VER}"
             BUILD_ARG=""
           fi
+          IOS_BUILD_NUMBER=$((16#${GITHUB_SHA:0:7}))
           echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
           echo "tag_label=${TAG_LBL}" >> "$GITHUB_OUTPUT"
           echo "build_name_arg=${BUILD_ARG}" >> "$GITHUB_OUTPUT"
+          echo "ios_build_number=${IOS_BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "ios_build_number_arg=--build-number=${IOS_BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
       - id: probe
         run: |
           probe_target() {
@@ -342,7 +349,7 @@ jobs:
         working-directory: apps/onas_app
         env:
           ONAS_PREBUILT_DIR: ${{ github.workspace }}/apps/onas_app/.dart_tool/onas_prebuilt
-        run: flutter build ios --release --no-codesign ${{ needs.check-native-cache.outputs.build_name_arg }}
+        run: flutter build ios --release --no-codesign ${{ needs.check-native-cache.outputs.build_name_arg }} ${{ needs.check-native-cache.outputs.ios_build_number_arg }}
       - name: Package unsigned iOS IPA
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |
@@ -478,7 +485,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: downloaded-artifacts
-      - name: Collect release assets & compute SHA256SUMS
+      - name: Collect release assets
         run: |
           mkdir -p release-assets
           cp downloaded-artifacts/onas-windows-x64/*.exe release-assets/
@@ -487,6 +494,18 @@ jobs:
           cp downloaded-artifacts/onas-macos-arm64/*.zip release-assets/
           cp downloaded-artifacts/onas-android-arm64/*.apk release-assets/
           cp downloaded-artifacts/onas-ios-arm64-unsigned/*.ipa release-assets/
+      - name: Generate AltStore source JSON
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          python3 scripts/generate_altstore_source.py \
+            --ipa "release-assets/Onas-Audio-${TAG}-ios-arm64-unsigned.ipa" \
+            --version "${TAG#v}" \
+            --tag "${TAG}" \
+            --build-number "${{ needs.check-native-cache.outputs.ios_build_number }}" \
+            --repository "${GITHUB_REPOSITORY}" \
+            --output release-assets/apps.json
+      - name: Compute SHA256SUMS
+        run: |
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets/
       - name: Publish GitHub Release
@@ -500,7 +519,10 @@ jobs:
             - **Linux (x64)**: `*-linux-x64.tar.gz`
             - **macOS (arm64)**: `*-macos-arm64.zip`
             - **Android (arm64)**: `*-android-arm64.apk`
-            - **iOS (arm64, unsigned)**: `*-ios-arm64-unsigned.ipa` — requires sideloading (AltStore / SideStore / Sideloadly / TrollStore)
+            - **iOS (arm64, unsigned)**: `*-ios-arm64-unsigned.ipa`
+            - **AltStore / SideStore source**: `https://github.com/${{ github.repository }}/releases/latest/download/apps.json`
+              - One-click SideStore: `sidestore://source?url=https://github.com/${{ github.repository }}/releases/latest/download/apps.json`
+            - **LiveContainer**: download the unsigned `.ipa` above and import it manually (LiveContainer does not use AltSource JSON for guest apps).
 
             Verify integrity with `SHA256SUMS.txt`.
           files: release-assets/*

@@ -66,6 +66,36 @@ flutter run -d windows
 
 ---
 
+## Cài đặt & cập nhật
+
+Tải bản phát hành mới nhất tại [GitHub Releases](https://github.com/HoaPham98/Onas-Audio/releases/latest).
+
+| Nền tảng | Tệp phát hành |
+| --- | --- |
+| Windows (x64) | `Onas-Audio-v<version>-windows-x64-setup.exe` hoặc `Onas-Audio-v<version>-windows-x64-portable.zip` |
+| Linux (x64) | `Onas-Audio-v<version>-linux-x64.tar.gz` |
+| macOS (arm64) | `Onas-Audio-v<version>-macos-arm64.zip` |
+| Android (arm64) | `Onas-Audio-v<version>-android-arm64.apk` |
+| iOS (arm64, không ký) | `Onas-Audio-v<version>-ios-arm64-unsigned.ipa` |
+
+### iOS (SideStore / AltStore)
+
+Yêu cầu iOS 15.0 trở lên. Thêm nguồn (source) một lần duy nhất:
+
+- URL nguồn: `https://github.com/HoaPham98/Onas-Audio/releases/latest/download/apps.json`
+- Mở nhanh trong SideStore: `sidestore://source?url=https://github.com/HoaPham98/Onas-Audio/releases/latest/download/apps.json`
+
+Sau khi thêm nguồn, cài **Onas Audio** từ trang ứng dụng của nguồn. Khi có bản phát hành mới, SideStore/AltStore tự phát hiện phiên bản mới và hiển thị nút **Update** trong **My Apps**. Tệp IPA là bản không ký; SideStore/AltStore sẽ ký lại bằng Apple ID của bạn. Để nhận cập nhật qua nguồn, ứng dụng cần được cài từ chính nguồn này.
+
+### iOS (LiveContainer)
+
+LiveContainer không đọc nguồn `apps.json` cho ứng dụng khách. Hãy tải trực tiếp tệp `Onas-Audio-v<version>-ios-arm64-unsigned.ipa` từ [GitHub Releases](https://github.com/HoaPham98/Onas-Audio/releases/latest), sau đó:
+
+1. Mở LiveContainer và nhấn dấu **+** để chọn tệp IPA.
+2. Khi có bản phát hành mới, tải IPA mới và nhập lại vào LiveContainer để cập nhật.
+
+---
+
 ## Thương hiệu & Design System
 
 Bộ nhận diện của Onas Audio lấy cảm hứng từ **trang sách mở kết hợp sóng âm thanh** (*Minimalist Warm Editorial*):
