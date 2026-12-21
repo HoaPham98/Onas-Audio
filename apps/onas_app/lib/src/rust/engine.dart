@@ -132,7 +132,7 @@ class EngineStatus {
           sampleRate == other.sampleRate;
 }
 
-enum LocalTtsEngineKind { vieNeuV3Turbo, viPocketV1 }
+enum LocalTtsEngineKind { vieNeuV3Turbo, viPocketV1, viPocketV2 }
 
 class StreamingMetricsEvent {
   final String phase;

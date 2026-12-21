@@ -9,6 +9,16 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-21 — `ViPocket-TTS-v2` (Matcha-TTS + Vocos-512) Side-by-Side Integration & SM-T505 Benchmark (`add-vipocket-tts-v2`)
+- **Integration**: Added `LocalTtsEngineKind::ViPocketV2` (`24 kHz` mono) alongside `ViPocketV1` and `VieNeuV3Turbo`, extended `ViPocketOnnxSession` with optional `sid: Option<i64>` input tensor, reused `vipocket-phonemizer v0.4.0` and shared `g2p/sea_g2p.bin`, added platform-selected assets (`vipocket_tts_v2_fp32.onnx` desktop `93,291,378` bytes / sha256 `396b21b25d4c5e3a62f28f8c9a5994cdef29a225c4611f83bc31d88cfed51cd6`; `vipocket_tts_v2_fp16.onnx` mobile `46,874,559` bytes / sha256 `484f5e77e934a9ed531059bd743d191cf79e35786e1bc2a8b5476d09de3236d9`), locked `length_scale` (`ViPocketV1 = 1.0`, `ViPocketV2/ngoc_huyen sid=0 = 1.0`, `ViPocketV2/thien_tam_duc sid=1 = 0.85`), removed the `length_scale` slider, and enabled mobile `ViPocketV1`/`ViPocketV2` switching.
+- **Verified On-Device SM-T505 Benchmark (`R9TR70QMQTR`, `ORT 1.22.0`, `ort 2.0.0-rc.10`, `CPU 4t`, warmup 50 tok + median of 3 runs)**:
+  - `v1_fp16` (`sid=None`, `ls=1.00`): `20.22 MB`, cold load `1840.3 ms`, Peak RSS `112.3 MB`, TTFA(50) `144.6 ms`, RTF(50/200/350) `0.1342 / 0.1214 / 0.1172`, `516.5 ms` / `4.26 s`, `all_finite=true`.
+  - `v2_fp16` Ngọc Huyền (`sid=0`, `ls=1.00`): `44.70 MB`, cold load `1841.9 ms`, Peak RSS `169.3 MB`, TTFA(50) `246.9 ms`, RTF(50/200/350) `0.2013 / 0.1776 / 0.1711`, `763.3 ms` / `4.30 s`, `all_finite=true`.
+  - `v2_fp16` Thiền Tâm Đức (`sid=1`, `ls=0.85`): `44.70 MB`, cold load `1801.4 ms`, Peak RSS `169.2 MB`, TTFA(50) `217.4 ms`, RTF(50/200/350) `0.2018 / 0.1756 / 0.1729`, `719.4 ms` / `4.10 s`, `all_finite=true`.
+  - Also cross-checked with existing `ort_bench_android` on `vipocket_tts_v2_fp16.onnx`: `CPU 4t` `rtf_200 = 0.1985` (`ttfa_50 = 239.4 ms`), `XNNPACK 4t` `rtf_200 = 0.1988` (`ttfa_50 = 241.9 ms`).
+- **Verified Checks**: `cargo test` (`18 passed, 0 failed, 1 ignored`), `flutter test` (`20 passed, 0 failed`), `dart analyze` (`0 errors, 0 warnings`).
+- **Reference**: [[monorepo-flutter-rust]], [[cicd-native-assets]]
+
 ## 2026-12-17 — *E.reader*-Only Light/Dark System, Reader-Integrated Playback & Detail CTA Pin (`ereader-only-dark-mode-and-player-ux`)
 - ***E.reader*-Only Light + Dark Mode (`onas_theme.dart`, `audiobook_repository.dart`, `voices_engine_screen.dart`)**: Retired legacy `OnasLightPreset` (`ivoryOnSand`, `tonalStone`) and `Low-Glare Slate` (`OnasPalette.dark`), keeping `ThemeMode` (`system`, `light`, `dark`) unified on *E.reader Cream* (`#F5ECE2` / `#FBF4EB` / `#4A4A4A`) and *E.reader Dark* (`OnasPalette.ereaderDark`: `#141210` canvas, `#1F1D1A` surface, `#2A2825` elevated sheet, `#F2EDE2` warm off-white ink, `#DF5149` coral accent). Removed non-*E.reader* fallback branches in `OnasShellScreen`, `LibraryScreen`, `ReaderScreen`, and `MiniPlayerBar`.
 - **Retired `FullPlayerView` & Mobile Sleep Timer (`onas_shell_screen.dart`, `player_sheets.dart`)**: Removed `FullPlayerView` modal route; tapping `MiniPlayerBar` now switches directly to the **Đọc & nghe** (`ReaderScreen`) tab. Added `Key('ereaderFooterSleepBtn')` beside `Key('ereaderFooterSpeedBtn')` in `EreaderCompactAudioFooter` inside a responsive `Wrap`, and verified WCAG 2.1 AA contrast, semantic `onTap` actions, and `48x48dp` targets via `flutter_a11y_agent`.

@@ -56,13 +56,14 @@ pub enum LocalTtsEngineKind {
     #[default]
     VieNeuV3Turbo,
     ViPocketV1,
+    ViPocketV2,
 }
 
 impl LocalTtsEngineKind {
     pub fn sample_rate(self) -> u32 {
         match self {
             Self::VieNeuV3Turbo => 48_000,
-            Self::ViPocketV1 => VIPOCKET_SAMPLE_RATE,
+            Self::ViPocketV1 | Self::ViPocketV2 => VIPOCKET_SAMPLE_RATE,
         }
     }
 }
@@ -164,12 +165,28 @@ pub fn resolve_sea_g2p_path(asset_root: &Path) -> Option<PathBuf> {
 pub const VIPOCKET_FP32_MODEL_FILE: &str = "vipocket_tts_v1_fp32.onnx";
 #[allow(dead_code)]
 pub const VIPOCKET_FP16_MODEL_FILE: &str = "vipocket_tts_v1_fp16.onnx";
+#[allow(dead_code)]
+pub const VIPOCKET_V2_FP32_MODEL_FILE: &str = "vipocket_tts_v2_fp32.onnx";
+#[allow(dead_code)]
+pub const VIPOCKET_V2_FP16_MODEL_FILE: &str = "vipocket_tts_v2_fp16.onnx";
+
+pub const VIPOCKET_V1_LENGTH_SCALE: f32 = 1.0;
+pub const VIPOCKET_V2_NGOC_HUYEN_LENGTH_SCALE: f32 = 1.0;
+pub const VIPOCKET_V2_THIEN_TAM_DUC_LENGTH_SCALE: f32 = 0.85;
 
 #[allow(dead_code)]
 pub fn vipocket_model_filename_for_os(target_os: &str) -> &'static str {
     match target_os {
         "windows" | "linux" | "macos" => VIPOCKET_FP32_MODEL_FILE,
         _ => VIPOCKET_FP16_MODEL_FILE,
+    }
+}
+
+#[allow(dead_code)]
+pub fn vipocket_v2_model_filename_for_os(target_os: &str) -> &'static str {
+    match target_os {
+        "windows" | "linux" | "macos" => VIPOCKET_V2_FP32_MODEL_FILE,
+        _ => VIPOCKET_V2_FP16_MODEL_FILE,
     }
 }
 
@@ -181,6 +198,40 @@ pub const fn vipocket_model_filename() -> &'static str {
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         VIPOCKET_FP16_MODEL_FILE
+    }
+}
+
+pub const fn vipocket_v2_model_filename() -> &'static str {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        VIPOCKET_V2_FP32_MODEL_FILE
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        VIPOCKET_V2_FP16_MODEL_FILE
+    }
+}
+
+pub fn resolve_vipocket_voice(
+    engine: LocalTtsEngineKind,
+    voice_id: &str,
+) -> Result<(Option<i64>, f32, &'static str), String> {
+    match engine {
+        LocalTtsEngineKind::ViPocketV1 => Ok((None, VIPOCKET_V1_LENGTH_SCALE, "vipocket_v1")),
+        LocalTtsEngineKind::ViPocketV2 => match voice_id.trim() {
+            "ngoc_huyen" => Ok((Some(0), VIPOCKET_V2_NGOC_HUYEN_LENGTH_SCALE, "ngoc_huyen")),
+            "thien_tam_duc" => Ok((
+                Some(1),
+                VIPOCKET_V2_THIEN_TAM_DUC_LENGTH_SCALE,
+                "thien_tam_duc",
+            )),
+            other => Err(format!(
+                "Unsupported ViPocket-TTS v2 voice '{other}': expected 'ngoc_huyen' or 'thien_tam_duc'"
+            )),
+        },
+        LocalTtsEngineKind::VieNeuV3Turbo => {
+            Err("resolve_vipocket_voice does not apply to VieNeuV3Turbo".to_string())
+        }
     }
 }
 
@@ -203,6 +254,30 @@ pub fn check_assets_for_engine(
     match engine {
         LocalTtsEngineKind::VieNeuV3Turbo => check_vieneu_assets(root),
         LocalTtsEngineKind::ViPocketV1 => check_vipocket_assets(root),
+        LocalTtsEngineKind::ViPocketV2 => check_vipocket_v2_assets(root),
+    }
+}
+
+fn check_vipocket_v2_assets(root: &Path) -> AssetStatus {
+    let model_filename = vipocket_v2_model_filename();
+    let model_path = root.join("models").join(model_filename);
+    let g2p_path =
+        resolve_sea_g2p_path(root).unwrap_or_else(|| root.join("g2p").join("sea_g2p.bin"));
+    let model_label = if model_filename == VIPOCKET_V2_FP32_MODEL_FILE {
+        format!("ViPocket-TTS v2 FP32 ONNX ({model_filename})")
+    } else {
+        format!("ViPocket-TTS v2 FP16 ONNX ({model_filename})")
+    };
+
+    let items = vec![
+        check_non_empty_file("vipocket_v2_model", &model_label, &model_path),
+        check_non_empty_file("g2p", "SEA-G2P Dictionary (sea_g2p.bin)", &g2p_path),
+    ];
+    let all_ready = items.iter().all(|i| i.ok);
+    AssetStatus {
+        root: root.display().to_string(),
+        all_ready,
+        items,
     }
 }
 
@@ -384,6 +459,8 @@ enum ActiveBackend {
         session: ViPocketOnnxSession,
         dict: SeaDictionary,
         vocab: VocabConfig,
+        speaker_id: Option<i64>,
+        fixed_length_scale: f32,
     },
 }
 
@@ -710,13 +787,17 @@ fn run_synth_worker(
                         session,
                         dict,
                         vocab,
+                        speaker_id,
+                        fixed_length_scale,
                     }) => {
-                        let scales = *vipocket_scales.lock().unwrap();
+                        let mut scales = *vipocket_scales.lock().unwrap();
+                        scales.length_scale = *fixed_length_scale;
                         run_vipocket_synthesize_to_wav(
                             session,
                             dict,
                             vocab,
                             scales,
+                            *speaker_id,
                             &text,
                             &cache_wav_path,
                             trailing_pause_ms,
@@ -775,8 +856,15 @@ fn init_session_on_worker(
     *active = None;
 
     match engine {
-        LocalTtsEngineKind::ViPocketV1 => {
-            let assets = check_assets_for_engine(asset_root, engine, "vipocket_v1");
+        LocalTtsEngineKind::ViPocketV1 | LocalTtsEngineKind::ViPocketV2 => {
+            let (speaker_id, fixed_length_scale, normalized_voice) =
+                resolve_vipocket_voice(engine, _voice_id)?;
+            let assets = check_assets_for_engine(asset_root, engine, normalized_voice);
+            let (engine_label, model_filename) = match engine {
+                LocalTtsEngineKind::ViPocketV1 => ("ViPocket-TTS v1", vipocket_model_filename()),
+                LocalTtsEngineKind::ViPocketV2 => ("ViPocket-TTS v2", vipocket_v2_model_filename()),
+                LocalTtsEngineKind::VieNeuV3Turbo => unreachable!(),
+            };
             if !assets.all_ready {
                 let missing: Vec<String> = assets
                     .items
@@ -785,25 +873,27 @@ fn init_session_on_worker(
                     .map(|i| format!("{} ({})", i.label, i.detail))
                     .collect();
                 return Err(format!(
-                    "Missing or invalid ViPocket-TTS v1 assets: {}",
+                    "Missing or invalid {engine_label} assets: {}",
                     missing.join(", ")
                 ));
             }
             let g2p_path = resolve_sea_g2p_path(asset_root)
                 .ok_or_else(|| "Missing SEA-G2P dictionary (sea_g2p.bin)".to_string())?;
-            let model_path = asset_root.join("models").join(vipocket_model_filename());
+            let model_path = asset_root.join("models").join(model_filename);
 
             let dict = SeaDictionary::from_file(&g2p_path)
                 .map_err(|e| format!("Failed to load SEA-G2P dictionary {}: {e}", g2p_path.display()))?;
             let vocab = VocabConfig::default_vipocket_v1()
-                .map_err(|e| format!("Failed to load ViPocket-TTS v1 vocab: {e}"))?;
+                .map_err(|e| format!("Failed to load {engine_label} vocab: {e}"))?;
             let onnx_session = ViPocketOnnxSession::load(&model_path, threads)?;
             *active = Some(ActiveBackend::ViPocket {
                 session: onnx_session,
                 dict,
                 vocab,
+                speaker_id,
+                fixed_length_scale,
             });
-            return Ok(("cpu".to_string(), None, "vipocket_v1".to_string()));
+            return Ok(("cpu".to_string(), None, normalized_voice.to_string()));
         }
         LocalTtsEngineKind::VieNeuV3Turbo => init_vieneu_session_on_worker(
             asset_root,
@@ -950,6 +1040,7 @@ fn run_vipocket_synthesize_to_wav(
     dict: &SeaDictionary,
     vocab: &VocabConfig,
     scales: ViPocketScales,
+    speaker_id: Option<i64>,
     raw_text: &str,
     cache_wav_path: &str,
     trailing_pause_ms: u32,
@@ -972,6 +1063,7 @@ fn run_vipocket_synthesize_to_wav(
     let wav_res = session.synthesize_chunks_to_wav(
         &out.chunks,
         scales,
+        speaker_id,
         Path::new(cache_wav_path),
         trailing_pause_ms,
         cancel_flag,
@@ -1505,6 +1597,62 @@ mod tests {
         mgr.cancel_synthesis().unwrap();
         assert!(mgr.cancel_flag.load(Ordering::Acquire));
         assert_eq!(mgr.get_status().phase, EnginePhase::Stopping);
+    }
+
+    #[test]
+    fn vipocket_v2_model_filename_selection_matches_platform() {
+        assert_eq!(vipocket_v2_model_filename_for_os("windows"), VIPOCKET_V2_FP32_MODEL_FILE);
+        assert_eq!(vipocket_v2_model_filename_for_os("linux"), VIPOCKET_V2_FP32_MODEL_FILE);
+        assert_eq!(vipocket_v2_model_filename_for_os("macos"), VIPOCKET_V2_FP32_MODEL_FILE);
+        assert_eq!(vipocket_v2_model_filename_for_os("android"), VIPOCKET_V2_FP16_MODEL_FILE);
+        assert_eq!(vipocket_v2_model_filename_for_os("ios"), VIPOCKET_V2_FP16_MODEL_FILE);
+        assert_eq!(LocalTtsEngineKind::ViPocketV2.sample_rate(), 24_000);
+    }
+
+    #[test]
+    fn resolve_vipocket_voice_maps_sid_and_locked_length_scale() {
+        assert_eq!(
+            resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV1, "anything").unwrap(),
+            (None, 1.0, "vipocket_v1")
+        );
+        assert_eq!(
+            resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV2, "ngoc_huyen").unwrap(),
+            (Some(0), 1.0, "ngoc_huyen")
+        );
+        assert_eq!(
+            resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV2, "thien_tam_duc").unwrap(),
+            (Some(1), 0.85, "thien_tam_duc")
+        );
+        assert!(resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV2, "unknown_voice").is_err());
+    }
+
+    #[test]
+    fn check_assets_supports_vipocket_v1_and_v2_coexistence() {
+        let dir = std::env::temp_dir().join(format!(
+            "onas_vipocket_v2_assets_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("models")).unwrap();
+        std::fs::create_dir_all(dir.join("g2p")).unwrap();
+        std::fs::write(dir.join("g2p").join("sea_g2p.bin"), b"dict").unwrap();
+
+        let v1_path = dir.join("models").join(vipocket_model_filename());
+        let v2_path = dir.join("models").join(vipocket_v2_model_filename());
+        std::fs::write(&v1_path, b"v1").unwrap();
+
+        assert!(check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV1, "vipocket_v1").all_ready);
+        assert!(!check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV2, "ngoc_huyen").all_ready);
+
+        std::fs::write(&v2_path, b"v2").unwrap();
+        assert!(check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV1, "vipocket_v1").all_ready);
+        assert!(check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV2, "ngoc_huyen").all_ready);
+
+        std::fs::remove_file(&v1_path).unwrap();
+        assert!(!check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV1, "vipocket_v1").all_ready);
+        assert!(check_assets_for_engine(&dir, LocalTtsEngineKind::ViPocketV2, "thien_tam_duc").all_ready);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

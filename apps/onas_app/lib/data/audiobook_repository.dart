@@ -384,15 +384,18 @@ class AudiobookRepository {
     );
   }
 
-  /// Resolves persisted [localTtsEngine] enforcing mobile (`ViPocketV1` only)
-  /// vs desktop (`VieNeuV3Turbo` or `ViPocketV1`) policy and migrating legacy
-  /// Kokoro values.
+  /// Resolves persisted [localTtsEngine] enforcing mobile (`ViPocketV1` or
+  /// `ViPocketV2`) vs desktop (`VieNeuV3Turbo`, `ViPocketV1`, or `ViPocketV2`)
+  /// policy and migrating legacy Kokoro values.
   static LocalTtsEngineKind resolvePlatformLocalEngine(
     String? rawLocalEngine, {
     bool? isMobile,
   }) {
     final mobile = isMobile ?? (Platform.isAndroid || Platform.isIOS);
     if (mobile) {
+      if (rawLocalEngine == LocalTtsEngineKind.viPocketV2.name) {
+        return LocalTtsEngineKind.viPocketV2;
+      }
       return LocalTtsEngineKind.viPocketV1;
     }
     if (rawLocalEngine == 'kokoroViWeb' || rawLocalEngine == 'kokoroViLite') {
@@ -466,9 +469,13 @@ class AudiobookRepository {
       isMobile: isMobile,
     );
     final rawLocalVoice = map[_kLocalTtsVoice]?.trim() ?? '';
-    final localTtsVoice = localTtsEngine == LocalTtsEngineKind.viPocketV1
-        ? 'vipocket_v1'
-        : (rawLocalVoice.isNotEmpty ? rawLocalVoice : 'ngoc_huyen');
+    final localTtsVoice = switch (localTtsEngine) {
+      LocalTtsEngineKind.viPocketV1 => 'vipocket_v1',
+      LocalTtsEngineKind.viPocketV2 =>
+        rawLocalVoice == 'thien_tam_duc' ? 'thien_tam_duc' : 'ngoc_huyen',
+      LocalTtsEngineKind.vieNeuV3Turbo =>
+        rawLocalVoice.isNotEmpty ? rawLocalVoice : 'ngoc_huyen',
+    };
     final viPocketNoiseScale =
         (double.tryParse(map[_kViPocketNoiseScale] ?? '') ?? 0.667)
             .clamp(0.0, 5.0)

@@ -529,6 +529,12 @@ class _LocalEngineCard extends StatelessWidget {
   static String _engineChipLabel(LocalTtsEngineKind engine) => switch (engine) {
     LocalTtsEngineKind.vieNeuV3Turbo => 'VieNeu v3 Turbo (48 kHz)',
     LocalTtsEngineKind.viPocketV1 => 'ViPocket-TTS v1 (24 kHz)',
+    LocalTtsEngineKind.viPocketV2 => 'ViPocket-TTS v2 (24 kHz)',
+  };
+
+  static String _viPocketV2VoiceLabel(String voiceId) => switch (voiceId) {
+    'thien_tam_duc' => 'Thiền Tâm Đức (Nam)',
+    _ => 'Ngọc Huyền (Nữ)',
   };
 
   @override
@@ -536,8 +542,14 @@ class _LocalEngineCard extends StatelessWidget {
     final activeEngine = ttsController.localEngine;
     final scales = ttsController.viPocketScales;
     final allowedEngines = isMobile
-        ? const <LocalTtsEngineKind>[LocalTtsEngineKind.viPocketV1]
+        ? const <LocalTtsEngineKind>[
+            LocalTtsEngineKind.viPocketV1,
+            LocalTtsEngineKind.viPocketV2,
+          ]
         : LocalTtsEngineKind.values;
+    final isViPocket =
+        activeEngine == LocalTtsEngineKind.viPocketV1 ||
+        activeEngine == LocalTtsEngineKind.viPocketV2;
 
     return Card(
       key: const Key('localEngineSelectorCard'),
@@ -583,7 +595,37 @@ class _LocalEngineCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (activeEngine == LocalTtsEngineKind.viPocketV1) ...[
+            if (activeEngine == LocalTtsEngineKind.viPocketV2) ...[
+              const SizedBox(height: 14),
+              Semantics(
+                header: true,
+                child: Text(
+                  'GIỌNG ĐỌC VIPOCKET-TTS V2',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: palette.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final voice in ttsController.availableLocalVoices)
+                    ChoiceChip(
+                      key: Key('localVoiceChip_$voice'),
+                      label: Text(_viPocketV2VoiceLabel(voice)),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      selected: ttsController.localVoice == voice,
+                      onSelected: ttsController.isBusy
+                          ? null
+                          : (_) => ttsController.setLocalVoice(voice),
+                    ),
+                ],
+              ),
+            ],
+            if (isViPocket) ...[
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
@@ -596,7 +638,9 @@ class _LocalEngineCard extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        'THAM SỐ VIPOCKET-TTS V1',
+                        activeEngine == LocalTtsEngineKind.viPocketV2
+                            ? 'THAM SỐ VIPOCKET-TTS V2'
+                            : 'THAM SỐ VIPOCKET-TTS V1',
                         style: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(
                               color: palette.primary,
@@ -625,17 +669,6 @@ class _LocalEngineCard extends StatelessWidget {
                 enabled: !ttsController.isBusy,
                 onChanged: (v) =>
                     ttsController.setViPocketScales(noiseScale: v),
-              ),
-              _ScaleSliderRow(
-                sliderKey: const Key('viPocketLengthScaleSlider'),
-                label: 'Length scale (độ dài / chậm)',
-                value: scales.lengthScale,
-                min: 0.5,
-                max: 2.0,
-                divisions: 30,
-                enabled: !ttsController.isBusy,
-                onChanged: (v) =>
-                    ttsController.setViPocketScales(lengthScale: v),
               ),
               _ScaleSliderRow(
                 sliderKey: const Key('viPocketNoiseScaleWSlider'),

@@ -171,7 +171,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('viPocketNoiseScaleSlider')), findsOneWidget);
-        expect(find.byKey(const Key('viPocketLengthScaleSlider')), findsOneWidget);
+        expect(find.byKey(const Key('viPocketLengthScaleSlider')), findsNothing);
         expect(find.byKey(const Key('viPocketNoiseScaleWSlider')), findsOneWidget);
         expect(find.byKey(const Key('resetViPocketScalesButton')), findsOneWidget);
 
@@ -185,9 +185,10 @@ void main() {
 
         await expectAllA11yGuidelines(tester);
 
-        await ttsCtrl.setViPocketScales(lengthScale: 1.25);
+        await ttsCtrl.setViPocketScales(noiseScale: 0.85, lengthScale: 1.25);
         await tester.pumpAndSettle();
-        expect(ttsCtrl.viPocketScales.lengthScale, closeTo(1.25, 1e-6));
+        expect(ttsCtrl.viPocketScales.noiseScale, closeTo(0.85, 1e-6));
+        expect(ttsCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
 
         await tester.scrollUntilVisible(
           find.byKey(const Key('resetViPocketScalesButton')),
@@ -197,7 +198,25 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('resetViPocketScalesButton')));
         await tester.pumpAndSettle();
+        expect(ttsCtrl.viPocketScales.noiseScale, closeTo(0.667, 1e-6));
         expect(ttsCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('localEngineChip_viPocketV2')),
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('localEngineChip_viPocketV2')));
+        await tester.pumpAndSettle();
+        expect(ttsCtrl.localEngine, LocalTtsEngineKind.viPocketV2);
+        expect(find.byKey(const Key('localVoiceChip_ngoc_huyen')), findsOneWidget);
+        expect(find.byKey(const Key('localVoiceChip_thien_tam_duc')), findsOneWidget);
+        expect(find.byKey(const Key('viPocketLengthScaleSlider')), findsNothing);
+        await tester.tap(find.byKey(const Key('localVoiceChip_thien_tam_duc')));
+        await tester.pumpAndSettle();
+        expect(ttsCtrl.localVoice, 'thien_tam_duc');
+        expect(ttsCtrl.viPocketScales.lengthScale, closeTo(0.85, 1e-6));
       },
     );
 
@@ -223,12 +242,40 @@ void main() {
         desktopEntries.first.sha256,
         '9bb64de48c9d41fbe2fbae5d1b052c0899480930e0497bd5710f362bdb052225',
       );
+
+      final v2MobileEntries = TtsAssetManifest.entriesForEngine(
+        LocalTtsEngineKind.viPocketV2,
+        isMobile: true,
+      );
+      expect(v2MobileEntries.first.relativePath, 'models/vipocket_tts_v2_fp16.onnx');
+      expect(v2MobileEntries.first.expectedBytes, 46874559);
+      expect(
+        v2MobileEntries.first.sha256,
+        '484f5e77e934a9ed531059bd743d191cf79e35786e1bc2a8b5476d09de3236d9',
+      );
+      expect(v2MobileEntries[1].relativePath, 'g2p/sea_g2p.bin');
+
+      final v2DesktopEntries = TtsAssetManifest.entriesForEngine(
+        LocalTtsEngineKind.viPocketV2,
+        isMobile: false,
+      );
+      expect(v2DesktopEntries.first.relativePath, 'models/vipocket_tts_v2_fp32.onnx');
+      expect(v2DesktopEntries.first.expectedBytes, 93291378);
+      expect(
+        v2DesktopEntries.first.sha256,
+        '396b21b25d4c5e3a62f28f8c9a5994cdef29a225c4611f83bc31d88cfed51cd6',
+      );
+      expect(v2DesktopEntries[1].relativePath, 'g2p/sea_g2p.bin');
     });
 
-    test('AudiobookRepository & TtsController enforce ViPocketV1-only on mobile', () async {
+    test('AudiobookRepository & TtsController allow ViPocketV1/V2 on mobile and block VieNeu', () async {
       expect(
         AudiobookRepository.resolvePlatformLocalEngine('vieNeuV3Turbo', isMobile: true),
         LocalTtsEngineKind.viPocketV1,
+      );
+      expect(
+        AudiobookRepository.resolvePlatformLocalEngine('viPocketV2', isMobile: true),
+        LocalTtsEngineKind.viPocketV2,
       );
       expect(
         AudiobookRepository.resolvePlatformLocalEngine('vieNeuV3Turbo', isMobile: false),
@@ -244,12 +291,23 @@ void main() {
         mockSpeech,
         isMobilePlatform: true,
         initialLocalEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        initialViPocketScales: const ViPocketScales(
+          noiseScale: 0.667,
+          lengthScale: 1.5,
+          noiseScaleW: 0.45,
+        ),
       );
       expect(ctrl.localEngine, LocalTtsEngineKind.viPocketV1);
       expect(ctrl.localVoice, 'vipocket_v1');
+      expect(ctrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
 
       await ctrl.setLocalEngine(LocalTtsEngineKind.vieNeuV3Turbo);
       expect(ctrl.localEngine, LocalTtsEngineKind.viPocketV1);
+
+      await ctrl.setLocalEngine(LocalTtsEngineKind.viPocketV2);
+      expect(ctrl.localEngine, LocalTtsEngineKind.viPocketV2);
+      expect(ctrl.localVoice, 'ngoc_huyen');
+      expect(ctrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
     });
 
     testWidgets(
@@ -287,6 +345,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('localEngineChip_vieNeuV3Turbo')), findsNothing);
         expect(find.byKey(const Key('localEngineChip_viPocketV1')), findsOneWidget);
+        expect(find.byKey(const Key('localEngineChip_viPocketV2')), findsOneWidget);
         expect(find.byKey(const Key('previewVoiceSampleBtn')), findsOneWidget);
 
         await tester.scrollUntilVisible(

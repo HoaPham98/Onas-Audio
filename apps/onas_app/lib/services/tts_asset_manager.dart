@@ -44,6 +44,10 @@ class TtsAssetManifest {
       'https://huggingface.co/mahpaoh/ViPocket-TTS-v1/resolve/main/onnx/vipocket_tts_v1_fp16.onnx';
   static const String viPocketFp32ModelUrl =
       'https://huggingface.co/mahpaoh/ViPocket-TTS-v1/resolve/main/onnx/vipocket_tts_v1_fp32.onnx';
+  static const String viPocketV2Fp16ModelUrl =
+      'https://huggingface.co/mahpaoh/ViPocket-TTS-v2/resolve/main/onnx/vipocket_tts_v2_fp16.onnx';
+  static const String viPocketV2Fp32ModelUrl =
+      'https://huggingface.co/mahpaoh/ViPocket-TTS-v2/resolve/main/onnx/vipocket_tts_v2_fp32.onnx';
   static const String viPocketModelUrl = viPocketFp16ModelUrl;
   static const String g2pDictUrl =
       'https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin';
@@ -71,12 +75,40 @@ class TtsAssetManifest {
         '9bb64de48c9d41fbe2fbae5d1b052c0899480930e0497bd5710f362bdb052225',
   );
 
+  static const TtsAssetDescriptor viPocketV2Fp16ModelEntry = TtsAssetDescriptor(
+    id: 'vipocket_v2_model',
+    label: 'ViPocket-TTS v2 FP16 ONNX',
+    relativePath: 'models/vipocket_tts_v2_fp16.onnx',
+    defaultUrl: viPocketV2Fp16ModelUrl,
+    expectedBytes: 46874559,
+    sha256:
+        '484f5e77e934a9ed531059bd743d191cf79e35786e1bc2a8b5476d09de3236d9',
+  );
+
+  static const TtsAssetDescriptor viPocketV2Fp32ModelEntry = TtsAssetDescriptor(
+    id: 'vipocket_v2_model',
+    label: 'ViPocket-TTS v2 FP32 ONNX',
+    relativePath: 'models/vipocket_tts_v2_fp32.onnx',
+    defaultUrl: viPocketV2Fp32ModelUrl,
+    expectedBytes: 93291378,
+    sha256:
+        '396b21b25d4c5e3a62f28f8c9a5994cdef29a225c4611f83bc31d88cfed51cd6',
+  );
+
   static TtsAssetDescriptor get viPocketModelEntry =>
       viPocketModelEntryForPlatform();
 
   static TtsAssetDescriptor viPocketModelEntryForPlatform({bool? isMobile}) {
     final mobile = isMobile ?? (Platform.isAndroid || Platform.isIOS);
     return mobile ? viPocketFp16ModelEntry : viPocketFp32ModelEntry;
+  }
+
+  static TtsAssetDescriptor get viPocketV2ModelEntry =>
+      viPocketV2ModelEntryForPlatform();
+
+  static TtsAssetDescriptor viPocketV2ModelEntryForPlatform({bool? isMobile}) {
+    final mobile = isMobile ?? (Platform.isAndroid || Platform.isIOS);
+    return mobile ? viPocketV2Fp16ModelEntry : viPocketV2Fp32ModelEntry;
   }
 
   static const List<TtsAssetDescriptor> entries = [
@@ -131,6 +163,11 @@ class TtsAssetManifest {
       case LocalTtsEngineKind.viPocketV1:
         return <TtsAssetDescriptor>[
           viPocketModelEntryForPlatform(isMobile: isMobile),
+          entries[1],
+        ];
+      case LocalTtsEngineKind.viPocketV2:
+        return <TtsAssetDescriptor>[
+          viPocketV2ModelEntryForPlatform(isMobile: isMobile),
           entries[1],
         ];
     }

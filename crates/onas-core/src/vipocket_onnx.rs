@@ -283,6 +283,7 @@ mod platform {
             &mut self,
             chunks: &[FrontendChunk],
             scales: ViPocketScales,
+            speaker_id: Option<i64>,
             cache_wav_path: &Path,
             trailing_pause_ms: u32,
             cancel_flag: &AtomicBool,
@@ -307,14 +308,26 @@ mod platform {
                     Tensor::from_array(([3usize], scales.to_array().to_vec()))
                         .map_err(|e| format!("Failed to build scales tensor: {e}"))?;
 
-                let outputs = self
-                    .session
-                    .run(ort::inputs![
-                        "input" => input_tensor,
-                        "input_lengths" => length_tensor,
-                        "scales" => scales_tensor,
-                    ])
-                    .map_err(|e| format!("ViPocket-TTS ONNX run failed: {e}"))?;
+                let outputs = if let Some(sid) = speaker_id {
+                    let sid_tensor = Tensor::from_array(([1usize], vec![sid]))
+                        .map_err(|e| format!("Failed to build sid tensor: {e}"))?;
+                    self.session
+                        .run(ort::inputs![
+                            "input" => input_tensor,
+                            "input_lengths" => length_tensor,
+                            "sid" => sid_tensor,
+                            "scales" => scales_tensor,
+                        ])
+                        .map_err(|e| format!("ViPocket-TTS ONNX run failed: {e}"))?
+                } else {
+                    self.session
+                        .run(ort::inputs![
+                            "input" => input_tensor,
+                            "input_lengths" => length_tensor,
+                            "scales" => scales_tensor,
+                        ])
+                        .map_err(|e| format!("ViPocket-TTS ONNX run failed: {e}"))?
+                };
 
                 let (_shape, data) = outputs["output"]
                     .try_extract_tensor::<f32>()
@@ -365,6 +378,7 @@ mod platform {
             &mut self,
             _chunks: &[FrontendChunk],
             _scales: ViPocketScales,
+            _speaker_id: Option<i64>,
             _cache_wav_path: &Path,
             _trailing_pause_ms: u32,
             _cancel_flag: &AtomicBool,

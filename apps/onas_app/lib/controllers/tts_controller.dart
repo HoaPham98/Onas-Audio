@@ -67,17 +67,35 @@ class TtsController extends ChangeNotifier {
        _isMobilePlatform =
            isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS),
        _computeBackend = initialComputeBackend,
-       _localEngine =
-           (isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS))
-           ? LocalTtsEngineKind.viPocketV1
-           : initialLocalEngine,
+       _localEngine = _normalizeEngineForPlatform(
+         initialLocalEngine,
+         isMobile: isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS),
+       ),
        _localVoice = _normalizeVoiceForEngine(
-         (isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS))
-             ? LocalTtsEngineKind.viPocketV1
-             : initialLocalEngine,
+         _normalizeEngineForPlatform(
+           initialLocalEngine,
+           isMobile: isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS),
+         ),
          initialLocalVoice,
        ),
-       _viPocketScales = initialViPocketScales,
+       _viPocketScales = ViPocketScales(
+         noiseScale: initialViPocketScales.noiseScale,
+         lengthScale: lockedLengthScaleFor(
+           _normalizeEngineForPlatform(
+             initialLocalEngine,
+             isMobile: isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS),
+           ),
+           _normalizeVoiceForEngine(
+             _normalizeEngineForPlatform(
+               initialLocalEngine,
+               isMobile:
+                   isMobilePlatform ?? (Platform.isAndroid || Platform.isIOS),
+             ),
+             initialLocalVoice,
+           ),
+         ),
+         noiseScaleW: initialViPocketScales.noiseScaleW,
+       ),
        _onComputeBackendChanged = onComputeBackendChanged,
        _onThreadsChanged = onThreadsChanged,
        _onLocalEngineChanged = onLocalEngineChanged,
@@ -145,14 +163,41 @@ class TtsController extends ChangeNotifier {
   List<String> get availableLocalVoices => switch (_localEngine) {
     LocalTtsEngineKind.vieNeuV3Turbo => const <String>['ngoc_huyen'],
     LocalTtsEngineKind.viPocketV1 => const <String>['vipocket_v1'],
+    LocalTtsEngineKind.viPocketV2 => const <String>[
+      'ngoc_huyen',
+      'thien_tam_duc',
+    ],
   };
-  String get effectiveLocalCacheVoiceId => switch (_localEngine) {
-    LocalTtsEngineKind.vieNeuV3Turbo => 'ngoc_huyen',
-    LocalTtsEngineKind.viPocketV1 =>
-      'vipocket_v1:n${_viPocketScales.noiseScale.toStringAsFixed(3)}'
-          '_l${_viPocketScales.lengthScale.toStringAsFixed(3)}'
-          '_w${_viPocketScales.noiseScaleW.toStringAsFixed(3)}',
-  };
+  String get effectiveLocalCacheVoiceId {
+    final n = _viPocketScales.noiseScale.toStringAsFixed(3);
+    final l = lockedLengthScaleFor(
+      _localEngine,
+      _localVoice,
+    ).toStringAsFixed(3);
+    final w = _viPocketScales.noiseScaleW.toStringAsFixed(3);
+    return switch (_localEngine) {
+      LocalTtsEngineKind.vieNeuV3Turbo => 'ngoc_huyen',
+      LocalTtsEngineKind.viPocketV1 => 'vipocket_v1:n${n}_l${l}_w$w',
+      LocalTtsEngineKind.viPocketV2 => 'vipocket_v2:$_localVoice:n${n}_l${l}_w$w',
+    };
+  }
+
+  static LocalTtsEngineKind _normalizeEngineForPlatform(
+    LocalTtsEngineKind engine, {
+    required bool isMobile,
+  }) {
+    if (isMobile && engine == LocalTtsEngineKind.vieNeuV3Turbo) {
+      return LocalTtsEngineKind.viPocketV1;
+    }
+    return engine;
+  }
+
+  static double lockedLengthScaleFor(LocalTtsEngineKind engine, String voice) {
+    if (engine == LocalTtsEngineKind.viPocketV2 && voice == 'thien_tam_duc') {
+      return 0.85;
+    }
+    return 1.0;
+  }
   int get activeSampleRate {
     if (_engineStatus.sampleRate > 0 &&
         _engineStatus.activeEngine == _localEngine) {
@@ -309,13 +354,16 @@ class TtsController extends ChangeNotifier {
         return 'ngoc_huyen';
       case LocalTtsEngineKind.viPocketV1:
         return 'vipocket_v1';
+      case LocalTtsEngineKind.viPocketV2:
+        return voice == 'thien_tam_duc' ? 'thien_tam_duc' : 'ngoc_huyen';
     }
   }
 
   Future<void> setLocalEngine(LocalTtsEngineKind engine) async {
-    final effective = _isMobilePlatform
-        ? LocalTtsEngineKind.viPocketV1
-        : engine;
+    final effective = _normalizeEngineForPlatform(
+      engine,
+      isMobile: _isMobilePlatform,
+    );
     if (_localEngine == effective) return;
     await stop();
     final wasInitialized = _engineStatus.phase == EnginePhase.ready;
@@ -323,6 +371,15 @@ class TtsController extends ChangeNotifier {
     final nextVoice = _normalizeVoiceForEngine(effective, _localVoice);
     final voiceChanged = nextVoice != _localVoice;
     _localVoice = nextVoice;
+    final lockedLength = lockedLengthScaleFor(effective, nextVoice);
+    if (_viPocketScales.lengthScale != lockedLength) {
+      _viPocketScales = ViPocketScales(
+        noiseScale: _viPocketScales.noiseScale,
+        lengthScale: lockedLength,
+        noiseScaleW: _viPocketScales.noiseScaleW,
+      );
+      await _service.setViPocketScales(_viPocketScales);
+    }
     _telemetryTracker.reset();
     _assetRoot = await _assetManager.resolveAssetRootForEngine(effective);
     await verifyAssets(_assetRoot);
@@ -343,7 +400,7 @@ class TtsController extends ChangeNotifier {
   }) async {
     final next = ViPocketScales(
       noiseScale: (noiseScale ?? _viPocketScales.noiseScale).clamp(0.0, 5.0),
-      lengthScale: (lengthScale ?? _viPocketScales.lengthScale).clamp(0.25, 4.0),
+      lengthScale: lockedLengthScaleFor(_localEngine, _localVoice),
       noiseScaleW: (noiseScaleW ?? _viPocketScales.noiseScaleW).clamp(0.0, 5.0),
     );
     if (next == _viPocketScales) return;
@@ -360,7 +417,7 @@ class TtsController extends ChangeNotifier {
 
   Future<void> resetViPocketScales() => setViPocketScales(
     noiseScale: 0.667,
-    lengthScale: 1.0,
+    lengthScale: lockedLengthScaleFor(_localEngine, _localVoice),
     noiseScaleW: 0.45,
   );
 
@@ -370,6 +427,15 @@ class TtsController extends ChangeNotifier {
     await stop();
     final wasInitialized = _engineStatus.phase == EnginePhase.ready;
     _localVoice = normalized;
+    final lockedLength = lockedLengthScaleFor(_localEngine, normalized);
+    if (_viPocketScales.lengthScale != lockedLength) {
+      _viPocketScales = ViPocketScales(
+        noiseScale: _viPocketScales.noiseScale,
+        lengthScale: lockedLength,
+        noiseScaleW: _viPocketScales.noiseScaleW,
+      );
+      await _service.setViPocketScales(_viPocketScales);
+    }
     _telemetryTracker.reset();
     await verifyAssets(_assetRoot);
     await _onLocalVoiceChanged?.call(normalized);

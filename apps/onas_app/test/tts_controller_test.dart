@@ -315,16 +315,45 @@ void main() {
     expect(customCtrl.activeSampleRate, 24000);
 
     await customCtrl.setViPocketScales(lengthScale: 1.15);
+    expect(customCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v1:n0.667_l1.150_w0.450',
+      'vipocket_v1:n0.667_l1.000_w0.450',
+    );
+
+    await customCtrl.setLocalEngine(LocalTtsEngineKind.viPocketV2);
+    expect(savedEngines, [
+      LocalTtsEngineKind.viPocketV1,
+      LocalTtsEngineKind.viPocketV2,
+    ]);
+    expect(customCtrl.localVoice, 'ngoc_huyen');
+    expect(customCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v2:ngoc_huyen:n0.667_l1.000_w0.450',
+    );
+
+    await customCtrl.setLocalVoice('thien_tam_duc');
+    expect(customCtrl.localVoice, 'thien_tam_duc');
+    expect(customCtrl.viPocketScales.lengthScale, closeTo(0.85, 1e-6));
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v2:thien_tam_duc:n0.667_l0.850_w0.450',
+    );
+
+    await customCtrl.setViPocketScales(noiseScale: 0.75, lengthScale: 1.3);
+    expect(customCtrl.viPocketScales.noiseScale, closeTo(0.75, 1e-6));
+    expect(customCtrl.viPocketScales.lengthScale, closeTo(0.85, 1e-6));
+    expect(
+      customCtrl.effectiveLocalCacheVoiceId,
+      'vipocket_v2:thien_tam_duc:n0.750_l0.850_w0.450',
     );
 
     await customCtrl.resetViPocketScales();
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v1:n0.667_l1.000_w0.450',
+      'vipocket_v2:thien_tam_duc:n0.667_l0.850_w0.450',
     );
-    expect(voiceOrEngineNotified, 3);
+    expect(voiceOrEngineNotified, 5);
   });
 }

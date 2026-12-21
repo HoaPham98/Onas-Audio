@@ -748,6 +748,7 @@ impl SseDecode for crate::engine::LocalTtsEngineKind {
         return match inner {
             0 => crate::engine::LocalTtsEngineKind::VieNeuV3Turbo,
             1 => crate::engine::LocalTtsEngineKind::ViPocketV1,
+            2 => crate::engine::LocalTtsEngineKind::ViPocketV2,
             _ => unreachable!("Invalid variant for LocalTtsEngineKind: {}", inner),
         };
     }
@@ -1069,6 +1070,7 @@ impl flutter_rust_bridge::IntoDart for crate::engine::LocalTtsEngineKind {
         match self {
             Self::VieNeuV3Turbo => 0.into_dart(),
             Self::ViPocketV1 => 1.into_dart(),
+            Self::ViPocketV2 => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1383,6 +1385,7 @@ impl SseEncode for crate::engine::LocalTtsEngineKind {
             match self {
                 crate::engine::LocalTtsEngineKind::VieNeuV3Turbo => 0,
                 crate::engine::LocalTtsEngineKind::ViPocketV1 => 1,
+                crate::engine::LocalTtsEngineKind::ViPocketV2 => 2,
                 _ => {
                     unimplemented!("");
                 }
