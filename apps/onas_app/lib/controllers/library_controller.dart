@@ -16,9 +16,7 @@ class LibraryController extends ChangeNotifier {
     List<Audiobook>? initialBooks,
     AudiobookRepository? repository,
   }) : _repository = repository,
-       _books = List<Audiobook>.of(
-         initialBooks ?? (repository == null ? buildSampleLibrary() : const []),
-       ) {
+       _books = List<Audiobook>.of(initialBooks ?? const []) {
     if (_repository != null) {
       _sub = _repository.watchBooks().listen((rows) {
         _books

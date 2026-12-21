@@ -9,6 +9,7 @@ import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 import 'package:onas_app/widgets/ereader_chrome.dart';
 
+import '../support/sample_library.dart';
 import 'ereader_test_harness.dart';
 
 String? _textOf(WidgetTester tester, String key) {
@@ -819,6 +820,36 @@ void main() {
             findsOneWidget,
           );
           expect(find.byKey(const Key('ereaderBookRow_so-do')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'empty library shows import guidance, reader placeholder, and hides mini-player',
+        (tester) async {
+          await pumpEreaderApp(
+            tester,
+            size: const Size(1280, 800),
+            libraryController: LibraryController(),
+            playerController: PlayerController(),
+          );
+
+          expect(
+            find.text(
+              'Chưa có sách. Hãy nhập tệp EPUB đầu tiên để bắt đầu đọc và nghe offline.',
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Không tìm thấy sách phù hợp.'), findsOneWidget);
+          expect(find.byKey(const Key('ereaderMiniPlayerBar')), findsNothing);
+
+          await tester.tap(find.byKey(const Key('ereaderNavReader')));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Chọn một cuốn sách từ Thư viện để đọc.'),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('ereaderMiniPlayerBar')), findsNothing);
           expect(tester.takeException(), isNull);
         },
       );

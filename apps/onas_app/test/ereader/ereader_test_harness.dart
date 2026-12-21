@@ -14,6 +14,7 @@ import 'package:onas_app/screens/library_screen.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/theme/onas_theme.dart';
 
+import '../support/sample_library.dart';
 import '../tts_controller_test.mocks.dart';
 
 /// Disables runtime Google Fonts fetching for the current test file.
@@ -79,7 +80,8 @@ Future<ThemeController> pumpEreaderApp(
         initialReaderFontFamily: fontFamily,
       );
   addTearDown(theme.dispose);
-  final library = libraryController ?? LibraryController();
+  final library =
+      libraryController ?? LibraryController(initialBooks: buildSampleLibrary());
   addTearDown(library.dispose);
   final player =
       playerController ??

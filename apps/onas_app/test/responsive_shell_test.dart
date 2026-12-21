@@ -18,6 +18,7 @@ import 'package:onas_app/theme/onas_theme.dart';
 import 'package:onas_app/widgets/ereader_chrome.dart';
 import 'package:onas_app/widgets/player_sheets.dart';
 
+import 'support/sample_library.dart';
 import 'tts_controller_test.mocks.dart';
 
 TtsController _createStubTtsController() {
@@ -68,7 +69,7 @@ Future<void> _pumpAppAtSize(
   await tester.pumpWidget(
     OnasApp(
       controller: _createStubTtsController(),
-      libraryController: LibraryController(),
+      libraryController: LibraryController(initialBooks: buildSampleLibrary()),
       playerController:
           playerController ??
           PlayerController(initialBook: buildSampleLibrary().first),

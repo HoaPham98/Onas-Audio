@@ -14,6 +14,49 @@ import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
 import 'package:onas_app/theme/onas_theme.dart';
 
+ParsedEpub _parsedBook({
+  String title = 'Sách Kiểm Thử',
+  String author = 'Tác Giả A',
+}) {
+  return ParsedEpub(
+    title: title,
+    author: author,
+    language: 'VI',
+    chapters: [
+      ParsedChapter(
+        orderIndex: 0,
+        title: 'Chương 1',
+        paragraphs: [ParsedParagraph(orderIndex: 0, kind: 'body')],
+        sentences: [
+          ParsedSentence(
+            orderIndex: 0,
+            paragraphOrder: 0,
+            displayText: 'Câu thử nghiệm dài hơn năm âm tiết.',
+            durationSeconds: 5,
+          ),
+          ParsedSentence(
+            orderIndex: 1,
+            paragraphOrder: 0,
+            displayText: 'Câu thứ hai của chương.',
+            durationSeconds: 4,
+          ),
+        ],
+        utterances: [
+          PackedUtterance(
+            orderIndex: 0,
+            firstSentenceOrder: 0,
+            lastSentenceOrder: 1,
+            speechText: 'Câu thử nghiệm dài hơn năm âm tiết. Câu thứ hai của chương.',
+            pauseMs: 0,
+            isSpeakable: true,
+          ),
+        ],
+        totalDurationSeconds: 9,
+      ),
+    ],
+  );
+}
+
 void main() {
   late OnasDatabase db;
   late AudiobookRepository repo;
@@ -29,13 +72,26 @@ void main() {
 
   group('AudiobookRepository (Drift)', () {
     test(
-      'seedIfEmpty populates starter books once and loads chapters lazily',
+      'fresh database exposes zero books and inserts no sample rows',
       () async {
-        await repo.seedIfEmpty();
-        await repo.seedIfEmpty(); // idempotent
+        expect(await repo.watchBooks().first, isEmpty);
+        expect(await db.select(db.books).get(), isEmpty);
+        expect(await db.select(db.chapters).get(), isEmpty);
+        expect(await db.select(db.paragraphs).get(), isEmpty);
+        expect(await db.select(db.sentences).get(), isEmpty);
+        expect(await db.select(db.ttsUtterances).get(), isEmpty);
+      },
+    );
 
+    test(
+      'starts empty and loads imported chapter sentences lazily',
+      () async {
+        expect(await repo.watchBooks().first, isEmpty);
+
+        final imported = await repo.importParsedEpub(_parsedBook());
         final books = await repo.watchBooks().first;
-        expect(books.length, 4);
+        expect(books.length, 1);
+        expect(books.first.id, imported.id);
         expect(books.first.chapters.first.sentences, isEmpty);
 
         final sentences = await repo.loadChapterSentences(
@@ -152,9 +208,9 @@ void main() {
     );
 
     test('persists reading progress and app settings', () async {
-      await repo.seedIfEmpty();
-      final books = await repo.watchBooks().first;
-      final target = books.first;
+      final target = await repo.importParsedEpub(
+        _parsedBook(title: 'Sách Tiến Độ'),
+      );
 
       await repo.saveReadingProgress(
         bookId: target.id,
@@ -187,10 +243,11 @@ void main() {
     test(
       'persists reader typography settings and loads paragraph metadata',
       () async {
-        await repo.seedIfEmpty();
-        final books = await repo.watchBooks().first;
+        final imported = await repo.importParsedEpub(
+          _parsedBook(title: 'Sách Chữ'),
+        );
         final sentences = await repo.loadChapterSentences(
-          books.first.chapters.first.id,
+          imported.chapters.first.id,
         );
         expect(sentences, isNotEmpty);
         expect(sentences.first.paragraphId, isNotNull);

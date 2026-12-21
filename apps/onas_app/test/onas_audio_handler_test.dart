@@ -9,6 +9,8 @@ import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/services/desktop_media_controls_bridge.dart';
 import 'package:onas_app/services/onas_audio_handler.dart';
 
+import 'support/sample_library.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('OnasAudioHandler', () {

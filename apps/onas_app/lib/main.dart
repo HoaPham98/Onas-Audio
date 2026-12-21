@@ -45,11 +45,10 @@ Future<void> main() async {
   final repo = AudiobookRepository(db);
   final deviceSpecs = DeviceComputeSpecs.detect();
   final settings = await repo.loadAppSettings(deviceSpecs: deviceSpecs);
-  await repo.seedIfEmpty(packingConfig: settings.packingConfig);
 
   final books = await repo.watchBooks().first;
-  final activeBook = books.isEmpty
-      ? buildSampleLibrary().first
+  final Audiobook? activeBook = books.isEmpty
+      ? null
       : books.firstWhere(
           (b) => b.id == settings.activeBookId,
           orElse: () => books.first,
@@ -227,9 +226,7 @@ class OnasApp extends StatefulWidget {
     this.preRenderQueueController,
     this.onAppDetached,
   }) : libraryController = libraryController ?? LibraryController(),
-       playerController =
-           playerController ??
-           PlayerController(initialBook: buildSampleLibrary().first),
+       playerController = playerController ?? PlayerController(),
        themeController = themeController ?? ThemeController();
 
   final TtsController controller;
