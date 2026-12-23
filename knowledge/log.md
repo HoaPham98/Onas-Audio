@@ -9,6 +9,23 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-23 — Router Telemetry Capture (`add-router-telemetry-capture`) & Release v0.6.1
+
+- **Phonemizer v0.6.1 (`crates/onas-core/Cargo.toml`, `Cargo.lock`)**: Bumped `vipocket-phonemizer` from `v0.6.0` to `v0.6.1`, adding the transport-agnostic canonical `v:1` router telemetry producer (`build_router_telemetry`, `TelemetrySink`, `RouterTelemetryHub`, `phonemize_chunks_with_telemetry`) with no new crate dependencies.
+- **Gated Rust producer (`crates/onas-core/src/engine.rs`, `api.rs`, `frb_generated.rs`)**: Extended `EventSinks` / `EngineManager` with `router_telemetry_enabled`, `router_telemetry_include_phonemes`, and a JSONL callback; `run_vipocket_synthesize_to_wav` now retains the `RouteResult` from `phonemize_chunks_with_router` and emits `build_router_telemetry(..., RouterTelemetryKind::Trace, include_phonemes, None)?.to_jsonl()` only when `enabled && callback.is_some()`. Exposed FRB APIs `set_router_telemetry_enabled(enabled, include_phonemes)` and `subscribe_router_telemetry(StreamSink<String>)`; regenerated committed FRB v2 bindings.
+- **Dart-owned sink and service (`apps/onas_app/lib/services/router_telemetry_service.dart`, `router_telemetry_sink.dart`)**: `RouterTelemetryService` (ChangeNotifier) restores from `AppSettings`, subscribes before enabling Rust and disables Rust before cancelling, injects a UTC RFC 3339 `ts` into each JSONL record, skips malformed lines, surfaces storage errors, and flushes on app pause/detach. `LocalJsonlSegmentSink` writes durable, serialized append lines to `<telemetry>/router-telemetry-<UTC yyyymmdd>-<NN>.jsonl` (4 MiB or UTC-day rotation, restart continuation) under Android app-specific external files (`getExternalStorageDirectory()/telemetry`) with `getApplicationSupportDirectory()/telemetry` fallback. No network transport was added.
+- **Persisted toggle and UI (`audiobook_repository.dart`, `voices_engine_screen.dart`, `main.dart`, `onas_shell_screen.dart`)**: Added off-by-default `routerTelemetryEnabled` setting, wired `RouterTelemetryService` through `main.dart` → `OnasApp` → `OnasShellScreen` → `VoicesEngineScreen` with startup restore and shutdown/dispose on app detach, and added `_RouterTelemetryCard` (switch, active/inactive status, segment count/total bytes, directory path, error state) inside the developer-tools section of `Engine & Cài đặt`.
+- **Release v0.6.1**: Bumped `apps/onas_app/pubspec.yaml` to `0.6.1+14`.
+- **Verified Checks**:
+  - `cargo test --manifest-path crates/onas-core/Cargo.toml`: `22 passed, 0 failed, 3 ignored` (new gating and canonical trace tests; ignored real-model telemetry smoke test added).
+  - Desktop real-model smoke `vipocket_v2_router_telemetry_real_model_smoke_test` (`vipocket_tts_v2_fp32.onnx` + `g2p/sea_g2p.bin` + `onnxruntime.dll`, CPU 4 threads): fast-path utterance emitted no trace; routed utterance emitted exactly one `v:1` `trace` JSONL record with non-empty `decisions`, `min_conf`, no `ts`, and preserved numeric spans (`68,5%`).
+  - `dart analyze`: `0 errors, 0 warnings` (`50` info lints; `46` pre-existing + `4` new constructor-style infos).
+  - `flutter test --no-pub -j 2` (`ONAS_SKIP_NATIVE_BUILD=1`): `193 passed, 0 failed` (new `router_telemetry_sink_test.dart`, `router_telemetry_service_test.dart`, repository toggle test, and VoicesEngineScreen toggle/error/375dp 2.0x a11y tests).
+  - `python -m unittest discover -s scripts/tests -p "test_*.py"`: `3 passed`.
+  - `python scripts/native_hash.py --json`: `AUDIOCPP_SHA = 990bb95e4873`, `AUDIOCPP_CACHE_KEY = 1f3e779121d3`, updated `NATIVE_HASH = afa1f15bd93e`.
+  - Android manual device smoke (`adb pull` of the telemetry spool) was not run because no adb device was attached in this environment.
+- **Reference**: [[monorepo-flutter-rust]], [[cicd-native-assets]], `openspec/changes/add-router-telemetry-capture`
+
 ## 2026-12-23 — Release v0.6.0: `vipocket-phonemizer v0.6.0`, Refreshed ViPocket-TTS v2 ONNX & Cache Revision `f3.1`
 
 - **Phonemizer v0.6.0 (`crates/onas-core/Cargo.toml`, `Cargo.lock`)**: Bumped `vipocket-phonemizer` from `v0.5.1` to `v0.6.0` (`vipocket-frontend-v3.1.0`; explicit Vietnamese level-tone arrow `→`, single-letter dictionary lookup fix, CLI `--max-chunk-phonemes`). VPRT v1 `MicroRouter` and `phonemize_chunks_with_router` API remained unchanged.

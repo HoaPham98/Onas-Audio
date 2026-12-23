@@ -21,6 +21,8 @@ import 'services/desktop_media_controls_bridge.dart';
 import 'services/device_compute_specs.dart';
 import 'services/engine_telemetry_tracker.dart';
 import 'services/onas_audio_handler.dart';
+import 'services/router_telemetry_service.dart';
+import 'services/router_telemetry_sink.dart';
 import 'services/speech_service.dart';
 import 'services/synthesis_scheduler.dart';
 import 'services/tts_asset_manager.dart';
@@ -55,6 +57,14 @@ Future<void> main() async {
         );
 
   final speechService = FrbSpeechEngineService();
+  final routerTelemetryService = RouterTelemetryService(
+    speech: speechService,
+    sink: LocalJsonlSegmentSink(),
+    onEnabledChanged: repo.saveRouterTelemetryEnabled,
+  );
+  await routerTelemetryService.restore(
+    enabled: settings.routerTelemetryEnabled,
+  );
   final assetManager = TtsAssetManager(speechService);
   final cacheManager = AudioCacheManager(db);
   final playerAudioBackend = SwitchableAudioPlayerBackend(
@@ -201,7 +211,10 @@ Future<void> main() async {
       playerController: playerController,
       themeController: themeController,
       preRenderQueueController: preRenderQueueController,
+      routerTelemetryService: routerTelemetryService,
       onAppDetached: () async {
+        await routerTelemetryService.shutdown();
+        routerTelemetryService.dispose();
         preRenderQueueController.cancel();
         await sessionGuard?.dispose();
         await desktopMediaBridge?.dispose();
@@ -224,6 +237,7 @@ class OnasApp extends StatefulWidget {
     PlayerController? playerController,
     ThemeController? themeController,
     this.preRenderQueueController,
+    this.routerTelemetryService,
     this.onAppDetached,
   }) : libraryController = libraryController ?? LibraryController(),
        playerController = playerController ?? PlayerController(),
@@ -234,6 +248,7 @@ class OnasApp extends StatefulWidget {
   final PlayerController playerController;
   final ThemeController themeController;
   final PreRenderQueueController? preRenderQueueController;
+  final RouterTelemetryService? routerTelemetryService;
   final Future<void> Function()? onAppDetached;
 
   @override
@@ -282,6 +297,7 @@ class _OnasAppState extends State<OnasApp> with WidgetsBindingObserver {
             ttsController: widget.controller,
             themeController: widget.themeController,
             preRenderQueueController: widget.preRenderQueueController,
+            routerTelemetryService: widget.routerTelemetryService,
           ),
         );
       },

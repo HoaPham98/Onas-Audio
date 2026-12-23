@@ -61,6 +61,13 @@ abstract class SpeechEngineService {
   Stream<EngineStatus> subscribeStatus();
 
   Stream<StreamingMetricsEvent> subscribeMetrics();
+
+  Future<void> setRouterTelemetryEnabled({
+    required bool enabled,
+    bool includePhonemes = false,
+  });
+
+  Stream<String> subscribeRouterTelemetry();
 }
 
 class FrbSpeechEngineService implements SpeechEngineService {
@@ -155,4 +162,17 @@ class FrbSpeechEngineService implements SpeechEngineService {
   @override
   Stream<StreamingMetricsEvent> subscribeMetrics() =>
       rust_api.subscribeMetrics();
+
+  @override
+  Future<void> setRouterTelemetryEnabled({
+    required bool enabled,
+    bool includePhonemes = false,
+  }) => rust_api.setRouterTelemetryEnabled(
+    enabled: enabled,
+    includePhonemes: includePhonemes,
+  );
+
+  @override
+  Stream<String> subscribeRouterTelemetry() =>
+      rust_api.subscribeRouterTelemetry();
 }

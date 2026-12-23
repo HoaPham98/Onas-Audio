@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,8 @@ import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/screens/voices_engine_screen.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
+import 'package:onas_app/services/router_telemetry_service.dart';
+import 'package:onas_app/services/router_telemetry_sink.dart';
 import 'package:onas_app/services/speech_service.dart';
 import 'package:onas_app/services/tts_asset_manager.dart';
 import 'package:onas_app/theme/onas_theme.dart';
@@ -391,5 +394,228 @@ void main() {
         await expectAllA11yGuidelines(tester);
       },
     );
+
+    testWidgets(
+      'developer tools show router telemetry toggle with live status and error state',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final mockSpeech = buildMockSpeech();
+        final stream = StreamController<String>.broadcast();
+        addTearDown(stream.close);
+        when(
+          mockSpeech.subscribeRouterTelemetry(),
+        ).thenAnswer((_) => stream.stream);
+        when(
+          mockSpeech.setRouterTelemetryEnabled(
+            enabled: anyNamed('enabled'),
+            includePhonemes: anyNamed('includePhonemes'),
+          ),
+        ).thenAnswer((_) async {});
+
+        final sink = _FakeRouterTelemetrySink(
+          const RouterTelemetrySpoolStats(
+            directoryPath: '/data/onas/telemetry',
+            segmentCount: 2,
+            totalBytes: 3072,
+          ),
+        );
+        final persisted = <bool>[];
+        final service = RouterTelemetryService(
+          speech: mockSpeech,
+          sink: sink,
+          onEnabledChanged: (enabled) async => persisted.add(enabled),
+        );
+        addTearDown(() {
+          service.dispose();
+        });
+        await service.restore(enabled: false);
+
+        final ttsCtrl = TtsController(mockSpeech);
+        final themeCtrl = ThemeController();
+        final playerCtrl = PlayerController();
+        addTearDown(() {
+          ttsCtrl.dispose();
+          playerCtrl.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OnasTheme.light(),
+            home: Scaffold(
+              body: VoicesEngineScreen(
+                ttsController: ttsCtrl,
+                themeController: themeCtrl,
+                playerController: playerCtrl,
+                routerTelemetryService: service,
+                initialDeveloperMode: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('routerTelemetryCard')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('routerTelemetryCard')), findsOneWidget);
+        expect(find.text('Đang tắt'), findsOneWidget);
+        expect(find.byKey(const Key('routerTelemetryPath')), findsOneWidget);
+        expect(find.textContaining('/data/onas/telemetry'), findsOneWidget);
+        expect(
+          tester
+              .widget<SwitchListTile>(
+                find.byKey(const Key('routerTelemetryToggle')),
+              )
+              .value,
+          isFalse,
+        );
+
+        final toggleFinder = find.byKey(const Key('routerTelemetryToggle'));
+        final switchFinder = find.descendant(
+          of: toggleFinder,
+          matching: find.byType(Switch),
+        );
+        await tester.ensureVisible(switchFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(service.enabled, isTrue);
+        expect(persisted, [true]);
+        expect(find.textContaining('Đang ghi'), findsOneWidget);
+        expect(find.textContaining('2 tệp'), findsOneWidget);
+        expect(find.textContaining('3.0 KB'), findsOneWidget);
+
+        sink.stats = const RouterTelemetrySpoolStats(
+          directoryPath: '/data/onas/telemetry',
+          segmentCount: 2,
+          totalBytes: 3072,
+          lastError: 'disk full',
+        );
+        stream.add('{"v":1,"kind":"trace"}');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 10));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('routerTelemetryError')), findsOneWidget);
+        expect(find.textContaining('disk full'), findsOneWidget);
+
+        await tester.ensureVisible(switchFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(service.enabled, isFalse);
+        expect(persisted, [true, false]);
+        expect(find.text('Đang tắt'), findsOneWidget);
+
+        await expectAllA11yGuidelines(tester);
+      },
+    );
+
+    testWidgets(
+      'router telemetry card stays accessible at 375dp and 2.0x text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(375, 812);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final mockSpeech = buildMockSpeech();
+        when(
+          mockSpeech.subscribeRouterTelemetry(),
+        ).thenAnswer((_) => const Stream<String>.empty());
+        when(
+          mockSpeech.setRouterTelemetryEnabled(
+            enabled: anyNamed('enabled'),
+            includePhonemes: anyNamed('includePhonemes'),
+          ),
+        ).thenAnswer((_) async {});
+
+        final service = RouterTelemetryService(
+          speech: mockSpeech,
+          sink: _FakeRouterTelemetrySink(
+            const RouterTelemetrySpoolStats(
+              directoryPath: '/storage/emulated/0/Android/data/com.onas.onas_app/files/telemetry',
+              segmentCount: 1,
+              totalBytes: 512,
+            ),
+          ),
+        );
+        addTearDown(() {
+          service.dispose();
+        });
+        await service.restore(enabled: false);
+
+        final ttsCtrl = TtsController(mockSpeech);
+        final themeCtrl = ThemeController();
+        final playerCtrl = PlayerController();
+        addTearDown(() {
+          ttsCtrl.dispose();
+          playerCtrl.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OnasTheme.light(),
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: Scaffold(
+                body: VoicesEngineScreen(
+                  ttsController: ttsCtrl,
+                  themeController: themeCtrl,
+                  playerController: playerCtrl,
+                  routerTelemetryService: service,
+                  initialDeveloperMode: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('routerTelemetryCard')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('routerTelemetryCard')), findsOneWidget);
+        expect(find.byKey(const Key('routerTelemetryToggle')), findsOneWidget);
+        expect(find.byKey(const Key('routerTelemetryStatus')), findsOneWidget);
+        expect(find.byKey(const Key('routerTelemetryPath')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        final semanticsHandle = tester.ensureSemantics();
+        await expectAllA11yGuidelines(tester);
+        semanticsHandle.dispose();
+      },
+    );
   });
+}
+
+class _FakeRouterTelemetrySink implements RouterTelemetrySink {
+  _FakeRouterTelemetrySink(this.stats);
+
+  RouterTelemetrySpoolStats stats;
+  final List<String> lines = [];
+
+  @override
+  Future<void> appendLine(String jsonlLine) async {
+    lines.add(jsonlLine);
+  }
+
+  @override
+  Future<RouterTelemetrySpoolStats> readStats() async => stats;
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  Future<void> dispose() async {}
 }

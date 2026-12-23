@@ -5,7 +5,8 @@ use crate::g2p::G2pFrontend;
 use crate::vipocket_onnx::{ViPocketOnnxSession, ViPocketScales, VIPOCKET_SAMPLE_RATE};
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
 use vipocket_phonemizer::{
-    phonemize_chunks_with_router, MicroRouter, SeaDictionary, VocabConfig,
+    build_router_telemetry, phonemize_chunks_with_router, MicroRouter, RouterTelemetryKind,
+    SeaDictionary, VocabConfig,
 };
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::ffi::CStr;
@@ -98,11 +99,15 @@ pub struct StreamingMetricsEvent {
 
 pub type StatusCallback = Arc<dyn Fn(EngineStatus) + Send + Sync>;
 pub type MetricsCallback = Arc<dyn Fn(StreamingMetricsEvent) + Send + Sync>;
+pub type RouterTelemetryCallback = Arc<dyn Fn(String) + Send + Sync>;
 
 #[derive(Clone, Default)]
 pub struct EventSinks {
     status: Arc<Mutex<Option<StatusCallback>>>,
     metrics: Arc<Mutex<Option<MetricsCallback>>>,
+    router_telemetry: Arc<Mutex<Option<RouterTelemetryCallback>>>,
+    router_telemetry_enabled: Arc<AtomicBool>,
+    router_telemetry_include_phonemes: Arc<AtomicBool>,
 }
 
 impl EventSinks {
@@ -114,6 +119,26 @@ impl EventSinks {
         *self.metrics.lock().unwrap() = Some(cb);
     }
 
+    pub fn set_router_telemetry_callback(&self, cb: RouterTelemetryCallback) {
+        *self.router_telemetry.lock().unwrap() = Some(cb);
+    }
+
+    pub fn set_router_telemetry_enabled(&self, enabled: bool, include_phonemes: bool) {
+        self.router_telemetry_enabled
+            .store(enabled, Ordering::Release);
+        self.router_telemetry_include_phonemes
+            .store(include_phonemes, Ordering::Release);
+    }
+
+    pub fn router_telemetry_include_phonemes(&self) -> bool {
+        self.router_telemetry_include_phonemes.load(Ordering::Acquire)
+    }
+
+    pub fn router_telemetry_active(&self) -> bool {
+        self.router_telemetry_enabled.load(Ordering::Acquire)
+            && self.router_telemetry.lock().unwrap().is_some()
+    }
+
     fn emit_status(&self, event: &EngineStatus) {
         if let Some(cb) = self.status.lock().unwrap().as_ref() {
             cb(event.clone());
@@ -123,6 +148,16 @@ impl EventSinks {
     fn emit_metrics(&self, event: &StreamingMetricsEvent) {
         if let Some(cb) = self.metrics.lock().unwrap().as_ref() {
             cb(event.clone());
+        }
+    }
+
+    fn emit_router_telemetry(&self, line: String) {
+        if !self.router_telemetry_enabled.load(Ordering::Acquire) {
+            return;
+        }
+        let cb = self.router_telemetry.lock().unwrap().clone();
+        if let Some(cb) = cb {
+            cb(line);
         }
     }
 }
@@ -463,6 +498,27 @@ fn embedded_vipocket_router() -> Result<&'static MicroRouter, String> {
         .map_err(|e| e.clone())
 }
 
+fn vipocket_router_telemetry_line(
+    raw_text: &str,
+    out: &vipocket_phonemizer::PhonemizeOutput,
+    route: Option<&vipocket_phonemizer::RouteResult>,
+    router: &MicroRouter,
+    dict: &SeaDictionary,
+    include_phonemes: bool,
+) -> Option<String> {
+    build_router_telemetry(
+        raw_text,
+        out,
+        route,
+        Some(router),
+        Some(dict),
+        RouterTelemetryKind::Trace,
+        include_phonemes,
+        None,
+    )
+    .map(|record| record.to_jsonl())
+}
+
 enum ActiveBackend {
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     VieNeu {
@@ -583,6 +639,15 @@ impl EngineManager {
 
     pub fn set_metrics_callback(&self, cb: MetricsCallback) {
         self.sinks.set_metrics_callback(cb);
+    }
+
+    pub fn set_router_telemetry_callback(&self, cb: RouterTelemetryCallback) {
+        self.sinks.set_router_telemetry_callback(cb);
+    }
+
+    pub fn set_router_telemetry_enabled(&self, enabled: bool, include_phonemes: bool) {
+        self.sinks
+            .set_router_telemetry_enabled(enabled, include_phonemes);
     }
 
     pub fn get_status(&self) -> EngineStatus {
@@ -1126,10 +1191,22 @@ fn run_vipocket_synthesize_to_wav(
     cancel_flag: &AtomicBool,
 ) -> Result<(StreamingMetricsEvent, Option<WavWriteResult>), String> {
     let router = embedded_vipocket_router()?;
-    let (out, _route) = phonemize_chunks_with_router(raw_text, dict, vocab, Some(router))
+    let (out, route) = phonemize_chunks_with_router(raw_text, dict, vocab, Some(router))
         .map_err(|e| format!("ViPocket phonemization failed: {e}"))?;
     if out.chunks.is_empty() {
         return Err("Input text produced empty ViPocket phonemes".to_string());
+    }
+    if sinks.router_telemetry_active() {
+        if let Some(line) = vipocket_router_telemetry_line(
+            raw_text,
+            &out,
+            route.as_ref(),
+            router,
+            dict,
+            sinks.router_telemetry_include_phonemes(),
+        ) {
+            sinks.emit_router_telemetry(line);
+        }
     }
     let phonemes_preview = out
         .chunks
@@ -1735,6 +1812,102 @@ mod tests {
     }
 
     #[test]
+    fn router_telemetry_sinks_gate_emission_on_enabled_and_callback() {
+        let sinks = EventSinks::default();
+        assert!(!sinks.router_telemetry_active());
+
+        // Enabled without a registered callback: inactive, and emit is a no-op.
+        sinks.set_router_telemetry_enabled(true, false);
+        assert!(!sinks.router_telemetry_active());
+        sinks.emit_router_telemetry("ignored".to_string());
+
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let capture = Arc::clone(&seen);
+        sinks.set_router_telemetry_callback(Arc::new(move |line| {
+            capture.lock().unwrap().push(line);
+        }));
+        assert!(sinks.router_telemetry_active());
+        assert!(!sinks.router_telemetry_include_phonemes());
+        sinks.emit_router_telemetry("line-1".to_string());
+        assert_eq!(seen.lock().unwrap().as_slice(), &["line-1".to_string()]);
+
+        // Disabled with callback registered: no emission.
+        sinks.set_router_telemetry_enabled(false, false);
+        assert!(!sinks.router_telemetry_active());
+        sinks.emit_router_telemetry("line-2".to_string());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+
+        // Re-enabled with phonemes flag: emits again.
+        sinks.set_router_telemetry_enabled(true, true);
+        assert!(sinks.router_telemetry_include_phonemes());
+        sinks.emit_router_telemetry("line-3".to_string());
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().unwrap()[1], "line-3");
+    }
+
+    #[test]
+    fn vipocket_router_telemetry_line_matches_canonical_trace_contract() {
+        let router = embedded_vipocket_router().expect("embedded router loads");
+        let dict = empty_sea_dictionary();
+        let vocab = VocabConfig::default_vipocket_v1().expect("default vocab");
+
+        let routed_text = "Dùng ONNX, YAML, Vocos và ViPocket trên máy tính.";
+        let (routed_out, routed_route) =
+            phonemize_chunks_with_router(routed_text, &dict, &vocab, Some(router))
+                .expect("routed phonemization");
+        let line = vipocket_router_telemetry_line(
+            routed_text,
+            &routed_out,
+            routed_route.as_ref(),
+            router,
+            &dict,
+            false,
+        )
+        .expect("routed utterance must produce a trace line");
+        assert!(!line.contains('\n'), "JSONL line must be single-line");
+        let value: serde_json::Value = serde_json::from_str(&line).expect("valid JSON");
+        assert_eq!(value["v"], 1);
+        assert_eq!(value["kind"], "trace");
+        assert!(value.get("ts").is_none(), "producer must omit ts");
+        assert_eq!(value["text"], routed_text);
+        assert!(
+            value["decisions"]
+                .as_array()
+                .is_some_and(|decisions| !decisions.is_empty()),
+            "routed trace must include decisions"
+        );
+        assert!(
+            value["router_sha"]
+                .as_str()
+                .is_some_and(|sha| sha.len() == 8),
+            "router_sha must be 8 hex chars"
+        );
+        assert!(
+            value["frontend_rev"]
+                .as_str()
+                .is_some_and(|rev| rev.starts_with("vipocket-frontend-")),
+            "frontend_rev must identify the frontend revision"
+        );
+
+        let fast_text = "Bác sĩ bảo mẫu mã này khá bền.";
+        let (fast_out, fast_route) =
+            phonemize_chunks_with_router(fast_text, &dict, &vocab, Some(router))
+                .expect("fast-path phonemization");
+        assert!(
+            vipocket_router_telemetry_line(
+                fast_text,
+                &fast_out,
+                fast_route.as_ref(),
+                router,
+                &dict,
+                false,
+            )
+            .is_none(),
+            "fast-path utterance must not produce a trace record"
+        );
+    }
+
+    #[test]
     fn embedded_vipocket_router_loads_and_handles_fast_path_and_overrides() {
         let router = embedded_vipocket_router().expect("embedded router loads");
         assert_eq!(router.file_sha256.len(), 64);
@@ -2161,6 +2334,89 @@ mod tests {
         assert!(
             back_switch_ms < 250.0,
             "expected in-place speaker switch back < 250 ms, got {back_switch_ms:.3} ms"
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    #[ignore = "requires vipocket_tts_v2_fp32.onnx, g2p/sea_g2p.bin, and onnxruntime.dll"]
+    fn vipocket_v2_router_telemetry_real_model_smoke_test() {
+        let asset_root = std::env::var_os("ONAS_VIPOCKET_VERIFY_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(default_asset_root);
+        let temp_dir = std::env::temp_dir().join(format!(
+            "onas_router_telemetry_verify_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        let mgr = EngineManager::new();
+        let captured: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let capture = Arc::clone(&captured);
+        mgr.set_router_telemetry_callback(Arc::new(move |line| {
+            capture.lock().unwrap().push(line);
+        }));
+        mgr.set_router_telemetry_enabled(true, false);
+
+        let status = mgr
+            .init_engine_with_options(
+                asset_root,
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV2,
+                "ngoc_huyen".to_string(),
+            )
+            .expect("init ViPocketV2");
+        assert_eq!(status.phase, EnginePhase::Ready);
+
+        let fast_text = "Bác sĩ bảo mẫu mã này khá bền.";
+        let fast_wav = temp_dir.join("fast.wav");
+        mgr.synthesize_to_wav(
+            fast_text.to_string(),
+            fast_wav.display().to_string(),
+            0,
+        )
+        .expect("synthesize fast-path")
+        .expect("non-empty fast-path wav");
+        assert!(
+            captured.lock().unwrap().is_empty(),
+            "fast-path utterance must emit no trace record"
+        );
+
+        let routed_text =
+            "Xin chào mọi người, hôm nay trời Hà Nội mát mẻ và tỉ lệ đạt 68,5% kế hoạch năm 2026.";
+        let routed_wav = temp_dir.join("routed.wav");
+        mgr.synthesize_to_wav(
+            routed_text.to_string(),
+            routed_wav.display().to_string(),
+            0,
+        )
+        .expect("synthesize routed")
+        .expect("non-empty routed wav");
+
+        let lines = captured.lock().unwrap().clone();
+        assert_eq!(lines.len(), 1, "expected exactly one routed trace record");
+        let record: serde_json::Value =
+            serde_json::from_str(&lines[0]).expect("trace line is valid JSON");
+        assert_eq!(record["v"], 1);
+        assert_eq!(record["kind"], "trace");
+        assert!(record.get("ts").is_none(), "producer must omit ts");
+        assert_eq!(record["text"], routed_text);
+        assert!(
+            record["decisions"]
+                .as_array()
+                .is_some_and(|decisions| !decisions.is_empty()),
+            "routed trace must include router decisions"
+        );
+        assert!(
+            record["min_conf"].as_f64().is_some(),
+            "routed trace must include min_conf"
+        );
+        assert!(
+            lines[0].contains("68,5%"),
+            "numeric spans must be preserved in telemetry"
         );
 
         let _ = fs::remove_dir_all(&temp_dir);

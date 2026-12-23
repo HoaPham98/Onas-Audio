@@ -64,6 +64,17 @@ Stream<EngineStatus> subscribeStatus() =>
 Stream<StreamingMetricsEvent> subscribeMetrics() =>
     RustLib.instance.api.crateApiSubscribeMetrics();
 
+Future<void> setRouterTelemetryEnabled({
+  required bool enabled,
+  required bool includePhonemes,
+}) => RustLib.instance.api.crateApiSetRouterTelemetryEnabled(
+  enabled: enabled,
+  includePhonemes: includePhonemes,
+);
+
+Stream<String> subscribeRouterTelemetry() =>
+    RustLib.instance.api.crateApiSubscribeRouterTelemetry();
+
 Future<WavCacheInfo?> synthesizeToWav({
   required String text,
   required String cacheWavPath,

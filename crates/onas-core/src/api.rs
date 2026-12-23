@@ -78,6 +78,19 @@ pub fn subscribe_metrics(
     Ok(())
 }
 
+pub fn set_router_telemetry_enabled(enabled: bool, include_phonemes: bool) {
+    engine().set_router_telemetry_enabled(enabled, include_phonemes);
+}
+
+pub fn subscribe_router_telemetry(
+    sink: crate::frb_generated::StreamSink<String>,
+) -> Result<(), String> {
+    engine().set_router_telemetry_callback(Arc::new(move |line| {
+        let _ = sink.add(line);
+    }));
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct WavCacheInfo {
     pub file_path: String,

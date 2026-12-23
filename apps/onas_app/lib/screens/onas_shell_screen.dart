@@ -8,6 +8,7 @@ import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
 import '../models/audiobook_models.dart';
+import '../services/router_telemetry_service.dart';
 import '../theme/onas_theme.dart';
 import '../widgets/ereader_chrome.dart';
 import '../widgets/player_sheets.dart';
@@ -25,6 +26,7 @@ class OnasShellScreen extends StatefulWidget {
     required this.ttsController,
     required this.themeController,
     this.preRenderQueueController,
+    this.routerTelemetryService,
   });
 
   final LibraryController libraryController;
@@ -32,6 +34,7 @@ class OnasShellScreen extends StatefulWidget {
   final TtsController ttsController;
   final ThemeController themeController;
   final PreRenderQueueController? preRenderQueueController;
+  final RouterTelemetryService? routerTelemetryService;
 
   @override
   State<OnasShellScreen> createState() => _OnasShellScreenState();
@@ -230,6 +233,7 @@ class _OnasShellScreenState extends State<OnasShellScreen> {
               themeController: widget.themeController,
               playerController: widget.playerController,
               preRenderQueueController: widget.preRenderQueueController,
+              routerTelemetryService: widget.routerTelemetryService,
             ),
           ],
         );

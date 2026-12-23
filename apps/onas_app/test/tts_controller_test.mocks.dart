@@ -233,6 +233,25 @@ class MockSpeechEngineService extends _i1.Mock
         Invocation.method(#subscribeMetrics, []),
         returnValue: _i6.Stream<_i2.StreamingMetricsEvent>.empty(),
       ) as _i6.Stream<_i2.StreamingMetricsEvent>);
+
+  @override
+  _i6.Future<void> setRouterTelemetryEnabled({
+    required bool? enabled,
+    bool? includePhonemes = false,
+  }) => (super.noSuchMethod(
+    Invocation.method(#setRouterTelemetryEnabled, [], {
+      #enabled: enabled,
+      #includePhonemes: includePhonemes,
+    }),
+    returnValue: _i6.Future<void>.value(),
+    returnValueForMissingStub: _i6.Future<void>.value(),
+  ) as _i6.Future<void>);
+
+  @override
+  _i6.Stream<String> subscribeRouterTelemetry() => (super.noSuchMethod(
+    Invocation.method(#subscribeRouterTelemetry, []),
+    returnValue: _i6.Stream<String>.empty(),
+  ) as _i6.Stream<String>);
 }
 
 /// A class which mocks [AudioPlayerBackend].

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -6,6 +8,7 @@ import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
 import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/router_telemetry_service.dart';
 import '../services/speech_service.dart';
 import '../services/tts_asset_manager.dart';
 import '../src/rust/engine.dart';
@@ -23,6 +26,7 @@ class VoicesEngineScreen extends StatefulWidget {
     required this.themeController,
     required this.playerController,
     this.preRenderQueueController,
+    this.routerTelemetryService,
     this.supportsViPocketLocalEngine,
     this.isMobilePlatform,
     this.initialDeveloperMode = false,
@@ -32,6 +36,7 @@ class VoicesEngineScreen extends StatefulWidget {
   final ThemeController themeController;
   final PlayerController playerController;
   final PreRenderQueueController? preRenderQueueController;
+  final RouterTelemetryService? routerTelemetryService;
   final bool? supportsViPocketLocalEngine;
   final bool? isMobilePlatform;
   final bool initialDeveloperMode;
@@ -167,6 +172,13 @@ class _VoicesEngineScreenState extends State<VoicesEngineScreen> {
             ttsController: widget.ttsController,
             palette: palette,
           ),
+          if (widget.routerTelemetryService != null) ...[
+            const SizedBox(height: 12),
+            _RouterTelemetryCard(
+              service: widget.routerTelemetryService!,
+              palette: palette,
+            ),
+          ],
           const SizedBox(height: 12),
           PocHomeBody(controller: widget.ttsController),
         ],
@@ -1124,6 +1136,107 @@ class _AppInfoCard extends StatelessWidget {
               ?.copyWith(color: palette.primary),
         ),
       ),
+    );
+  }
+}
+
+class _RouterTelemetryCard extends StatelessWidget {
+  const _RouterTelemetryCard({required this.service, required this.palette});
+
+  final RouterTelemetryService service;
+  final OnasPalette palette;
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final enabled = service.enabled;
+        final error = service.lastError;
+        final path = service.directoryPath;
+        final status = enabled
+            ? 'Đang ghi · ${service.segmentCount} tệp · ${_formatBytes(service.totalBytes)}'
+            : 'Đang tắt';
+        return Card(
+          key: const Key('routerTelemetryCard'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'ROUTER TELEMETRY (CỤC BỘ)',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  key: const Key('routerTelemetryToggle'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Ghi telemetry router'),
+                  subtitle: const Text(
+                    'Lưu JSONL v:1 vào bộ nhớ thiết bị, không gửi qua mạng',
+                  ),
+                  value: enabled,
+                  onChanged: (value) => unawaited(service.setEnabled(value)),
+                ),
+                Text(
+                  status,
+                  key: const Key('routerTelemetryStatus'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: enabled ? palette.secondary : palette.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (path.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Thư mục: $path',
+                    key: const Key('routerTelemetryPath'),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.primary),
+                  ),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: palette.errorText,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Lỗi ghi: $error',
+                          key: const Key('routerTelemetryError'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: palette.errorText),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

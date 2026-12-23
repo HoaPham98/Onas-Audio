@@ -39,6 +39,7 @@ class PersistedAppSettings {
     this.viPocketNoiseScale = 0.667,
     this.viPocketLengthScale = 1.0,
     this.viPocketNoiseScaleW = 0.45,
+    this.routerTelemetryEnabled = false,
   });
 
   final ThemeMode themeMode;
@@ -62,6 +63,7 @@ class PersistedAppSettings {
   final double viPocketNoiseScale;
   final double viPocketLengthScale;
   final double viPocketNoiseScaleW;
+  final bool routerTelemetryEnabled;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -91,6 +93,7 @@ class AudiobookRepository {
   static const _kViPocketNoiseScale = 'viPocketNoiseScale';
   static const _kViPocketLengthScale = 'viPocketLengthScale';
   static const _kViPocketNoiseScaleW = 'viPocketNoiseScaleW';
+  static const _kRouterTelemetryEnabled = 'routerTelemetryEnabled';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -488,6 +491,8 @@ class AudiobookRepository {
         (double.tryParse(map[_kViPocketNoiseScaleW] ?? '') ?? 0.45)
             .clamp(0.0, 5.0)
             .toDouble();
+    final routerTelemetryEnabled =
+        (map[_kRouterTelemetryEnabled] ?? '').trim().toLowerCase() == 'true';
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -511,6 +516,7 @@ class AudiobookRepository {
       viPocketNoiseScale: viPocketNoiseScale,
       viPocketLengthScale: viPocketLengthScale,
       viPocketNoiseScaleW: viPocketNoiseScaleW,
+      routerTelemetryEnabled: routerTelemetryEnabled,
     );
   }
 
@@ -580,6 +586,9 @@ class AudiobookRepository {
     await _putSetting(_kViPocketLengthScale, lengthScale.toStringAsFixed(3));
     await _putSetting(_kViPocketNoiseScaleW, noiseScaleW.toStringAsFixed(3));
   }
+
+  Future<void> saveRouterTelemetryEnabled(bool enabled) =>
+      _putSetting(_kRouterTelemetryEnabled, enabled.toString());
 
   Future<void> _putSetting(String key, String value) async {
     await _db

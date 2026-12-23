@@ -318,6 +318,17 @@ void main() {
       expect(settings.telemetryLastTtfaMs, 420.5);
     });
 
+    test('persists router telemetry toggle with off default and round-trip', () async {
+      final defaults = await repo.loadAppSettings();
+      expect(defaults.routerTelemetryEnabled, isFalse);
+
+      await repo.saveRouterTelemetryEnabled(true);
+      expect((await repo.loadAppSettings()).routerTelemetryEnabled, isTrue);
+
+      await repo.saveRouterTelemetryEnabled(false);
+      expect((await repo.loadAppSettings()).routerTelemetryEnabled, isFalse);
+    });
+
     test('computes DeviceComputeSpecs recommendations and persists backend/threads with clamping', () async {
       const specs2 = DeviceComputeSpecs(
         logicalCores: 2,
