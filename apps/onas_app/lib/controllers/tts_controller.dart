@@ -175,11 +175,13 @@ class TtsController extends ChangeNotifier {
       _localVoice,
     ).toStringAsFixed(3);
     final w = _viPocketScales.noiseScaleW.toStringAsFixed(3);
+    const revision = 'f3.1';
     return switch (_localEngine) {
       LocalTtsEngineKind.vieNeuV3Turbo => 'ngoc_huyen',
-      LocalTtsEngineKind.viPocketV1 => 'vipocket_v1:f3:n${n}_l${l}_w$w',
+      LocalTtsEngineKind.viPocketV1 =>
+        'vipocket_v1:$revision:n${n}_l${l}_w$w',
       LocalTtsEngineKind.viPocketV2 =>
-        'vipocket_v2:$_localVoice:f3:n${n}_l${l}_w$w',
+        'vipocket_v2:$_localVoice:$revision:n${n}_l${l}_w$w',
     };
   }
 

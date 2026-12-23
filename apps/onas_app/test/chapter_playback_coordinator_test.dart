@@ -1929,7 +1929,11 @@ void main() {
         startSentenceOrder: 0,
         speed: 1.0,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 140));
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (synthCalls.length < 10 && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
 
       // U0 + uncapped lookahead [U1..U9] towards 40s
       expect(synthCalls, [

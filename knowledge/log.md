@@ -9,6 +9,20 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-23 — Release v0.6.0: `vipocket-phonemizer v0.6.0`, Refreshed ViPocket-TTS v2 ONNX & Cache Revision `f3.1`
+
+- **Phonemizer v0.6.0 (`crates/onas-core/Cargo.toml`, `Cargo.lock`)**: Bumped `vipocket-phonemizer` from `v0.5.1` to `v0.6.0` (`vipocket-frontend-v3.1.0`; explicit Vietnamese level-tone arrow `→`, single-letter dictionary lookup fix, CLI `--max-chunk-phonemes`). VPRT v1 `MicroRouter` and `phonemize_chunks_with_router` API remained unchanged.
+- **Refreshed ViPocket-TTS v2 ONNX (`apps/onas_app/lib/services/tts_asset_manager.dart`)**: Updated SHA-256 for the refreshed Hugging Face models (sizes unchanged): `vipocket_tts_v2_fp16.onnx` `46,874,559` bytes sha256 `367446ada23b651668ab21950c0bd290c95b566186cd282f4237f59df930780f`; `vipocket_tts_v2_fp32.onnx` `93,291,378` bytes sha256 `1a4d96d76210640a93ca51ec6e3357afc909201f5225092d75fe92092c397ef3`. Bumped `TtsController.effectiveLocalCacheVoiceId` revision from `f3` to `f3.1` so stale `v0.5.1`/pre-refresh WAV cache entries are bypassed for both ViPocket engines.
+- **Release v0.6.0**: Bumped `apps/onas_app/pubspec.yaml` to `0.6.0+13`; also stabilized the timing-sensitive deep-buffer lookahead test (`chapter_playback_coordinator_test.dart`) to wait for the 10 prefetch calls instead of a fixed 140 ms delay.
+- **Verified Checks**:
+  - `cargo test --manifest-path crates/onas-core/Cargo.toml`: `20 passed, 0 failed, 2 ignored`.
+  - Real-model desktop smoke with refreshed v2 model (`vipocket_tts_v1_fp32.onnx` + `vipocket_tts_v2_fp32.onnx` + `g2p/sea_g2p.bin` + `onnxruntime.dll`, 4 CPU threads): V2 cold load `559.8 ms`; `Ngọc Huyền -> Thiền Tâm Đức` switch `0.066 ms` and back `0.050 ms`; median F0 `v1 = 214.3 Hz`, `Ngọc Huyền = 203.4 Hz`, `Thiền Tâm Đức = 142.9 Hz`; router candidates `2`; downloaded ONNX SHA-256 matched both manifest hashes.
+  - `dart analyze`: `0 errors, 0 warnings` (`46` pre-existing info lints).
+  - `flutter test --no-pub -j 2` (`ONAS_SKIP_NATIVE_BUILD=1`): `178 passed, 0 failed`.
+  - `python -m unittest discover -s scripts/tests -p "test_*.py"`: `3 passed`.
+  - `python scripts/native_hash.py --json`: `AUDIOCPP_SHA = 990bb95e4873`, `AUDIOCPP_CACHE_KEY = 1f3e779121d3`, updated `NATIVE_HASH = 80eab1e810a1`.
+- **Reference**: [[monorepo-flutter-rust]], [[cicd-native-assets]], [[vieneu-v3-turbo-capi]]
+
 ## 2026-12-22 — ViPocket `v0.5.1` VPRT v1 Router, In-Place Voice Switching & Engine/Voice State Parity (`upgrade-vipocket-phonemizer-and-fix-voice-state`)
 
 - **ViPocket Phonemizer & Router (`crates/onas-core/Cargo.toml`, `Cargo.lock`, `engine.rs`)**: Bumped `vipocket-phonemizer` from `v0.4.0` to `v0.5.1` (`frontend v3.0.0`) and switched `run_vipocket_synthesize_to_wav` to `phonemize_chunks_with_router(..., Some(router))`, initializing `MicroRouter::from_embedded()` once via `OnceLock` (embedded `router_v1.bin`, no extra downloaded asset). Switched `ActiveBackend::ViPocket` to track `engine`, `model_path`, and `threads`, allowing `init_session_on_worker` to reuse the loaded `ViPocketV2` ONNX session and mutate `speaker_id` / `fixed_length_scale` in place for `ngoc_huyen` (`sid=0`, `ls=1.0`) <-> `thien_tam_duc` (`sid=1`, `ls=0.85`) while reloading when any config differs.

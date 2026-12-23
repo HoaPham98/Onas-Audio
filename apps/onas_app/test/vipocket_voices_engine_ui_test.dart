@@ -251,7 +251,7 @@ void main() {
       expect(v2MobileEntries.first.expectedBytes, 46874559);
       expect(
         v2MobileEntries.first.sha256,
-        '484f5e77e934a9ed531059bd743d191cf79e35786e1bc2a8b5476d09de3236d9',
+        '367446ada23b651668ab21950c0bd290c95b566186cd282f4237f59df930780f',
       );
       expect(v2MobileEntries[1].relativePath, 'g2p/sea_g2p.bin');
 
@@ -263,7 +263,7 @@ void main() {
       expect(v2DesktopEntries.first.expectedBytes, 93291378);
       expect(
         v2DesktopEntries.first.sha256,
-        '396b21b25d4c5e3a62f28f8c9a5994cdef29a225c4611f83bc31d88cfed51cd6',
+        '1a4d96d76210640a93ca51ec6e3357afc909201f5225092d75fe92092c397ef3',
       );
       expect(v2DesktopEntries[1].relativePath, 'g2p/sea_g2p.bin');
     });
