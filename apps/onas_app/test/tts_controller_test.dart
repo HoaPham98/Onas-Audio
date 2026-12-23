@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart' hide EnginePhase;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:onas_app/controllers/tts_controller.dart';
@@ -8,7 +13,9 @@ import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
+import 'package:onas_app/services/tts_asset_manager.dart';
 import 'package:onas_app/src/rust/api.dart' as rust_api;
+import 'package:path/path.dart' as p;
 
 @GenerateMocks([SpeechEngineService, AudioPlayerBackend])
 import 'tts_controller_test.mocks.dart';
@@ -310,7 +317,7 @@ void main() {
     expect(customCtrl.localVoice, 'vipocket_v1');
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v1:n0.667_l1.000_w0.450',
+      'vipocket_v1:f3:n0.667_l1.000_w0.450',
     );
     expect(customCtrl.activeSampleRate, 24000);
 
@@ -318,7 +325,7 @@ void main() {
     expect(customCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v1:n0.667_l1.000_w0.450',
+      'vipocket_v1:f3:n0.667_l1.000_w0.450',
     );
 
     await customCtrl.setLocalEngine(LocalTtsEngineKind.viPocketV2);
@@ -330,7 +337,7 @@ void main() {
     expect(customCtrl.viPocketScales.lengthScale, closeTo(1.0, 1e-6));
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v2:ngoc_huyen:n0.667_l1.000_w0.450',
+      'vipocket_v2:ngoc_huyen:f3:n0.667_l1.000_w0.450',
     );
 
     await customCtrl.setLocalVoice('thien_tam_duc');
@@ -338,7 +345,7 @@ void main() {
     expect(customCtrl.viPocketScales.lengthScale, closeTo(0.85, 1e-6));
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v2:thien_tam_duc:n0.667_l0.850_w0.450',
+      'vipocket_v2:thien_tam_duc:f3:n0.667_l0.850_w0.450',
     );
 
     await customCtrl.setViPocketScales(noiseScale: 0.75, lengthScale: 1.3);
@@ -346,14 +353,374 @@ void main() {
     expect(customCtrl.viPocketScales.lengthScale, closeTo(0.85, 1e-6));
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v2:thien_tam_duc:n0.750_l0.850_w0.450',
+      'vipocket_v2:thien_tam_duc:f3:n0.750_l0.850_w0.450',
     );
 
     await customCtrl.resetViPocketScales();
     expect(
       customCtrl.effectiveLocalCacheVoiceId,
-      'vipocket_v2:thien_tam_duc:n0.667_l0.850_w0.450',
+      'vipocket_v2:thien_tam_duc:f3:n0.667_l0.850_w0.450',
     );
     expect(voiceOrEngineNotified, 5);
+  });
+
+  test('downloadAssets initializes downloaded engine with selected voice', () async {
+    final tempRoot = await Directory.systemTemp.createTemp('onas_tts_ctrl_dl_');
+    addTearDown(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+    final supportDir = Directory(p.join(tempRoot.path, 'support'));
+    await supportDir.create(recursive: true);
+
+    final payload = utf8.encode('v2-model-bytes');
+    final entry = TtsAssetDescriptor(
+      id: 'vipocket_v2_model',
+      label: 'ViPocket-TTS v2 FP32 ONNX',
+      relativePath: 'models/vipocket_tts_v2_fp32.onnx',
+      defaultUrl: 'https://example.test/models/vipocket_tts_v2_fp32.onnx',
+      expectedBytes: payload.length,
+      sha256: sha256.convert(payload).toString(),
+    );
+    final client = MockClient.streaming((request, _) async {
+      return http.StreamedResponse(Stream.value(payload), 200);
+    });
+    final assetManager = TtsAssetManager(
+      mockService,
+      supportDirProvider: () async => supportDir,
+      clientFactory: () => client,
+      entries: [entry],
+      baseUrl: 'https://example.test',
+    );
+
+    when(mockService.defaultAssetRoot()).thenAnswer(
+      (_) async => p.join(tempRoot.path, 'missing_dev_assets'),
+    );
+    when(mockService.checkAssets(any))
+        .thenAnswer((_) async => makeAssetStatus(allReady: false));
+    when(mockService.setViPocketScales(any)).thenAnswer((_) async {});
+    when(
+      mockService.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((_) async => makeAssetStatus(allReady: true));
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      return EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: inv.namedArguments[#assetRoot] as String,
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: voice,
+        sampleRate: 24000,
+      );
+    });
+
+    final downloadCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      assetManager: assetManager,
+      initialLocalEngine: LocalTtsEngineKind.viPocketV2,
+      initialLocalVoice: 'thien_tam_duc',
+      isMobilePlatform: false,
+    );
+    addTearDown(downloadCtrl.dispose);
+
+    final ok = await downloadCtrl.downloadAssets();
+    expect(ok, isTrue);
+    expect(downloadCtrl.assetStatus?.allReady, isTrue);
+    verify(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+    ).called(1);
+  });
+
+  test('re-initializes voice switch during synthesizing or stopping phase', () async {
+    when(mockService.setViPocketScales(any)).thenAnswer((_) async {});
+    when(
+      mockService.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((_) async => makeAssetStatus(allReady: true));
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      return EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: r'D:\assets\vieneu',
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: voice,
+        sampleRate: 24000,
+      );
+    });
+
+    final voiceCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      initialLocalEngine: LocalTtsEngineKind.viPocketV2,
+      initialLocalVoice: 'ngoc_huyen',
+      isMobilePlatform: false,
+    );
+    addTearDown(voiceCtrl.dispose);
+    await voiceCtrl.bootstrap();
+
+    statusStream.add(
+      const EngineStatus(
+        phase: EnginePhase.synthesizing,
+        assetRoot: r'D:\assets\vieneu',
+        threads: 4,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: LocalTtsEngineKind.viPocketV2,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 24000,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(voiceCtrl.engineStatus.phase, EnginePhase.synthesizing);
+
+    await voiceCtrl.setLocalVoice('thien_tam_duc');
+    verify(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+    ).called(1);
+
+    statusStream.add(
+      const EngineStatus(
+        phase: EnginePhase.stopping,
+        assetRoot: r'D:\assets\vieneu',
+        threads: 4,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: LocalTtsEngineKind.viPocketV2,
+        activeVoice: 'thien_tam_duc',
+        sampleRate: 24000,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(voiceCtrl.engineStatus.phase, EnginePhase.stopping);
+
+    await voiceCtrl.setLocalVoice('ngoc_huyen');
+    verify(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'ngoc_huyen',
+      ),
+    ).called(1);
+  });
+
+  test('invalidates readiness when assets are missing after selection', () async {
+    var assetsReady = true;
+    var nativeStatus = const EngineStatus(
+      phase: EnginePhase.uninitialized,
+      threads: 4,
+      buildVersion: 'dev',
+      activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+      activeVoice: 'ngoc_huyen',
+      sampleRate: 48000,
+    );
+    when(mockService.getStatus()).thenAnswer((_) async => nativeStatus);
+    when(mockService.setViPocketScales(any)).thenAnswer((_) async {});
+    when(
+      mockService.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((_) async => makeAssetStatus(allReady: assetsReady));
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      nativeStatus = EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: inv.namedArguments[#assetRoot] as String,
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: voice,
+        sampleRate: 24000,
+      );
+      return nativeStatus;
+    });
+    when(
+      mockService.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((_) async => null);
+
+    final missingCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      initialLocalEngine: LocalTtsEngineKind.viPocketV2,
+      initialLocalVoice: 'ngoc_huyen',
+      isMobilePlatform: false,
+    );
+    addTearDown(missingCtrl.dispose);
+    await missingCtrl.bootstrap();
+    await missingCtrl.initializeEngine(missingCtrl.assetRoot);
+
+    assetsReady = false;
+    await missingCtrl.setLocalVoice('thien_tam_duc');
+    verifyNever(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+    );
+
+    await missingCtrl.speak('Xin chào.');
+    expect(
+      missingCtrl.logs.any((line) => line.contains('speak aborted')),
+      isTrue,
+    );
+    verifyNever(
+      mockService.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    );
+  });
+
+  test('speak ensures native engine and voice match selection before synthesizing', () async {
+    when(mockService.setViPocketScales(any)).thenAnswer((_) async {});
+    when(
+      mockService.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((_) async => makeAssetStatus(allReady: true));
+
+    var nativeStatus = const EngineStatus(
+      phase: EnginePhase.ready,
+      assetRoot: r'D:\assets\vieneu',
+      threads: 4,
+      buildVersion: 'dev',
+      activeBackend: 'cpu',
+      activeEngine: LocalTtsEngineKind.viPocketV2,
+      activeVoice: 'ngoc_huyen',
+      sampleRate: 24000,
+    );
+    when(mockService.getStatus()).thenAnswer((_) async => nativeStatus);
+    when(
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      nativeStatus = EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: inv.namedArguments[#assetRoot] as String,
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: voice,
+        sampleRate: 24000,
+      );
+      return nativeStatus;
+    });
+    when(
+      mockService.synthesizeToWav(
+        text: anyNamed('text'),
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: anyNamed('trailingPauseMs'),
+      ),
+    ).thenAnswer((inv) async {
+      final wavPath = inv.namedArguments[#cacheWavPath] as String;
+      await File(wavPath).parent.create(recursive: true);
+      await File(wavPath).writeAsBytes(List<int>.filled(44, 1));
+      return rust_api.WavCacheInfo(
+        filePath: wavPath,
+        durationMs: BigInt.from(500),
+        sizeBytes: BigInt.from(44),
+      );
+    });
+
+    final speakCtrl = TtsController(
+      mockService,
+      audioPlayer: mockPlayer,
+      initialLocalEngine: LocalTtsEngineKind.viPocketV2,
+      initialLocalVoice: 'thien_tam_duc',
+      isMobilePlatform: false,
+    );
+    addTearDown(speakCtrl.dispose);
+    await speakCtrl.bootstrap();
+    await speakCtrl.speak('Xin chào.');
+
+    verifyInOrder([
+      mockService.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+      mockService.synthesizeToWav(
+        text: 'Xin chào.',
+        cacheWavPath: anyNamed('cacheWavPath'),
+        trailingPauseMs: 0,
+      ),
+    ]);
   });
 }

@@ -465,7 +465,9 @@ class TtsAssetManager extends ChangeNotifier {
           : await _speech.checkAssetsForEngine(
               assetRoot: root,
               engine: engine,
-              voiceId: 'vipocket_v1',
+              voiceId: engine == LocalTtsEngineKind.viPocketV2
+                  ? 'ngoc_huyen'
+                  : 'vipocket_v1',
             );
       _assetStatus = status;
       if (status.allReady) {
@@ -504,14 +506,22 @@ class TtsAssetManager extends ChangeNotifier {
   Future<void> deleteDownloadedAssets({
     LocalTtsEngineKind? engine,
     String? targetRoot,
+    bool? isMobile,
   }) async {
     if (isDownloading) {
       cancelDownload();
     }
     final root = await resolveAssetRoot(customRoot: targetRoot);
-    if (engine == LocalTtsEngineKind.viPocketV1) {
+    final modelEntry = switch (engine) {
+      LocalTtsEngineKind.viPocketV1 =>
+        TtsAssetManifest.viPocketModelEntryForPlatform(isMobile: isMobile),
+      LocalTtsEngineKind.viPocketV2 =>
+        TtsAssetManifest.viPocketV2ModelEntryForPlatform(isMobile: isMobile),
+      _ => null,
+    };
+    if (modelEntry != null) {
       final modelFile = File(
-        p.join(root, 'models', 'vipocket_tts_v1_fp16.onnx'),
+        p.joinAll([root, ...modelEntry.relativePath.split('/')]),
       );
       if (await modelFile.exists()) {
         await modelFile.delete();

@@ -458,4 +458,265 @@ void main() {
       expect(events.indexOf('cancel_done'), lessThan(events.indexOf('synth:Second')));
     },
   );
+
+  test(
+    're-initializes when requested engine or voice mismatches native session',
+    () async {
+      final engineRef = <LocalTtsEngineKind>[LocalTtsEngineKind.viPocketV1];
+      final voiceRef = <String>['vipocket_v1'];
+      scheduler.configureComputeProviders(
+        localEngineProvider: () => engineRef.first,
+        localVoiceProvider: () => voiceRef.first,
+      );
+
+      var status = const EngineStatus(
+        phase: EnginePhase.uninitialized,
+        threads: 4,
+        buildVersion: 'dev',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
+      );
+      when(mockSpeech.getStatus()).thenAnswer((_) async => status);
+      when(
+        mockSpeech.checkAssetsForEngine(
+          assetRoot: anyNamed('assetRoot'),
+          engine: anyNamed('engine'),
+          voiceId: anyNamed('voiceId'),
+        ),
+      ).thenAnswer(
+        (_) async => AssetStatus(
+          root: tempDir.path,
+          allReady: true,
+          items: const [],
+        ),
+      );
+      when(
+        mockSpeech.initEngine(
+          assetRoot: anyNamed('assetRoot'),
+          threads: anyNamed('threads'),
+          backend: anyNamed('backend'),
+          engine: anyNamed('engine'),
+          voiceId: anyNamed('voiceId'),
+        ),
+      ).thenAnswer((inv) async {
+        final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+        final voice = inv.namedArguments[#voiceId] as String;
+        status = EngineStatus(
+          phase: EnginePhase.ready,
+          assetRoot: inv.namedArguments[#assetRoot] as String,
+          threads: inv.namedArguments[#threads] as int,
+          buildVersion: 'dev',
+          activeBackend: 'cpu',
+          activeEngine: eng,
+          activeVoice: voice,
+          sampleRate: 24000,
+        );
+        return status;
+      });
+
+      expect(
+        await scheduler.ensureEngineReady(
+          engine: LocalTtsEngineKind.viPocketV1,
+          voiceId: 'vipocket_v1',
+          assetRoot: tempDir.path,
+          threads: 4,
+        ),
+        isTrue,
+      );
+      verify(
+        mockSpeech.initEngine(
+          assetRoot: tempDir.path,
+          threads: 4,
+          backend: ComputeBackendPreference.cpu,
+          engine: LocalTtsEngineKind.viPocketV1,
+          voiceId: 'vipocket_v1',
+        ),
+      ).called(1);
+
+      engineRef[0] = LocalTtsEngineKind.viPocketV2;
+      voiceRef[0] = 'thien_tam_duc';
+      expect(
+        await scheduler.ensureEngineReady(
+          engine: LocalTtsEngineKind.viPocketV2,
+          voiceId: 'thien_tam_duc',
+          assetRoot: tempDir.path,
+          threads: 4,
+        ),
+        isTrue,
+      );
+      verify(
+        mockSpeech.initEngine(
+          assetRoot: tempDir.path,
+          threads: 4,
+          backend: ComputeBackendPreference.cpu,
+          engine: LocalTtsEngineKind.viPocketV2,
+          voiceId: 'thien_tam_duc',
+        ),
+      ).called(1);
+    },
+  );
+
+  test('reuses warm native session when engine and voice match', () async {
+    var status = const EngineStatus(
+      phase: EnginePhase.uninitialized,
+      threads: 4,
+      buildVersion: 'dev',
+      activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+      activeVoice: 'ngoc_huyen',
+      sampleRate: 48000,
+    );
+    when(mockSpeech.getStatus()).thenAnswer((_) async => status);
+    when(mockSpeech.checkAssets(any)).thenAnswer(
+      (_) async => AssetStatus(
+        root: tempDir.path,
+        allReady: true,
+        items: const [],
+      ),
+    );
+    when(
+      mockSpeech.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+      ),
+    ).thenAnswer((inv) async {
+      status = EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: inv.namedArguments[#assetRoot] as String,
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+        activeVoice: 'ngoc_huyen',
+        sampleRate: 48000,
+      );
+      return status;
+    });
+
+    expect(
+      await scheduler.ensureEngineReady(assetRoot: tempDir.path, threads: 4),
+      isTrue,
+    );
+    expect(
+      await scheduler.ensureEngineReady(assetRoot: tempDir.path, threads: 4),
+      isTrue,
+    );
+
+    verify(
+      mockSpeech.initEngine(
+        assetRoot: tempDir.path,
+        threads: 4,
+        backend: ComputeBackendPreference.cpu,
+      ),
+    ).called(1);
+    verify(mockSpeech.checkAssets(any)).called(1);
+  });
+
+  test('fails cleanly when target assets are missing after switching engines', () async {
+    var status = const EngineStatus(
+      phase: EnginePhase.uninitialized,
+      threads: 4,
+      buildVersion: 'dev',
+      activeEngine: LocalTtsEngineKind.vieNeuV3Turbo,
+      activeVoice: 'ngoc_huyen',
+      sampleRate: 48000,
+    );
+    when(mockSpeech.getStatus()).thenAnswer((_) async => status);
+    when(
+      mockSpeech.checkAssetsForEngine(
+        assetRoot: anyNamed('assetRoot'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      final ready =
+          eng == LocalTtsEngineKind.viPocketV1 && voice == 'vipocket_v1';
+      return AssetStatus(
+        root: tempDir.path,
+        allReady: ready,
+        items: const [],
+      );
+    });
+    when(
+      mockSpeech.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: anyNamed('engine'),
+        voiceId: anyNamed('voiceId'),
+      ),
+    ).thenAnswer((inv) async {
+      final eng = inv.namedArguments[#engine] as LocalTtsEngineKind;
+      final voice = inv.namedArguments[#voiceId] as String;
+      status = EngineStatus(
+        phase: EnginePhase.ready,
+        assetRoot: inv.namedArguments[#assetRoot] as String,
+        threads: inv.namedArguments[#threads] as int,
+        buildVersion: 'dev',
+        activeBackend: 'cpu',
+        activeEngine: eng,
+        activeVoice: voice,
+        sampleRate: 24000,
+      );
+      return status;
+    });
+
+    expect(
+      await scheduler.ensureEngineReady(
+        engine: LocalTtsEngineKind.viPocketV1,
+        voiceId: 'vipocket_v1',
+        assetRoot: tempDir.path,
+        threads: 4,
+      ),
+      isTrue,
+    );
+    expect(
+      await scheduler.ensureEngineReady(
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+        assetRoot: tempDir.path,
+        threads: 4,
+      ),
+      isFalse,
+    );
+
+    verify(
+      mockSpeech.checkAssetsForEngine(
+        assetRoot: tempDir.path,
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+    ).called(1);
+    verifyNever(
+      mockSpeech.initEngine(
+        assetRoot: anyNamed('assetRoot'),
+        threads: anyNamed('threads'),
+        backend: anyNamed('backend'),
+        engine: LocalTtsEngineKind.viPocketV2,
+        voiceId: 'thien_tam_duc',
+      ),
+    );
+
+    expect(
+      await scheduler.ensureEngineReady(
+        engine: LocalTtsEngineKind.viPocketV1,
+        voiceId: 'vipocket_v1',
+        assetRoot: tempDir.path,
+        threads: 4,
+      ),
+      isTrue,
+    );
+    verify(
+      mockSpeech.initEngine(
+        assetRoot: tempDir.path,
+        threads: 4,
+        backend: ComputeBackendPreference.cpu,
+        engine: LocalTtsEngineKind.viPocketV1,
+        voiceId: 'vipocket_v1',
+      ),
+    ).called(1);
+  });
 }

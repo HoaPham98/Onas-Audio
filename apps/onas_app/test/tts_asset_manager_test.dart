@@ -512,6 +512,142 @@ void main() {
         win.close();
       }
     });
+
+    test('deleteDownloadedAssets removes only desktop ViPocket v1 model and keeps shared assets', () async {
+      final root = Directory(p.join(tempRoot.path, 'delete_v1_desktop'));
+      final files = <String>[
+        'models/vipocket_tts_v1_fp32.onnx',
+        'models/vipocket_tts_v2_fp32.onnx',
+        'g2p/sea_g2p.bin',
+        'voices/ngoc_huyen/ref_codes.txt',
+      ];
+      for (final rel in files) {
+        final file = File(p.joinAll([root.path, ...rel.split('/')]));
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes([1, 2, 3]);
+      }
+
+      final manager = TtsAssetManager(
+        _FakeSpeechEngineService(devRoot: p.join(tempRoot.path, 'missing')),
+        supportDirProvider: () async => supportDir,
+      );
+
+      await manager.deleteDownloadedAssets(
+        engine: LocalTtsEngineKind.viPocketV1,
+        targetRoot: root.path,
+        isMobile: false,
+      );
+
+      expect(
+        File(
+          p.join(root.path, 'models', 'vipocket_tts_v1_fp32.onnx'),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(root.path, 'models', 'vipocket_tts_v2_fp32.onnx'),
+        ).existsSync(),
+        isTrue,
+      );
+      expect(File(p.join(root.path, 'g2p', 'sea_g2p.bin')).existsSync(), isTrue);
+      expect(
+        File(
+          p.join(root.path, 'voices', 'ngoc_huyen', 'ref_codes.txt'),
+        ).existsSync(),
+        isTrue,
+      );
+    });
+
+    test('deleteDownloadedAssets removes only platform ViPocket v2 model and keeps v1/g2p/voices', () async {
+      for (final isMobile in [false, true]) {
+        final root = Directory(
+          p.join(
+            tempRoot.path,
+            isMobile ? 'delete_v2_mobile' : 'delete_v2_desktop',
+          ),
+        );
+        final files = <String>[
+          'models/vipocket_tts_v1_fp16.onnx',
+          'models/vipocket_tts_v1_fp32.onnx',
+          'models/vipocket_tts_v2_fp16.onnx',
+          'models/vipocket_tts_v2_fp32.onnx',
+          'g2p/sea_g2p.bin',
+          'voices/ngoc_huyen/ref_codes.txt',
+        ];
+        for (final rel in files) {
+          final file = File(p.joinAll([root.path, ...rel.split('/')]));
+          await file.parent.create(recursive: true);
+          await file.writeAsBytes([1, 2, 3]);
+        }
+
+        final manager = TtsAssetManager(
+          _FakeSpeechEngineService(devRoot: p.join(tempRoot.path, 'missing')),
+          supportDirProvider: () async => supportDir,
+        );
+
+        await manager.deleteDownloadedAssets(
+          engine: LocalTtsEngineKind.viPocketV2,
+          targetRoot: root.path,
+          isMobile: isMobile,
+        );
+
+        final deleted = isMobile
+            ? 'vipocket_tts_v2_fp16.onnx'
+            : 'vipocket_tts_v2_fp32.onnx';
+        for (final rel in files) {
+          final file = File(p.joinAll([root.path, ...rel.split('/')]));
+          expect(
+            file.existsSync(),
+            rel.endsWith(deleted) ? isFalse : isTrue,
+            reason: '$rel with deleted=$deleted (isMobile=$isMobile)',
+          );
+        }
+      }
+    });
+
+    test('downloadMissingAssets verifies ViPocketV2 with ngoc_huyen voiceId', () async {
+      final root = Directory(p.join(tempRoot.path, 'download_v2'));
+      await root.create(recursive: true);
+      final payload = utf8.encode('v2-model');
+      final entries = [
+        TtsAssetDescriptor(
+          id: 'vipocket_v2_model',
+          label: 'ViPocket-TTS v2 FP32 ONNX',
+          relativePath: 'models/vipocket_tts_v2_fp32.onnx',
+          defaultUrl: 'https://example.test/models/vipocket_tts_v2_fp32.onnx',
+          expectedBytes: payload.length,
+          sha256: sha256.convert(payload).toString(),
+        ),
+      ];
+      final client = MockClient.streaming((request, _) async {
+        return http.StreamedResponse(Stream.value(payload), 200);
+      });
+      final speech = _FakeSpeechEngineService(
+        devRoot: p.join(tempRoot.path, 'missing'),
+        entriesToCheck: entries,
+      );
+      final manager = TtsAssetManager(
+        speech,
+        supportDirProvider: () async => supportDir,
+        clientFactory: () => client,
+        entries: entries,
+        baseUrl: 'https://example.test',
+      );
+
+      final ok = await manager.downloadMissingAssets(
+        engine: LocalTtsEngineKind.viPocketV2,
+        targetRoot: root.path,
+      );
+      expect(ok, isTrue);
+      expect(
+        speech.engineChecks,
+        contains(
+          (engine: LocalTtsEngineKind.viPocketV2, voiceId: 'ngoc_huyen'),
+        ),
+      );
+      expect(speech.engineChecks.last.voiceId, 'ngoc_huyen');
+    });
   });
 }
 
@@ -525,6 +661,7 @@ class _FakeSpeechEngineService extends Fake implements SpeechEngineService {
   final String devRoot;
   final Set<String> alwaysReadyRoots;
   final List<TtsAssetDescriptor> entriesToCheck;
+  final List<({LocalTtsEngineKind engine, String voiceId})> engineChecks = [];
 
   @override
   Future<String> defaultAssetRoot() async => devRoot;
@@ -553,7 +690,10 @@ class _FakeSpeechEngineService extends Fake implements SpeechEngineService {
     required String assetRoot,
     required LocalTtsEngineKind engine,
     required String voiceId,
-  }) => checkAssets(assetRoot);
+  }) {
+    engineChecks.add((engine: engine, voiceId: voiceId));
+    return checkAssets(assetRoot);
+  }
 
   @override
   Future<AssetStatus> checkAssets(String assetRoot) async {

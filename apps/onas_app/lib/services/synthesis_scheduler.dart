@@ -36,24 +36,52 @@ class SynthesisCancelledException implements Exception {
   String toString() => 'SynthesisCancelledException: $message';
 }
 
+class _InitTarget {
+  const _InitTarget({
+    required this.engine,
+    required this.voiceId,
+    required this.assetRoot,
+    required this.threads,
+    required this.backend,
+  });
+
+  final LocalTtsEngineKind engine;
+  final String voiceId;
+  final String assetRoot;
+  final int threads;
+  final ComputeBackendPreference backend;
+}
+
+class _LoadedEngineState {
+  const _LoadedEngineState({
+    required this.engine,
+    required this.voiceId,
+    required this.assetRoot,
+    required this.threads,
+  });
+
+  final LocalTtsEngineKind engine;
+  final String voiceId;
+  final String assetRoot;
+  final int threads;
+
+  bool matches(_InitTarget target) =>
+      engine == target.engine &&
+      voiceId == target.voiceId &&
+      assetRoot == target.assetRoot &&
+      threads == target.threads;
+}
+
 class _InitJob {
   _InitJob({
-    this.assetRoot,
-    this.threads,
-    this.backend,
-    this.engine,
-    this.voiceId,
+    required this.target,
     this.forceReinit = false,
     required this.onBufferingChanged,
     required this.onBackendDetected,
     required this.onStatusResolved,
   });
 
-  final String? assetRoot;
-  final int? threads;
-  final ComputeBackendPreference? backend;
-  final LocalTtsEngineKind? engine;
-  final String? voiceId;
+  final _InitTarget target;
   final bool forceReinit;
   final void Function(bool buffering, bool initializing)? onBufferingChanged;
   final void Function(String? backend)? onBackendDetected;
@@ -174,7 +202,7 @@ class SynthesisScheduler {
   Future<void>? _pendingCancelFuture;
   bool _isPumping = false;
   bool _disposed = false;
-  bool _engineKnownReady = false;
+  _LoadedEngineState? _loaded;
 
   bool get hasPendingHighWork =>
       _initQueue.isNotEmpty ||
@@ -193,6 +221,69 @@ class SynthesisScheduler {
     return completer.future;
   }
 
+  /// Invalidates the scheduler's cached loaded-engine state so the next
+  /// [ensureEngineReady] call re-verifies the native session.
+  void invalidateEngineReady() {
+    _loaded = null;
+  }
+
+  bool _statusMatchesTarget(EngineStatus status, _InitTarget target) {
+    final readyOrActive =
+        status.phase == EnginePhase.ready ||
+        status.phase == EnginePhase.synthesizing;
+    if (!readyOrActive) return false;
+    if (status.activeEngine != target.engine ||
+        status.activeVoice != target.voiceId) {
+      return false;
+    }
+    if (status.threads != target.threads) return false;
+    final statusRoot = status.assetRoot;
+    if (statusRoot != null && statusRoot != target.assetRoot) return false;
+    return true;
+  }
+
+  Future<_InitTarget> _resolveInitTarget({
+    String? assetRoot,
+    int? threads,
+    ComputeBackendPreference? backend,
+    LocalTtsEngineKind? engine,
+    String? voiceId,
+  }) async {
+    final resolvedEngine =
+        engine ??
+        _localEngineProvider?.call() ??
+        LocalTtsEngineKind.vieNeuV3Turbo;
+    final resolvedVoice =
+        voiceId ??
+        _localVoiceProvider?.call() ??
+        (resolvedEngine == LocalTtsEngineKind.viPocketV1
+            ? 'vipocket_v1'
+            : 'ngoc_huyen');
+    final resolvedRoot =
+        assetRoot ??
+        (_localAssetRootResolver != null
+            ? await _localAssetRootResolver!(resolvedEngine)
+            : (_assetRootResolver != null &&
+                      resolvedEngine == LocalTtsEngineKind.vieNeuV3Turbo
+                  ? await _assetRootResolver()
+                  : await TtsAssetManager(_speech).resolveAssetRootForEngine(
+                      resolvedEngine,
+                    )));
+    final resolvedThreads = (threads ?? _threadsProvider?.call() ?? 4).clamp(
+      1,
+      128,
+    );
+    final resolvedBackend =
+        backend ?? _backendProvider?.call() ?? ComputeBackendPreference.cpu;
+    return _InitTarget(
+      engine: resolvedEngine,
+      voiceId: resolvedVoice,
+      assetRoot: resolvedRoot,
+      threads: resolvedThreads,
+      backend: resolvedBackend,
+    );
+  }
+
   /// Serializes engine initialization through the scheduler pump so `initEngine`
   /// never collides with an active synthesis job.
   Future<bool> ensureEngineReady({
@@ -204,17 +295,32 @@ class SynthesisScheduler {
     void Function(bool buffering, bool initializing)? onBufferingChanged,
     void Function(String? backend)? onBackendDetected,
     void Function(EngineStatus status)? onStatusResolved,
-  }) {
-    if (_disposed) return Future<bool>.value(false);
-    if (_engineKnownReady || _activeJob != null) {
-      return Future<bool>.value(true);
-    }
-    final job = _InitJob(
+  }) async {
+    if (_disposed) return false;
+    final target = await _resolveInitTarget(
       assetRoot: assetRoot,
       threads: threads,
       backend: backend,
       engine: engine,
       voiceId: voiceId,
+    );
+    if (_disposed) return false;
+    if (_loaded?.matches(target) ?? false) {
+      try {
+        final status = await _speech.getStatus();
+        if (_statusMatchesTarget(status, target)) {
+          _telemetryTracker?.setActiveBackend(status.activeBackend);
+          onBackendDetected?.call(status.activeBackend);
+          onStatusResolved?.call(status);
+          return true;
+        }
+      } catch (_) {
+        // Fall through to serialized re-initialization.
+      }
+      invalidateEngineReady();
+    }
+    final job = _InitJob(
+      target: target,
       onBufferingChanged: onBufferingChanged,
       onBackendDetected: onBackendDetected,
       onStatusResolved: onStatusResolved,
@@ -236,15 +342,19 @@ class SynthesisScheduler {
     void Function(bool buffering, bool initializing)? onBufferingChanged,
     void Function(String? backend)? onBackendDetected,
     void Function(EngineStatus status)? onStatusResolved,
-  }) {
-    if (_disposed) return Future<bool>.value(false);
-    _engineKnownReady = false;
-    final job = _InitJob(
+  }) async {
+    if (_disposed) return false;
+    invalidateEngineReady();
+    final target = await _resolveInitTarget(
       assetRoot: assetRoot,
       threads: threads,
       backend: backend,
       engine: engine,
       voiceId: voiceId,
+    );
+    if (_disposed) return false;
+    final job = _InitJob(
+      target: target,
       forceReinit: true,
       onBufferingChanged: onBufferingChanged,
       onBackendDetected: onBackendDetected,
@@ -577,11 +687,16 @@ class SynthesisScheduler {
 
   Future<void> _runInitJob(_InitJob job) async {
     try {
+      final target = job.target;
       if (!job.forceReinit) {
         final status = await _speech.getStatus();
-        if (status.phase == EnginePhase.ready ||
-            status.phase == EnginePhase.synthesizing) {
-          _engineKnownReady = true;
+        if (_statusMatchesTarget(status, target)) {
+          _loaded = _LoadedEngineState(
+            engine: status.activeEngine,
+            voiceId: status.activeVoice,
+            assetRoot: target.assetRoot,
+            threads: target.threads,
+          );
           _telemetryTracker?.setActiveBackend(status.activeBackend);
           job.onBackendDetected?.call(status.activeBackend);
           job.onStatusResolved?.call(status);
@@ -591,72 +706,57 @@ class SynthesisScheduler {
       }
 
       job.onBufferingChanged?.call(true, true);
-      final engine =
-          job.engine ??
-          _localEngineProvider?.call() ??
-          LocalTtsEngineKind.vieNeuV3Turbo;
-      final voiceId =
-          job.voiceId ??
-          _localVoiceProvider?.call() ??
-          (engine == LocalTtsEngineKind.viPocketV1
-              ? 'vipocket_v1'
-              : 'ngoc_huyen');
-      final root =
-          job.assetRoot ??
-          (_localAssetRootResolver != null
-              ? await _localAssetRootResolver!(engine)
-              : (_assetRootResolver != null &&
-                        engine == LocalTtsEngineKind.vieNeuV3Turbo
-                    ? await _assetRootResolver()
-                    : await TtsAssetManager(_speech).resolveAssetRootForEngine(
-                        engine,
-                      )));
-      final assets = engine == LocalTtsEngineKind.vieNeuV3Turbo
-          ? await _speech.checkAssets(root)
+      final assets = target.engine == LocalTtsEngineKind.vieNeuV3Turbo
+          ? await _speech.checkAssets(target.assetRoot)
           : await _speech.checkAssetsForEngine(
-              assetRoot: root,
-              engine: engine,
-              voiceId: voiceId,
+              assetRoot: target.assetRoot,
+              engine: target.engine,
+              voiceId: target.voiceId,
             );
       if (!assets.allReady) {
+        invalidateEngineReady();
         job.onBufferingChanged?.call(false, false);
         if (!job.completer.isCompleted) job.completer.complete(false);
         return;
       }
 
-      final threads = (job.threads ?? _threadsProvider?.call() ?? 4).clamp(
-        1,
-        128,
-      );
-      final backend =
-          job.backend ??
-          _backendProvider?.call() ??
-          ComputeBackendPreference.cpu;
       await _drainPendingCancel();
-      final initialized = engine == LocalTtsEngineKind.vieNeuV3Turbo
+      final initialized = target.engine == LocalTtsEngineKind.vieNeuV3Turbo
           ? await _speech.initEngine(
-              assetRoot: root,
-              threads: threads,
-              backend: backend,
+              assetRoot: target.assetRoot,
+              threads: target.threads,
+              backend: target.backend,
             )
           : await _speech.initEngine(
-              assetRoot: root,
-              threads: threads,
-              backend: backend,
-              engine: engine,
-              voiceId: voiceId,
+              assetRoot: target.assetRoot,
+              threads: target.threads,
+              backend: target.backend,
+              engine: target.engine,
+              voiceId: target.voiceId,
             );
       job.onBufferingChanged?.call(false, false);
-      if (initialized.phase == EnginePhase.ready) {
-        _engineKnownReady = true;
+      final ready =
+          initialized.phase == EnginePhase.ready &&
+          initialized.activeEngine == target.engine &&
+          initialized.activeVoice == target.voiceId;
+      if (ready) {
+        _loaded = _LoadedEngineState(
+          engine: target.engine,
+          voiceId: target.voiceId,
+          assetRoot: target.assetRoot,
+          threads: target.threads,
+        );
+      } else {
+        invalidateEngineReady();
       }
       _telemetryTracker?.setActiveBackend(initialized.activeBackend);
       job.onBackendDetected?.call(initialized.activeBackend);
       job.onStatusResolved?.call(initialized);
       if (!job.completer.isCompleted) {
-        job.completer.complete(initialized.phase == EnginePhase.ready);
+        job.completer.complete(ready);
       }
     } catch (e, st) {
+      invalidateEngineReady();
       job.onBufferingChanged?.call(false, false);
       if (!job.completer.isCompleted) job.completer.completeError(e, st);
     }

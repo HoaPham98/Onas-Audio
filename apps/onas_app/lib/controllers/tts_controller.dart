@@ -177,8 +177,9 @@ class TtsController extends ChangeNotifier {
     final w = _viPocketScales.noiseScaleW.toStringAsFixed(3);
     return switch (_localEngine) {
       LocalTtsEngineKind.vieNeuV3Turbo => 'ngoc_huyen',
-      LocalTtsEngineKind.viPocketV1 => 'vipocket_v1:n${n}_l${l}_w$w',
-      LocalTtsEngineKind.viPocketV2 => 'vipocket_v2:$_localVoice:n${n}_l${l}_w$w',
+      LocalTtsEngineKind.viPocketV1 => 'vipocket_v1:f3:n${n}_l${l}_w$w',
+      LocalTtsEngineKind.viPocketV2 =>
+        'vipocket_v2:$_localVoice:f3:n${n}_l${l}_w$w',
     };
   }
 
@@ -306,6 +307,12 @@ class TtsController extends ChangeNotifier {
       baseUrlOverride: baseUrl,
     );
     await verifyAssets(target);
+    final allReady = _assetStatus?.allReady ?? false;
+    if (ok && allReady) {
+      await initializeEngine(_assetRoot, forceReinit: true);
+    } else if (!allReady) {
+      _synthesisScheduler.invalidateEngineReady();
+    }
     return ok;
   }
 
@@ -318,6 +325,9 @@ class TtsController extends ChangeNotifier {
       targetRoot: target,
     );
     await verifyAssets(target);
+    if (!(_assetStatus?.allReady ?? false)) {
+      _synthesisScheduler.invalidateEngineReady();
+    }
   }
 
   Future<void> verifyAssets(String root) async {
@@ -365,8 +375,8 @@ class TtsController extends ChangeNotifier {
       isMobile: _isMobilePlatform,
     );
     if (_localEngine == effective) return;
+    final wasInitialized = _engineStatus.phase != EnginePhase.uninitialized;
     await stop();
-    final wasInitialized = _engineStatus.phase == EnginePhase.ready;
     _localEngine = effective;
     final nextVoice = _normalizeVoiceForEngine(effective, _localVoice);
     final voiceChanged = nextVoice != _localVoice;
@@ -388,9 +398,7 @@ class TtsController extends ChangeNotifier {
       await _onLocalVoiceChanged?.call(_localVoice);
     }
     await _onLocalVoiceOrEngineChanged?.call();
-    if (wasInitialized && (_assetStatus?.allReady ?? false)) {
-      await initializeEngine(_assetRoot, forceReinit: true);
-    }
+    await _reinitializeAfterSelectionIfReady(wasInitialized: wasInitialized);
   }
 
   Future<void> setViPocketScales({
@@ -424,8 +432,8 @@ class TtsController extends ChangeNotifier {
   Future<void> setLocalVoice(String voice) async {
     final normalized = _normalizeVoiceForEngine(_localEngine, voice);
     if (_localVoice == normalized) return;
+    final wasInitialized = _engineStatus.phase != EnginePhase.uninitialized;
     await stop();
-    final wasInitialized = _engineStatus.phase == EnginePhase.ready;
     _localVoice = normalized;
     final lockedLength = lockedLengthScaleFor(_localEngine, normalized);
     if (_viPocketScales.lengthScale != lockedLength) {
@@ -440,7 +448,18 @@ class TtsController extends ChangeNotifier {
     await verifyAssets(_assetRoot);
     await _onLocalVoiceChanged?.call(normalized);
     await _onLocalVoiceOrEngineChanged?.call();
-    if (wasInitialized && (_assetStatus?.allReady ?? false)) {
+    await _reinitializeAfterSelectionIfReady(wasInitialized: wasInitialized);
+  }
+
+  Future<void> _reinitializeAfterSelectionIfReady({
+    required bool wasInitialized,
+  }) async {
+    final allReady = _assetStatus?.allReady ?? false;
+    if (!allReady) {
+      _synthesisScheduler.invalidateEngineReady();
+      return;
+    }
+    if (wasInitialized || _engineStatus.phase != EnginePhase.uninitialized) {
       await initializeEngine(_assetRoot, forceReinit: true);
     }
   }
@@ -538,6 +557,22 @@ class TtsController extends ChangeNotifier {
     _metrics = null;
     notifyListeners();
     try {
+      final ready = await _synthesisScheduler.ensureEngineReady(
+        assetRoot: _assetRoot.trim().isEmpty ? null : _assetRoot,
+        threads: _threads,
+        backend: _computeBackend,
+        engine: _localEngine,
+        voiceId: _localVoice,
+        onBackendDetected: _telemetryTracker.setActiveBackend,
+        onStatusResolved: (status) => _engineStatus = status,
+      );
+      if (!ready) {
+        _appendLog(
+          'speak aborted: engine is not ready for $_localEngine/$_localVoice.',
+        );
+        notifyListeners();
+        return;
+      }
       final previewPath = p.join(
         Directory.systemTemp.path,
         'onas_tts_preview.wav',

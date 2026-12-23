@@ -4,7 +4,9 @@ use crate::ffi;
 use crate::g2p::G2pFrontend;
 use crate::vipocket_onnx::{ViPocketOnnxSession, ViPocketScales, VIPOCKET_SAMPLE_RATE};
 use crate::wav_cache::{AtomicWavWriter, WavWriteResult};
-use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+use vipocket_phonemizer::{
+    phonemize_chunks_with_router, MicroRouter, SeaDictionary, VocabConfig,
+};
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::ffi::CStr;
 use std::fs;
@@ -14,7 +16,7 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Instant;
 
@@ -449,6 +451,18 @@ impl Drop for LoadedSession {
     }
 }
 
+static VIPOCKET_ROUTER: OnceLock<Result<MicroRouter, String>> = OnceLock::new();
+
+fn embedded_vipocket_router() -> Result<&'static MicroRouter, String> {
+    VIPOCKET_ROUTER
+        .get_or_init(|| {
+            MicroRouter::from_embedded()
+                .map_err(|e| format!("Failed to load embedded VPRT v1 micro-router: {e}"))
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
 enum ActiveBackend {
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     VieNeu {
@@ -461,6 +475,9 @@ enum ActiveBackend {
         vocab: VocabConfig,
         speaker_id: Option<i64>,
         fixed_length_scale: f32,
+        engine: LocalTtsEngineKind,
+        model_path: PathBuf,
+        threads: i32,
     },
 }
 
@@ -789,6 +806,7 @@ fn run_synth_worker(
                         vocab,
                         speaker_id,
                         fixed_length_scale,
+                        ..
                     }) => {
                         let mut scales = *vipocket_scales.lock().unwrap();
                         scales.length_scale = *fixed_length_scale;
@@ -845,24 +863,80 @@ fn run_synth_worker(
     }
 }
 
+fn vipocket_model_path_for_engine(
+    engine: LocalTtsEngineKind,
+    asset_root: &Path,
+) -> Option<PathBuf> {
+    match engine {
+        LocalTtsEngineKind::ViPocketV1 => {
+            Some(asset_root.join("models").join(vipocket_model_filename()))
+        }
+        LocalTtsEngineKind::ViPocketV2 => {
+            Some(asset_root.join("models").join(vipocket_v2_model_filename()))
+        }
+        LocalTtsEngineKind::VieNeuV3Turbo => None,
+    }
+}
+
+fn can_reuse_vipocket_session(
+    active_engine: LocalTtsEngineKind,
+    active_model_path: &Path,
+    active_threads: i32,
+    requested_engine: LocalTtsEngineKind,
+    requested_model_path: &Path,
+    requested_threads: i32,
+) -> bool {
+    active_engine == LocalTtsEngineKind::ViPocketV2
+        && requested_engine == LocalTtsEngineKind::ViPocketV2
+        && active_model_path == requested_model_path
+        && active_threads == requested_threads
+}
+
 fn init_session_on_worker(
     asset_root: &Path,
     threads: i32,
     backend_pref: ComputeBackendPreference,
     engine: LocalTtsEngineKind,
-    _voice_id: &str,
+    voice_id: &str,
     active: &mut Option<ActiveBackend>,
 ) -> Result<(String, Option<String>, String), String> {
+    if let Some(requested_model_path) = vipocket_model_path_for_engine(engine, asset_root) {
+        if let Some(ActiveBackend::ViPocket {
+            speaker_id,
+            fixed_length_scale,
+            engine: active_engine,
+            model_path: active_model_path,
+            threads: active_threads,
+            ..
+        }) = active.as_mut()
+        {
+            if can_reuse_vipocket_session(
+                *active_engine,
+                active_model_path,
+                *active_threads,
+                engine,
+                &requested_model_path,
+                threads,
+            ) {
+                let (new_speaker_id, new_length_scale, normalized_voice) =
+                    resolve_vipocket_voice(engine, voice_id)?;
+                *speaker_id = new_speaker_id;
+                *fixed_length_scale = new_length_scale;
+                return Ok(("cpu".to_string(), None, normalized_voice.to_string()));
+            }
+        }
+    }
+
     *active = None;
 
     match engine {
         LocalTtsEngineKind::ViPocketV1 | LocalTtsEngineKind::ViPocketV2 => {
             let (speaker_id, fixed_length_scale, normalized_voice) =
-                resolve_vipocket_voice(engine, _voice_id)?;
+                resolve_vipocket_voice(engine, voice_id)?;
             let assets = check_assets_for_engine(asset_root, engine, normalized_voice);
-            let (engine_label, model_filename) = match engine {
-                LocalTtsEngineKind::ViPocketV1 => ("ViPocket-TTS v1", vipocket_model_filename()),
-                LocalTtsEngineKind::ViPocketV2 => ("ViPocket-TTS v2", vipocket_v2_model_filename()),
+            let engine_label = match engine {
+                LocalTtsEngineKind::ViPocketV1 => "ViPocket-TTS v1",
+                LocalTtsEngineKind::ViPocketV2 => "ViPocket-TTS v2",
                 LocalTtsEngineKind::VieNeuV3Turbo => unreachable!(),
             };
             if !assets.all_ready {
@@ -879,7 +953,8 @@ fn init_session_on_worker(
             }
             let g2p_path = resolve_sea_g2p_path(asset_root)
                 .ok_or_else(|| "Missing SEA-G2P dictionary (sea_g2p.bin)".to_string())?;
-            let model_path = asset_root.join("models").join(model_filename);
+            let model_path = vipocket_model_path_for_engine(engine, asset_root)
+                .ok_or_else(|| format!("Missing ViPocket model path for {engine:?}"))?;
 
             let dict = SeaDictionary::from_file(&g2p_path)
                 .map_err(|e| format!("Failed to load SEA-G2P dictionary {}: {e}", g2p_path.display()))?;
@@ -892,6 +967,9 @@ fn init_session_on_worker(
                 vocab,
                 speaker_id,
                 fixed_length_scale,
+                engine,
+                model_path,
+                threads,
             });
             return Ok(("cpu".to_string(), None, normalized_voice.to_string()));
         }
@@ -1047,7 +1125,8 @@ fn run_vipocket_synthesize_to_wav(
     sinks: &EventSinks,
     cancel_flag: &AtomicBool,
 ) -> Result<(StreamingMetricsEvent, Option<WavWriteResult>), String> {
-    let out = phonemize_chunks(raw_text, dict, vocab)
+    let router = embedded_vipocket_router()?;
+    let (out, _route) = phonemize_chunks_with_router(raw_text, dict, vocab, Some(router))
         .map_err(|e| format!("ViPocket phonemization failed: {e}"))?;
     if out.chunks.is_empty() {
         return Err("Input text produced empty ViPocket phonemes".to_string());
@@ -1656,6 +1735,132 @@ mod tests {
     }
 
     #[test]
+    fn embedded_vipocket_router_loads_and_handles_fast_path_and_overrides() {
+        let router = embedded_vipocket_router().expect("embedded router loads");
+        assert_eq!(router.file_sha256.len(), 64);
+
+        let fast = router.route_sentence("Bác sĩ bảo mẫu mã này khá bền.", None);
+        assert_eq!(fast.num_candidates, 0);
+        assert!(fast.is_fast_path());
+
+        let override_route =
+            router.route_sentence("Dùng ONNX, YAML, Vocos và ViPocket trên máy tính.", None);
+        assert!(!override_route.is_fast_path());
+        assert!(override_route.num_candidates > 0);
+
+        let dict = empty_sea_dictionary();
+        let vocab = VocabConfig::default_vipocket_v1().expect("default vocab");
+        let (fast_out, fast_route) = phonemize_chunks_with_router(
+            "Bác sĩ bảo mẫu mã này khá bền.",
+            &dict,
+            &vocab,
+            Some(router),
+        )
+        .expect("fast-path phonemization");
+        assert!(fast_route.expect("route result").is_fast_path());
+        assert!(!fast_out.chunks.is_empty());
+
+        let (override_out, _) = phonemize_chunks_with_router(
+            "Dùng ONNX, YAML, Vocos và ViPocket trên máy tính.",
+            &dict,
+            &vocab,
+            Some(router),
+        )
+        .expect("override phonemization");
+        let phonemes = override_out
+            .chunks
+            .iter()
+            .map(|c| c.phonemes.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            phonemes.contains("ˈɑːnɪks"),
+            "ONNX override missing in {phonemes}"
+        );
+        assert!(
+            phonemes.contains("jˈæməl"),
+            "YAML override missing in {phonemes}"
+        );
+        assert!(
+            phonemes.contains("vˈoʊkoʊs"),
+            "Vocos override missing in {phonemes}"
+        );
+        assert!(
+            phonemes.contains("vˌiːpˈɑːkɪt"),
+            "ViPocket override missing in {phonemes}"
+        );
+    }
+
+    #[test]
+    fn vipocket_session_reuse_predicate_and_speaker_mapping_cover_voice_switches() {
+        let root = Path::new("assets");
+        let v2_model =
+            vipocket_model_path_for_engine(LocalTtsEngineKind::ViPocketV2, root).unwrap();
+        let v1_model =
+            vipocket_model_path_for_engine(LocalTtsEngineKind::ViPocketV1, root).unwrap();
+        assert_ne!(v2_model, v1_model);
+        assert_eq!(
+            vipocket_model_path_for_engine(LocalTtsEngineKind::VieNeuV3Turbo, root),
+            None
+        );
+
+        assert!(can_reuse_vipocket_session(
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            4,
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            4,
+        ));
+        assert!(!can_reuse_vipocket_session(
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            4,
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            8,
+        ));
+        assert!(!can_reuse_vipocket_session(
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            4,
+            LocalTtsEngineKind::ViPocketV2,
+            Path::new("other/models/vipocket_tts_v2_fp32.onnx"),
+            4,
+        ));
+        assert!(!can_reuse_vipocket_session(
+            LocalTtsEngineKind::ViPocketV1,
+            &v1_model,
+            4,
+            LocalTtsEngineKind::ViPocketV1,
+            &v1_model,
+            4,
+        ));
+        assert!(!can_reuse_vipocket_session(
+            LocalTtsEngineKind::ViPocketV2,
+            &v2_model,
+            4,
+            LocalTtsEngineKind::ViPocketV1,
+            &v1_model,
+            4,
+        ));
+
+        let (sid, ls, voice) =
+            resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV2, "ngoc_huyen").unwrap();
+        assert_eq!((sid, ls, voice), (Some(0), 1.0, "ngoc_huyen"));
+        let (sid, ls, voice) =
+            resolve_vipocket_voice(LocalTtsEngineKind::ViPocketV2, "thien_tam_duc").unwrap();
+        assert_eq!((sid, ls, voice), (Some(1), 0.85, "thien_tam_duc"));
+    }
+
+    fn empty_sea_dictionary() -> SeaDictionary {
+        let mut bytes = vec![0u8; 48];
+        bytes[0..4].copy_from_slice(b"SEAP");
+        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        SeaDictionary::from_bytes(bytes).expect("minimal SEAP v2 dictionary")
+    }
+
+    #[test]
     #[ignore = "requires downloaded models/vipocket_tts_v1_fp16.onnx, g2p/sea_g2p.bin, and onnxruntime.dll"]
     fn vipocket_v1_real_model_smoke_test() {
         let asset_root = default_asset_root();
@@ -1682,5 +1887,282 @@ mod tests {
         assert!(res.duration_ms > 500);
         assert!(res.size_bytes > 4096);
         let _ = std::fs::remove_file(out_wav);
+    }
+
+    fn read_wav_mono_i16(path: &Path) -> Vec<i16> {
+        let bytes = fs::read(path).expect("read wav");
+        let mut pos = 12usize;
+        while pos + 8 <= bytes.len() {
+            let id = &bytes[pos..pos + 4];
+            let size = u32::from_le_bytes([
+                bytes[pos + 4],
+                bytes[pos + 5],
+                bytes[pos + 6],
+                bytes[pos + 7],
+            ]) as usize;
+            let data_start = pos + 8;
+            if id == b"data" {
+                let end = (data_start + size).min(bytes.len());
+                return bytes[data_start..end]
+                    .chunks_exact(2)
+                    .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                    .collect();
+            }
+            pos = data_start + size + (size % 2);
+        }
+        panic!("WAV data chunk not found in {}", path.display());
+    }
+
+    fn estimate_f0_hz(samples: &[i16], sample_rate: f32) -> f32 {
+        if samples.is_empty() {
+            return 0.0;
+        }
+        let signal: Vec<f32> = samples.iter().map(|&s| s as f32 / 32768.0).collect();
+        let win = ((sample_rate * 0.04) as usize).min(signal.len());
+        if win < 512 {
+            return 0.0;
+        }
+        let hop = (win / 2).max(1);
+        let min_start = (sample_rate * 0.05) as usize;
+        let max_start = ((sample_rate * 2.0) as usize).min(signal.len().saturating_sub(win));
+        let mut windows: Vec<(f32, usize)> = Vec::new();
+        let mut s = min_start;
+        while s <= max_start {
+            let energy: f32 = signal[s..s + win].iter().map(|v| v * v).sum();
+            if energy > 0.0 {
+                windows.push((energy, s));
+            }
+            s += hop;
+        }
+        let max_energy = windows.iter().map(|w| w.0).fold(0.0f32, f32::max);
+        if max_energy <= 1e-7 {
+            return 0.0;
+        }
+        let energy_threshold = max_energy * 0.25;
+        let min_lag = (sample_rate / 400.0).max(1.0) as usize;
+        let max_lag = ((sample_rate / 70.0) as usize).min(win / 2);
+        if max_lag <= min_lag {
+            return 0.0;
+        }
+        let mut f0s: Vec<f32> = Vec::new();
+        for &(energy, start) in &windows {
+            if energy < energy_threshold {
+                continue;
+            }
+            let frame = &signal[start..start + win];
+            let mut corrs = vec![0.0f32; max_lag + 1];
+            for lag in min_lag..=max_lag {
+                let n = win - lag;
+                let mut num = 0.0f32;
+                let mut da = 0.0f32;
+                let mut db = 0.0f32;
+                for i in 0..n {
+                    let a = frame[i];
+                    let b = frame[i + lag];
+                    num += a * b;
+                    da += a * a;
+                    db += b * b;
+                }
+                corrs[lag] = num / (da.sqrt() * db.sqrt()).max(1e-9);
+            }
+            let max_corr = corrs[min_lag..=max_lag]
+                .iter()
+                .cloned()
+                .fold(f32::MIN, f32::max);
+            if max_corr <= 0.2 {
+                continue;
+            }
+            let threshold = max_corr * 0.85;
+            for lag in min_lag..=max_lag {
+                let prev = if lag > min_lag {
+                    corrs[lag - 1]
+                } else {
+                    f32::MIN
+                };
+                let next = if lag < max_lag {
+                    corrs[lag + 1]
+                } else {
+                    f32::MIN
+                };
+                if corrs[lag] >= threshold && corrs[lag] >= prev && corrs[lag] >= next {
+                    let f0 = sample_rate / lag as f32;
+                    if (70.0..=400.0).contains(&f0) {
+                        f0s.push(f0);
+                    }
+                    break;
+                }
+            }
+        }
+        if f0s.is_empty() {
+            return 0.0;
+        }
+        f0s.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        f0s[f0s.len() / 2]
+    }
+
+    #[test]
+    #[ignore = "requires vipocket_tts_v1_fp32.onnx, vipocket_tts_v2_fp32.onnx, g2p/sea_g2p.bin, and onnxruntime.dll"]
+    fn vipocket_real_model_voice_switching_and_router_smoke_test() {
+        let asset_root = std::env::var_os("ONAS_VIPOCKET_VERIFY_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(default_asset_root);
+        let temp_dir = std::env::temp_dir()
+            .join(format!("onas_vipocket_verify_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create verify temp dir");
+
+        let text = "Xin chào mọi người, hôm nay trời Hà Nội mát mẻ và tỉ lệ đạt 68,5% kế hoạch năm 2026.";
+        let dict_path = resolve_sea_g2p_path(&asset_root).expect("sea_g2p.bin present");
+        let dict = SeaDictionary::from_file(&dict_path).expect("load sea_g2p.bin");
+        let vocab = VocabConfig::default_vipocket_v1().expect("default vocab");
+        let router = embedded_vipocket_router().expect("embedded VPRT v1 router");
+        let (_router_out, route) =
+            phonemize_chunks_with_router(text, &dict, &vocab, Some(router))
+                .expect("router-guided phonemization");
+        let route = route.expect("route result");
+        assert!(!route.is_fast_path(), "expected non-fast-path route for candidate text");
+        assert!(route.num_candidates > 0, "expected router candidates");
+
+        let mgr = EngineManager::new();
+        let latest_metrics: Arc<Mutex<Option<StreamingMetricsEvent>>> =
+            Arc::new(Mutex::new(None));
+        let capture = Arc::clone(&latest_metrics);
+        mgr.set_metrics_callback(Arc::new(move |event| {
+            if event.phase == "completed" {
+                *capture.lock().unwrap() = Some(event);
+            }
+        }));
+
+        let v1_wav = temp_dir.join("v1.wav");
+        let v1_status = mgr
+            .init_engine_with_options(
+                asset_root.clone(),
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV1,
+                "vipocket_v1".to_string(),
+            )
+            .expect("init ViPocketV1");
+        assert_eq!(v1_status.phase, EnginePhase::Ready);
+        assert_eq!(v1_status.active_engine, LocalTtsEngineKind::ViPocketV1);
+        assert_eq!(v1_status.active_voice, "vipocket_v1");
+        let v1_res = mgr
+            .synthesize_to_wav(
+                text.to_string(),
+                v1_wav.display().to_string(),
+                0,
+            )
+            .expect("synthesize ViPocketV1")
+            .expect("non-empty ViPocketV1 wav");
+        assert!(v1_res.duration_ms > 500);
+
+        let v2_load_start = Instant::now();
+        let ngoc_status = mgr
+            .init_engine_with_options(
+                asset_root.clone(),
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV2,
+                "ngoc_huyen".to_string(),
+            )
+            .expect("init ViPocketV2 ngoc_huyen");
+        let v2_load_ms = v2_load_start.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(ngoc_status.phase, EnginePhase::Ready);
+        assert_eq!(ngoc_status.active_engine, LocalTtsEngineKind::ViPocketV2);
+        assert_eq!(ngoc_status.active_voice, "ngoc_huyen");
+        assert_eq!(ngoc_status.sample_rate, 24_000);
+        let ngoc_wav = temp_dir.join("v2_ngoc_huyen.wav");
+        let ngoc_res = mgr
+            .synthesize_to_wav(
+                text.to_string(),
+                ngoc_wav.display().to_string(),
+                0,
+            )
+            .expect("synthesize ViPocketV2 ngoc_huyen")
+            .expect("non-empty ngoc_huyen wav");
+        assert!(ngoc_res.duration_ms > 500);
+        let ngoc_phonemes = latest_metrics
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|e| e.phonemes_preview.clone())
+            .expect("router phonemes preview");
+        assert!(!ngoc_phonemes.is_empty());
+
+        let reuse_start = Instant::now();
+        let thien_status = mgr
+            .init_engine_with_options(
+                asset_root.clone(),
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV2,
+                "thien_tam_duc".to_string(),
+            )
+            .expect("init ViPocketV2 thien_tam_duc");
+        let thien_switch_ms = reuse_start.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(thien_status.phase, EnginePhase::Ready);
+        assert_eq!(thien_status.active_engine, LocalTtsEngineKind::ViPocketV2);
+        assert_eq!(thien_status.active_voice, "thien_tam_duc");
+        let thien_wav = temp_dir.join("v2_thien_tam_duc.wav");
+        let thien_res = mgr
+            .synthesize_to_wav(
+                text.to_string(),
+                thien_wav.display().to_string(),
+                0,
+            )
+            .expect("synthesize ViPocketV2 thien_tam_duc")
+            .expect("non-empty thien_tam_duc wav");
+        assert!(thien_res.duration_ms > 500);
+
+        let back_start = Instant::now();
+        let back_status = mgr
+            .init_engine_with_options(
+                asset_root,
+                4,
+                ComputeBackendPreference::Cpu,
+                LocalTtsEngineKind::ViPocketV2,
+                "ngoc_huyen".to_string(),
+            )
+            .expect("init ViPocketV2 ngoc_huyen back");
+        let back_switch_ms = back_start.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(back_status.active_voice, "ngoc_huyen");
+
+        let v1_f0 = estimate_f0_hz(&read_wav_mono_i16(&v1_wav), 24_000.0);
+        let ngoc_f0 = estimate_f0_hz(&read_wav_mono_i16(&ngoc_wav), 24_000.0);
+        let thien_f0 = estimate_f0_hz(&read_wav_mono_i16(&thien_wav), 24_000.0);
+        eprintln!(
+            "vipocket verify: v1_f0={v1_f0:.1}Hz v2_load={v2_load_ms:.1}ms \
+             ngoc_f0={ngoc_f0:.1}Hz thien_switch={thien_switch_ms:.3}ms \
+             thien_f0={thien_f0:.1}Hz back_switch={back_switch_ms:.3}ms \
+             route_candidates={}",
+            route.num_candidates
+        );
+
+        assert!(
+            v1_f0 > 170.0,
+            "expected ViPocketV1 female F0 > 170 Hz, got {v1_f0:.1}"
+        );
+        assert!(
+            ngoc_f0 > 170.0,
+            "expected female Ngoc Huyen F0 > 170 Hz, got {ngoc_f0:.1}"
+        );
+        assert!(
+            thien_f0 > 80.0 && thien_f0 < 190.0,
+            "expected male Thien Tam Duc F0 in 80..190 Hz, got {thien_f0:.1}"
+        );
+        assert!(
+            ngoc_f0 > thien_f0 * 1.15 && ngoc_f0 - thien_f0 > 20.0,
+            "expected distinct female/male voices: {ngoc_f0:.1} vs {thien_f0:.1}"
+        );
+        assert!(
+            thien_switch_ms < 250.0,
+            "expected in-place speaker switch < 250 ms, got {thien_switch_ms:.3} ms (cold load {v2_load_ms:.1} ms)"
+        );
+        assert!(
+            back_switch_ms < 250.0,
+            "expected in-place speaker switch back < 250 ms, got {back_switch_ms:.3} ms"
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
