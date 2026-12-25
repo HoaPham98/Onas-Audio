@@ -10,7 +10,6 @@ import 'package:onas_app/controllers/tts_controller.dart';
 import 'package:onas_app/main.dart';
 import 'package:onas_app/models/audiobook_models.dart';
 import 'package:onas_app/screens/voices_engine_screen.dart';
-import 'package:onas_app/services/audio_player_backend.dart';
 import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
@@ -229,20 +228,7 @@ void main() {
       await tester.tap(find.byKey(const Key('advancedSettingsTile')));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text(AudioPlayerEngine.justAudio.label),
-        200,
-        scrollable: listScrollable,
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text(AudioPlayerEngine.soloud.label));
-      await tester.pumpAndSettle();
-      expect(playerCtrl.audioPlayerEngine, AudioPlayerEngine.soloud);
-
-      await tester.tap(find.text(AudioPlayerEngine.justAudio.label));
-      await tester.pumpAndSettle();
-      expect(playerCtrl.audioPlayerEngine, AudioPlayerEngine.justAudio);
+      expect(find.text('BACKEND PHÁT ÂM THANH'), findsNothing);
     });
 
     testWidgets(

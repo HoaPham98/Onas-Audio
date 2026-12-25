@@ -6,30 +6,15 @@ Provides a cross-platform, background-safe Flutter audio playback engine with ru
 ## Requirements
 
 ### Requirement: Mockable cross-platform file-based audio player backend
-The application SHALL expose a mockable `AudioPlayerBackend` contract implemented by `JustAudioPlayerBackend` and `SoLoudPlayerBackend` (`flutter_soloud` with `signalsmith-stretch`) reading local audio files directly without a loopback HTTP proxy, allowing tests to run without native audio plugins.
+The application SHALL expose a mockable `AudioPlayerBackend` contract implemented exclusively in production by `SoLoudPlayerBackend` (`flutter_soloud` with `signalsmith-stretch`) reading local audio files directly without a loopback HTTP proxy and without `just_audio` or `media_kit` dependencies, allowing automated tests to run without native audio plugins.
 
 #### Scenario: Playing local audio files without HTTP loopback proxy
-- **WHEN** `JustAudioPlayerBackend` or `SoLoudPlayerBackend` plays an utterance or chapter WAV file on Windows, Linux, macOS, Android, or iOS
+- **WHEN** `SoLoudPlayerBackend` plays an utterance or chapter WAV file on Windows, Linux, macOS, Android, or iOS
 - **THEN** it loads the file directly from disk via local file paths without binding a `127.0.0.1` HTTP proxy socket
 
 #### Scenario: Injecting a mock backend in automated tests
 - **WHEN** unit or widget tests instantiate playback controllers with a mock `AudioPlayerBackend`
 - **THEN** playback, speed, pause, and seek flows execute without initializing native audio plugins
-
-### Requirement: Runtime selectable audio player backend in settings
-The application SHALL allow users to switch between `just_audio` and `SoLoud (signalsmith-stretch)` in `VoicesEngineScreen` when using the local offline TTS provider, persisting the `AudioPlayerEngine` choice in `AppSettings`, cleanly stopping the outgoing backend, lazy-initializing only the selected backend, and automatically routing playback through `SoLoudPlayerBackend` whenever `TtsProviderMode.remoteOpenAi` is active.
-
-#### Scenario: Switching audio backend in settings
-- **WHEN** the user selects a different `AudioPlayerEngine` in `VoicesEngineScreen`
-- **THEN** the selection is saved to `AppSettings`, any active playback on the outgoing backend stops cleanly, only the newly selected backend initializes on next use, and subsequent local playback uses it
-
-#### Scenario: Restoring selected audio backend on launch
-- **WHEN** the application restarts after an `AudioPlayerEngine` preference was saved
-- **THEN** the saved backend preference is restored from `AppSettings` and bound to playback controllers
-
-#### Scenario: Routing remote PCM streaming through SoLoud automatically
-- **WHEN** `TtsProviderMode.remoteOpenAi` is active even if `AudioPlayerEngine.justAudio` was previously saved for local playback
-- **THEN** playback routes through `SoLoudPlayerBackend` to support live `BufferStream` PCM playback without mutating the user's saved offline `AudioPlayerEngine` preference
 
 ### Requirement: Gapless dynamic playlist playback without Dart sleep timers
 The audio player backend SHALL load an initial local WAV file and dynamically append subsequent utterance WAV files and reusable silence WAV files into a continuous gapless playlist without using Dart delay timers between segments.
@@ -40,7 +25,7 @@ The audio player backend SHALL load an initial local WAV file and dynamically ap
 
 #### Scenario: Appending a segment after the player has reached end-of-queue
 - **WHEN** `appendQueueItem` is called after `isCompleted` was emitted at the end of the queue while playback is not paused
-- **THEN** both `JustAudioPlayerBackend` and `SoLoudPlayerBackend` advance to and play the newly appended segment instead of remaining stalled at EOF
+- **THEN** `SoLoudPlayerBackend` advances to and plays the newly appended segment instead of remaining stalled at EOF
 
 ### Requirement: True pause, resume, pitch-preserving speed, and real position clock
 The audio player backend SHALL support `pause()` and `resume()` preserving the exact intra-utterance millisecond position, adjust speed between `0.8x` and `2.0x` without altering vocal pitch, and emit a real-time `(activeSegmentId, positionMs, durationMs)` stream.

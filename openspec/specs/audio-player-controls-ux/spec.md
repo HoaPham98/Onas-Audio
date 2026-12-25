@@ -40,11 +40,19 @@ Enhances the persistent mini-player bar and full-screen audiobook player control
 - **THEN** the indicator spans the available bounded width (`maxWidth: 320`) cleanly instead of clipping or remaining narrow on wide screens
 
 ### Requirement: Action Dock with Bottom Sheets and Live Sleep Countdown
-`FullPlayerView` SHALL provide a 3-button Action Dock (`Speed`, `Sleep Timer`, `Offline Pin`) that opens dedicated bottom sheets and surfaces current speed, live `MM:SS` sleep countdown, and chapter pin/cache status on the dock tiles without exposing a placeholder voice-picker tile.
+`FullPlayerView` and the E.reader playback docks SHALL provide Action Dock controls (`Speed`, `Sleep Timer`, `Offline Pin`, and `Background Music / Nhạc nền`) that open dedicated bottom sheets and surface current speed, live `MM:SS` sleep countdown, chapter pin/cache status, and active BGM state without exposing a placeholder voice-picker tile.
 
 #### Scenario: Opening speed and sleep-timer bottom sheets from Action Dock
 - **WHEN** the user taps the Speed or Sleep Timer tile in the Action Dock
 - **THEN** a modal bottom sheet opens with preset speed chips + fine slider (`0.8x–2.0x`) or sleep duration options including `"Hết chương hiện tại"`, and the active countdown displays live on the Sleep Timer tile
+
+#### Scenario: Opening background music bottom sheet from expanded dock
+- **WHEN** the user taps the `"Nhạc nền"` pill inside `EreaderAudioDock`
+- **THEN** a modal bottom sheet opens displaying the Off option, imported local `.ogg`/`.mp3` tracks with delete buttons (or an empty-library guidance hint if none have been imported), a `"+ Thêm nhạc nền"` import action, and an independent volume slider (`0%–100%`)
+
+#### Scenario: Opening background music bottom sheet on compact mobile footer
+- **WHEN** the user views `EreaderCompactAudioFooter` on a narrow mobile viewport (`<= 360dp`)
+- **THEN** a `>= 48x48dp` background music icon button (`music_note` when active, `music_off` when off) is accessible without truncating the Speed, Sleep Timer, or elapsed/remaining labels, and tapping it opens the same background music bottom sheet
 
 ### Requirement: Inline Playback Error Banner and Reduced-Motion Accessibility
 `FullPlayerView` SHALL display an inline error banner with a `"Thử lại"` action whenever `playbackError` is non-null, honor system Reduced Motion settings, and provide WCAG 2.1 AA touch targets (`>= 48x48dp`) and semantics across all player controls.

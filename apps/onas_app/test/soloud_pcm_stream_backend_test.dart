@@ -186,55 +186,6 @@ class _FakeStreamingSoLoud extends Fake implements soloud.SoLoud {
   void setRelativePlaySpeed(soloud.SoundHandle handle, double speed) {}
 }
 
-class _RoutingFakeBackend implements AudioPlayerBackend {
-  _RoutingFakeBackend(this.engine);
-  final AudioPlayerEngine engine;
-  final StreamController<PlaybackPositionSnapshot> _ctrl =
-      StreamController<PlaybackPositionSnapshot>.broadcast();
-  final List<String> calls = <String>[];
-  bool disposed = false;
-
-  @override
-  Stream<PlaybackPositionSnapshot> get positionStream => _ctrl.stream;
-
-  @override
-  PlaybackPositionSnapshot get currentSnapshot => PlaybackPositionSnapshot.empty;
-
-  @override
-  Future<void> setQueue(
-    List<AudioQueueItem> items, {
-    int initialIndex = 0,
-    int initialPositionMs = 0,
-    bool autoPlay = true,
-  }) async {
-    calls.add('setQueue:${items.length}');
-  }
-
-  @override
-  Future<void> appendQueueItem(AudioQueueItem item) async {}
-
-  @override
-  Future<void> play() async {}
-
-  @override
-  Future<void> pause() async {}
-
-  @override
-  Future<void> stop() async => calls.add('stop');
-
-  @override
-  Future<void> seek({int? segmentIndex, required int positionMs}) async {}
-
-  @override
-  Future<void> setSpeed(double speed) async {}
-
-  @override
-  Future<void> dispose() async {
-    disposed = true;
-    await _ctrl.close();
-  }
-}
-
 void main() {
   group('SoLoudPlayerBackend PCM BufferStream', () {
     test('streams odd-byte chunks aligned as s16le preserved, supports speed/pause/resume, and advances to next WAV', () async {
@@ -346,48 +297,6 @@ void main() {
 
       await pcmCtrl.close();
       await backend.dispose();
-    });
-  });
-
-  group('SwitchableAudioPlayerBackend remote SoLoud routing', () {
-    test('routes to SoLoud when preferSoLoudOverride is enabled without mutating saved engine', () async {
-      final created = <_RoutingFakeBackend>[];
-      final switchable = SwitchableAudioPlayerBackend(
-        initialEngine: AudioPlayerEngine.justAudio,
-        backendFactory: (engine) {
-          final b = _RoutingFakeBackend(engine);
-          created.add(b);
-          return b;
-        },
-      );
-
-      await switchable.setQueue(const [
-        AudioQueueItem(
-          filePath: 'local.wav',
-          tag: PlaybackSegmentTag(segmentId: 'l0'),
-        ),
-      ]);
-      expect(created.last.engine, AudioPlayerEngine.justAudio);
-
-      // Enabling remote override stops just_audio and routes next playback to SoLoud.
-      await switchable.setPreferSoLoudOverride(true);
-      expect(created.first.disposed, isTrue);
-      expect(switchable.engine, AudioPlayerEngine.justAudio);
-      expect(switchable.effectiveEngine, AudioPlayerEngine.soloud);
-
-      await switchable.setQueue(const [
-        AudioQueueItem(
-          filePath: 'remote.wav',
-          tag: PlaybackSegmentTag(segmentId: 'r0'),
-        ),
-      ]);
-      expect(created.last.engine, AudioPlayerEngine.soloud);
-
-      // Disabling override restores saved just_audio engine cleanly.
-      await switchable.setPreferSoLoudOverride(false);
-      expect(switchable.effectiveEngine, AudioPlayerEngine.justAudio);
-
-      await switchable.dispose();
     });
   });
 }

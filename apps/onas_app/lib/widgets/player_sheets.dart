@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../controllers/background_music_controller.dart';
 import '../controllers/player_controller.dart';
 import '../models/audiobook_models.dart';
 import '../theme/onas_theme.dart';
@@ -340,6 +341,192 @@ void _showSleepTimerSheet(BuildContext context, PlayerController controller) {
   );
 }
 
+String _bgmPillLabel(BackgroundMusicController bgm) {
+  if (!bgm.enabled) return 'Nhạc nền';
+  return bgm.selectedTrack?.title ?? 'Nhạc nền';
+}
+
+void _showBackgroundMusicSheet(
+  BuildContext context,
+  BackgroundMusicController bgm,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: ListenableBuilder(
+        listenable: bgm,
+        builder: (ctx, _) {
+          final pct = (bgm.volume * 100).round();
+          final palette = OnasThemeExtension.of(ctx);
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Nhạc nền',
+                    style: Theme.of(ctx).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              if (bgm.lastError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 18,
+                            color: Theme.of(ctx).colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            bgm.lastError!,
+                            style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(ctx).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Semantics(
+                inMutuallyExclusiveGroup: true,
+                selected: !bgm.enabled,
+                child: ListTile(
+                  key: const Key('bgmOptionOff'),
+                  minTileHeight: 48,
+                  leading: Icon(
+                    !bgm.enabled
+                        ? Icons.check_circle_rounded
+                        : Icons.music_off_rounded,
+                  ),
+                  title: const Text('Tắt'),
+                  selected: !bgm.enabled,
+                  onTap: () => bgm.selectTrack(null),
+                ),
+              ),
+              if (!bgm.hasTracks)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    'Chưa có nhạc nền nào. Thêm file .ogg hoặc .mp3 từ máy của bạn.',
+                    key: const Key('bgmEmptyState'),
+                    style: Theme.of(ctx).textTheme.bodyMedium
+                        ?.copyWith(color: palette.primary),
+                  ),
+                )
+              else
+                for (final track in bgm.tracks)
+                  Semantics(
+                    inMutuallyExclusiveGroup: true,
+                    selected: bgm.enabled && bgm.selectedTrackId == track.id,
+                    child: ListTile(
+                      key: Key('bgmOption_${track.id}'),
+                      minTileHeight: 48,
+                      leading: Icon(
+                        bgm.enabled && bgm.selectedTrackId == track.id
+                            ? Icons.check_circle_rounded
+                            : Icons.music_note_rounded,
+                      ),
+                      title: Text(track.title),
+                      subtitle: track.subtitle != null
+                          ? Text(track.subtitle!)
+                          : null,
+                      trailing: IconButton(
+                        key: Key('bgmDelete_${track.id}'),
+                        tooltip: 'Xóa nhạc nền ${track.title}',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: () => bgm.deleteTrack(track.id),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
+                      selected: bgm.enabled && bgm.selectedTrackId == track.id,
+                      onTap: () => bgm.selectTrack(track.id),
+                    ),
+                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('bgmImportBtn'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: bgm.isImporting
+                        ? null
+                        : bgm.importTrackFromPicker,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Thêm nhạc nền'),
+                  ),
+                ),
+              ),
+              const Divider(height: 20),
+              ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Âm lượng nhạc nền',
+                          style: Theme.of(ctx).textTheme.labelLarge,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$pct%',
+                        key: const Key('bgmVolumeLabel'),
+                        style: OnasTheme.tabular(
+                          Theme.of(ctx).textTheme.labelLarge ??
+                              const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Semantics(
+                label: 'Âm lượng nhạc nền',
+                hint: bgm.enabled
+                    ? null
+                    : 'Chọn một bản nhạc nền để điều chỉnh âm lượng',
+                child: Slider(
+                  key: const Key('bgmVolumeSlider'),
+                  value: bgm.volume,
+                  min: 0.0,
+                  max: 1.0,
+                  divisions: 20,
+                  label: '$pct%',
+                  semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+                  onChanged: bgm.enabled ? bgm.setVolume : null,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 void _showPlaybackSpeedSheet(
   BuildContext context,
   PlayerController controller,
@@ -582,16 +769,22 @@ class EreaderCompactAudioFooter extends StatelessWidget {
   const EreaderCompactAudioFooter({
     super.key,
     required this.controller,
+    this.backgroundMusicController,
     this.fontFamily = ReaderFontFamily.beVietnamPro,
   });
 
   final PlayerController controller;
+  final BackgroundMusicController? backgroundMusicController;
   final ReaderFontFamily fontFamily;
 
   @override
   Widget build(BuildContext context) {
+    final bgm = backgroundMusicController;
+    final listenable = bgm != null
+        ? Listenable.merge([controller, bgm])
+        : controller;
     return ListenableBuilder(
-      listenable: controller,
+      listenable: listenable,
       builder: (context, _) {
         final palette = OnasThemeExtension.of(context);
         final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
@@ -660,6 +853,22 @@ class EreaderCompactAudioFooter extends StatelessWidget {
           fontFamily: fontFamily,
           onTap: () => _showSleepTimerSheet(context, controller),
         );
+        final bgmActive = bgm?.enabled ?? false;
+        final bgmTrackTitle = bgm?.selectedTrack?.title;
+        final bgmIconBtn = bgm != null
+            ? IconButton(
+                key: const Key('ereaderFooterBgmBtn'),
+                isSelected: bgmActive,
+                tooltip: bgmActive && bgmTrackTitle != null
+                    ? 'Nhạc nền: $bgmTrackTitle'
+                    : (bgmActive ? 'Nhạc nền đang bật' : 'Nhạc nền'),
+                onPressed: () => _showBackgroundMusicSheet(context, bgm),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                color: palette.secondary,
+                selectedIcon: const Icon(Icons.music_note_rounded, size: 20),
+                icon: const Icon(Icons.music_off_rounded, size: 20),
+              )
+            : null;
         return LayoutBuilder(
           builder: (context, constraints) {
             final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
@@ -675,7 +884,8 @@ class EreaderCompactAudioFooter extends StatelessWidget {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: [speedPill, sleepPill],
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [speedPill, sleepPill, ?bgmIconBtn],
                     ),
                     const SizedBox(height: 8),
                     Align(alignment: Alignment.centerRight, child: timerColumn),
@@ -695,6 +905,10 @@ class EreaderCompactAudioFooter extends StatelessWidget {
                         speedPill,
                         const SizedBox(width: 8),
                         Flexible(child: sleepPill),
+                        if (bgmIconBtn != null) ...[
+                          const SizedBox(width: 4),
+                          bgmIconBtn,
+                        ],
                       ],
                     ),
                   ),
@@ -716,10 +930,12 @@ class EreaderAudioDock extends StatefulWidget {
   const EreaderAudioDock({
     super.key,
     required this.controller,
+    this.backgroundMusicController,
     this.fontFamily = ReaderFontFamily.beVietnamPro,
   });
 
   final PlayerController controller;
+  final BackgroundMusicController? backgroundMusicController;
   final ReaderFontFamily fontFamily;
 
   @override
@@ -736,10 +952,14 @@ class _EreaderAudioDockState extends State<EreaderAudioDock> {
     final colorScheme = Theme.of(context).colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final controller = widget.controller;
+    final bgm = widget.backgroundMusicController;
     final fontFamily = widget.fontFamily;
+    final listenable = bgm != null
+        ? Listenable.merge([controller, bgm])
+        : controller;
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: listenable,
       builder: (context, _) {
         final maxSec = controller.chapterDurationSeconds.clamp(1, 360000);
         final posSec =
@@ -1123,6 +1343,20 @@ class _EreaderAudioDockState extends State<EreaderAudioDock> {
                         fontFamily: fontFamily,
                         onTap: controller.toggleChapterPinned,
                       ),
+                      if (bgm != null)
+                        _EreaderDockPill(
+                          key: const Key('ereaderDockBgmBtn'),
+                          icon: bgm.enabled
+                              ? Icons.music_note_rounded
+                              : Icons.music_off_rounded,
+                          label: _bgmPillLabel(bgm),
+                          semanticLabel: bgm.enabled
+                              ? 'Nhạc nền: ${bgm.selectedTrack?.title ?? 'đang bật'}'
+                              : 'Mở chọn nhạc nền',
+                          selected: bgm.enabled,
+                          fontFamily: fontFamily,
+                          onTap: () => _showBackgroundMusicSheet(context, bgm),
+                        ),
                     ],
                   ),
                 ],

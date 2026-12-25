@@ -6,7 +6,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/prerender_queue_controller.dart';
 import '../controllers/tts_controller.dart';
-import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
 import '../services/router_telemetry_service.dart';
 import '../services/speech_service.dart';
@@ -899,36 +898,6 @@ class _AdvancedSettingsCard extends StatelessWidget {
                       'Tự động: <0.85x phát ngay · 0.85–1.3x đệm sâu · >=1.3x tạo trước',
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: palette.primary),
-                    ),
-                    const SizedBox(height: 14),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'BACKEND PHÁT ÂM THANH',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: palette.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: AudioPlayerEngine.values
-                          .map(
-                            (engine) => ChoiceChip(
-                              label: Text(engine.label),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              selected:
-                                  playerController.audioPlayerEngine == engine,
-                              onSelected: (_) =>
-                                  playerController.setAudioPlayerEngine(engine),
-                            ),
-                          )
-                          .toList(),
                     ),
                     const SizedBox(height: 14),
                     SizedBox(

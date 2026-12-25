@@ -61,10 +61,7 @@ class SoLoudPlayerBackend implements AudioPlayerBackend {
   @override
   PlaybackPositionSnapshot get currentSnapshot => _snapshot;
 
-  Future<void> _ensureInitialized() async {
-    if (_soloud.isInitialized) return;
-    await _soloud.init(lowLatency: false);
-  }
+  Future<void> _ensureInitialized() => ensureSoLoudInitialized(_soloud);
 
   Future<soloud.AudioSource> _loadSourceForIndex(int index) {
     final existing = _loadedSources[index];

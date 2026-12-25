@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../controllers/background_music_controller.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/prerender_queue_controller.dart';
 import '../layout/onas_adaptive_layout.dart';
@@ -23,12 +24,14 @@ class ReaderScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.spec,
+    this.backgroundMusicController,
     this.themeController,
     this.preRenderQueueController,
   });
 
   final PlayerController controller;
   final OnasAdaptiveSpec spec;
+  final BackgroundMusicController? backgroundMusicController;
   final ThemeController? themeController;
   final PreRenderQueueController? preRenderQueueController;
 
@@ -211,6 +214,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     const SizedBox(height: 10),
                     EreaderAudioDock(
                       controller: widget.controller,
+                      backgroundMusicController:
+                          widget.backgroundMusicController,
                       fontFamily: _themeController.readerFontFamily,
                     ),
                     const SizedBox(height: 10),
@@ -266,6 +271,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                   child: EreaderAudioDock(
                     controller: widget.controller,
+                    backgroundMusicController: widget.backgroundMusicController,
                     fontFamily: _themeController.readerFontFamily,
                   ),
                 )
@@ -403,6 +409,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
                         child: EreaderAudioDock(
                           controller: widget.controller,
+                          backgroundMusicController:
+                              widget.backgroundMusicController,
                           fontFamily: fontFamily,
                         ),
                       )
@@ -476,6 +484,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           if (_ereaderAudioVisible)
             EreaderCompactAudioFooter(
               controller: widget.controller,
+              backgroundMusicController: widget.backgroundMusicController,
               fontFamily: fontFamily,
             ),
         ],
@@ -520,6 +529,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             if (_ereaderAudioVisible)
               EreaderCompactAudioFooter(
                 controller: widget.controller,
+                backgroundMusicController: widget.backgroundMusicController,
                 fontFamily: fontFamily,
               ),
           ],

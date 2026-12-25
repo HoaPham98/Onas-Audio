@@ -366,8 +366,8 @@ class _AssetsCard extends StatelessWidget {
             Text(
               status.phase == EnginePhase.ready ||
                       status.phase == EnginePhase.synthesizing
-                  ? 'TTS Engine: audio.cpp ${status.buildVersion} · threads: ${status.threads} · Playback: Flutter ${controller.audioPlayerEngine.label} (file-based)'
-                  : 'TTS Engine: ${status.phase.name} · audio.cpp ${status.buildVersion} · Playback: Flutter ${controller.audioPlayerEngine.label} (file-based)',
+                  ? 'TTS Engine: audio.cpp ${status.buildVersion} · threads: ${status.threads} · Playback: Flutter SoLoud (file-based)'
+                  : 'TTS Engine: ${status.phase.name} · audio.cpp ${status.buildVersion} · Playback: Flutter SoLoud (file-based)',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

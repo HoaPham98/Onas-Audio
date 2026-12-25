@@ -7,7 +7,7 @@ import 'package:onas_app/data/audiobook_repository.dart';
 import 'package:onas_app/data/onas_database.dart';
 import 'package:onas_app/epub/epub_isolate_parser.dart';
 import 'package:onas_app/epub/utterance_packer.dart';
-import 'package:onas_app/services/audio_player_backend.dart';
+import 'package:onas_app/models/bgm_track.dart';
 import 'package:onas_app/services/device_compute_specs.dart';
 import 'package:onas_app/services/engine_telemetry_tracker.dart';
 import 'package:onas_app/services/speech_service.dart';
@@ -224,7 +224,17 @@ void main() {
       await repo.savePackingConfig(
         const UtterancePackingConfig(maxClauseChars: 180),
       );
-      await repo.saveAudioPlayerEngine(AudioPlayerEngine.soloud);
+      await repo.saveBgmEnabled(true);
+      await repo.saveBgmTrackId('rain');
+      await repo.saveBgmVolume(1.5);
+      await repo.saveBgmLibrary(const <BgmTrack>[
+        BgmTrack(
+          id: 'rain',
+          title: 'Mưa đêm',
+          filePath: '/app/bgm/rain.ogg',
+          subtitle: 'OGG',
+        ),
+      ]);
 
       final updatedBooks = await repo.watchBooks().first;
       final updated = updatedBooks.firstWhere((b) => b.id == target.id);
@@ -237,7 +247,11 @@ void main() {
       expect(settings.playbackSpeed, 1.25);
       expect(settings.activeBookId, target.id);
       expect(settings.packingConfig.maxClauseChars, 180);
-      expect(settings.audioPlayerEngine, AudioPlayerEngine.soloud);
+      expect(settings.bgmEnabled, isTrue);
+      expect(settings.bgmTrackId, 'rain');
+      expect(settings.bgmVolume, 1.0);
+      expect(settings.bgmLibrary, hasLength(1));
+      expect(settings.bgmLibrary.first.filePath, '/app/bgm/rain.ogg');
     });
 
     test(

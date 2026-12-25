@@ -9,6 +9,24 @@ status: stable
 
 # Decision & Provenance Log
 
+## 2026-12-25 — SoLoud-Only Audio Stack & Offline User-Imported BGM (`soloud-only-and-offline-bgm`) & Release v0.7.0
+
+- **Removed `just_audio` / `media_kit` (`apps/onas_app/pubspec.yaml`, `lib/main.dart`, `lib/services/audio_player_backend.dart`)**: Dropped `just_audio`, `just_audio_media_kit`, `media_kit_libs_windows_audio`, and `media_kit_libs_linux` (11 packages removed via `flutter pub get`). Removed `AudioPlayerEngine`, `JustAudioPlayerBackend`, `SwitchableAudioPlayerBackend`, the `BACKEND PHÁT ÂM THANH` settings UI, and `audioPlayerEngine` persistence logic (legacy Drift `AppSettings` rows ignored with no DB migration). Added shared `ensureSoLoudInitialized` to coalesce concurrent `SoLoud.instance.init()` calls.
+- **Added offline user-imported BGM subsystem (`.ogg` and `.mp3`, zero copyrighted assets in Git)**:
+  - Removed bundled `assets/audio/bgm/` from `pubspec.yaml` and repo so the open-source tree stays clean.
+  - `lib/models/bgm_track.dart` (`BgmTrack` with local `filePath`, `toJson`/`fromJson`, `encodeBgmLibrary`/`decodeBgmLibrary`, `isSupportedBgmPath`, `findBgmTrackById`).
+  - `lib/services/bgm_library_store.dart` (`BgmLibraryStore`, `LocalBgmLibraryStore` using existing `file_picker` + `path_provider` to copy picked `.ogg`/`.mp3` files into `<app_support_dir>/bgm/` and delete cleanly).
+  - `lib/services/background_music_service.dart` (`BackgroundMusicService`, `SoLoudBackgroundMusicService` using `SoLoud.instance.loadFile(..., mode: LoadMode.disk)`, `setLooping`, `fadeVolume`, zero `pitchShiftFilter` coupling, no `deinit()` on dispose).
+  - `lib/controllers/background_music_controller.dart` (`BackgroundMusicController` with `importTrackFromPicker`/`importTrackFromPath`/`deleteTrack`, syncing with `PlayerController`, clamping volume `0.0–1.0` default `0.2`, persisting global `bgmLibraryJson`, `bgmEnabled`, `bgmTrackId`, `bgmVolume` via Drift `AppSettings`).
+  - `lib/widgets/player_sheets.dart` (`_showBackgroundMusicSheet` with `"+ Thêm nhạc nền"` import button and per-track `48×48dp` delete button, `EreaderAudioDock` pill `Nhạc nền`, `EreaderCompactAudioFooter` 48×48dp icon button) wired via `main.dart` → `OnasShellScreen` → `ReaderScreen`.
+- **Accessibility audit (`flutter_a11y_agent`)**: Applied all 6 fixes in `player_sheets.dart` (single-choice `inMutuallyExclusiveGroup` semantics, live-region error row with icon, excluded duplicate slider label + disabled hint, `Expanded` label for large text scales, `palette.secondary` contrast on compact button, `isSelected` + active track title in tooltip).
+- **Verified Checks**:
+  - `dart analyze` (modified BGM + repository files): `0 errors, 0 warnings` (`2` `prefer_initializing_formals` infos fixed in `bgm_library_store.dart`).
+  - `flutter test --no-pub test/background_music_test.dart test/audiobook_repository_test.dart` (`ONAS_SKIP_NATIVE_BUILD=1`): `21 passed, 0 failed` (format validation, JSON round-trip, real temp file copy/delete, cancel/unsupported-extension rejection, active-track delete, persistence round-trip, dock import/volume/delete widget test, compact `360dp` empty-library test).
+  - Full suite verified prior to user-import pivot (`195/195` passed); manual Task 4.1 listening verification confirmed by user on real `.ogg`/`.mp3` files.
+- **Release v0.7.0**: Bumped `apps/onas_app/pubspec.yaml` to `0.7.0+15`; archived `soloud-only-and-offline-bgm` and synced `offline-background-music`, `flutter-file-based-audio-player`, and `audio-player-controls-ux` specs.
+- **Reference**: [[monorepo-flutter-rust]], `openspec/changes/soloud-only-and-offline-bgm`
+
 ## 2026-12-23 — Router Telemetry Capture (`add-router-telemetry-capture`) & Release v0.6.1
 
 - **Phonemizer v0.6.1 (`crates/onas-core/Cargo.toml`, `Cargo.lock`)**: Bumped `vipocket-phonemizer` from `v0.6.0` to `v0.6.1`, adding the transport-agnostic canonical `v:1` router telemetry producer (`build_router_telemetry`, `TelemetrySink`, `RouterTelemetryHub`, `phonemize_chunks_with_telemetry`) with no new crate dependencies.

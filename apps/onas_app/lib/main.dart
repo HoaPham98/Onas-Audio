@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
-import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
+import 'controllers/background_music_controller.dart';
 import 'controllers/library_controller.dart';
 import 'controllers/player_controller.dart';
 import 'controllers/prerender_queue_controller.dart';
@@ -15,7 +15,6 @@ import 'data/audiobook_repository.dart';
 import 'data/onas_database.dart';
 import 'models/audiobook_models.dart';
 import 'screens/onas_shell_screen.dart';
-import 'services/audio_player_backend.dart';
 import 'services/audio_session_guard.dart';
 import 'services/desktop_media_controls_bridge.dart';
 import 'services/device_compute_specs.dart';
@@ -23,6 +22,7 @@ import 'services/engine_telemetry_tracker.dart';
 import 'services/onas_audio_handler.dart';
 import 'services/router_telemetry_service.dart';
 import 'services/router_telemetry_sink.dart';
+import 'services/soloud_player_backend.dart';
 import 'services/speech_service.dart';
 import 'services/synthesis_scheduler.dart';
 import 'services/tts_asset_manager.dart';
@@ -31,7 +31,6 @@ import 'theme/onas_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  JustAudioMediaKit.ensureInitialized();
 
   AudioSession? audioSession;
   try {
@@ -67,12 +66,8 @@ Future<void> main() async {
   );
   final assetManager = TtsAssetManager(speechService);
   final cacheManager = AudioCacheManager(db);
-  final playerAudioBackend = SwitchableAudioPlayerBackend(
-    initialEngine: settings.audioPlayerEngine,
-  );
-  final ttsAudioBackend = SwitchableAudioPlayerBackend(
-    initialEngine: settings.audioPlayerEngine,
-  );
+  final playerAudioBackend = SoLoudPlayerBackend();
+  final ttsAudioBackend = SoLoudPlayerBackend();
   final telemetryTracker = EngineTelemetryTracker(
     initialPolicy: settings.synthesisPolicy,
     initialTotalSynthMs: settings.telemetryTotalSynthMs,
@@ -98,7 +93,6 @@ Future<void> main() async {
   ttsController = TtsController(
     speechService,
     audioPlayer: ttsAudioBackend,
-    initialAudioEngine: settings.audioPlayerEngine,
     assetManager: assetManager,
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
@@ -132,13 +126,19 @@ Future<void> main() async {
     audioPlayer: playerAudioBackend,
     initialSpeed: settings.playbackSpeed,
     initialVoice: settings.selectedVoice,
-    initialAudioEngine: settings.audioPlayerEngine,
-    onAudioEngineChanged: ttsController.setAudioPlayerEngine,
     assetRootResolver: assetManager.resolveAssetRoot,
     telemetryTracker: telemetryTracker,
     synthesisScheduler: synthesisScheduler,
     localVoiceIdProvider: () => ttsController.effectiveLocalCacheVoiceId,
     sampleRateProvider: () => ttsController.activeSampleRate,
+  );
+  final backgroundMusicController = BackgroundMusicController(
+    playerController: playerController,
+    repository: repo,
+    initialTracks: settings.bgmLibrary,
+    initialEnabled: settings.bgmEnabled,
+    initialTrackId: settings.bgmTrackId,
+    initialVolume: settings.bgmVolume,
   );
   final preRenderQueueController = PreRenderQueueController(
     speechService: speechService,
@@ -209,6 +209,7 @@ Future<void> main() async {
       controller: ttsController,
       libraryController: libraryController,
       playerController: playerController,
+      backgroundMusicController: backgroundMusicController,
       themeController: themeController,
       preRenderQueueController: preRenderQueueController,
       routerTelemetryService: routerTelemetryService,
@@ -221,6 +222,7 @@ Future<void> main() async {
         await audioHandler?.stop();
         await audioHandler?.dispose();
         preRenderQueueController.dispose();
+        backgroundMusicController.dispose();
         playerController.dispose();
         ttsController.dispose();
         libraryController.dispose();
@@ -235,6 +237,7 @@ class OnasApp extends StatefulWidget {
     required this.controller,
     LibraryController? libraryController,
     PlayerController? playerController,
+    this.backgroundMusicController,
     ThemeController? themeController,
     this.preRenderQueueController,
     this.routerTelemetryService,
@@ -246,6 +249,7 @@ class OnasApp extends StatefulWidget {
   final TtsController controller;
   final LibraryController libraryController;
   final PlayerController playerController;
+  final BackgroundMusicController? backgroundMusicController;
   final ThemeController themeController;
   final PreRenderQueueController? preRenderQueueController;
   final RouterTelemetryService? routerTelemetryService;
@@ -294,6 +298,7 @@ class _OnasAppState extends State<OnasApp> with WidgetsBindingObserver {
           home: OnasShellScreen(
             libraryController: widget.libraryController,
             playerController: widget.playerController,
+            backgroundMusicController: widget.backgroundMusicController,
             ttsController: widget.controller,
             themeController: widget.themeController,
             preRenderQueueController: widget.preRenderQueueController,

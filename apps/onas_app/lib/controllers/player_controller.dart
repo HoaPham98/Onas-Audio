@@ -8,6 +8,7 @@ import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
 import '../services/audio_player_backend.dart';
 import '../services/engine_telemetry_tracker.dart';
+import '../services/soloud_player_backend.dart';
 import '../services/speech_service.dart';
 import '../services/synthesis_scheduler.dart';
 import 'chapter_playback_coordinator.dart';
@@ -38,17 +39,12 @@ class PlayerController extends ChangeNotifier {
     ChapterPlaybackCoordinator? coordinator,
     double initialSpeed = 1.0,
     String? initialVoice,
-    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
-    Future<void> Function(AudioPlayerEngine)? onAudioEngineChanged,
     Future<String> Function()? assetRootResolver,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
     String Function()? localVoiceIdProvider,
     int Function()? sampleRateProvider,
   }) : _cacheManager = cacheManager,
-       _audioPlayer = audioPlayer,
-       _audioPlayerEngine = initialAudioEngine,
-       _onAudioEngineChanged = onAudioEngineChanged,
        _telemetryTracker = telemetryTracker,
        _localVoiceIdProvider = localVoiceIdProvider,
        _speed = initialSpeed.clamp(0.8, 2.0),
@@ -63,7 +59,7 @@ class PlayerController extends ChangeNotifier {
         cacheManager != null) {
       _coordinator = ChapterPlaybackCoordinator(
         speechService: speechService,
-        audioPlayer: audioPlayer ?? JustAudioPlayerBackend(),
+        audioPlayer: audioPlayer ?? SoLoudPlayerBackend(),
         repository: _repository,
         cacheManager: cacheManager,
         voiceIdProvider: () => effectiveVoiceId,
@@ -97,8 +93,6 @@ class PlayerController extends ChangeNotifier {
 
   final AudiobookRepository? _repository;
   final AudioCacheManager? _cacheManager;
-  final AudioPlayerBackend? _audioPlayer;
-  final Future<void> Function(AudioPlayerEngine)? _onAudioEngineChanged;
   final EngineTelemetryTracker? _telemetryTracker;
   final String Function()? _localVoiceIdProvider;
   ChapterPlaybackCoordinator? _coordinator;
@@ -112,7 +106,6 @@ class PlayerController extends ChangeNotifier {
   bool _isPlaying = false;
   double _speed;
   String _selectedVoice;
-  AudioPlayerEngine _audioPlayerEngine;
   int? _sleepTimerMinutes;
   int? _sleepRemainingSeconds;
   Timer? _sleepTimer;
@@ -134,7 +127,6 @@ class PlayerController extends ChangeNotifier {
   bool get isPlaying => _isPlaying;
   double get speed => _speed;
   String get selectedVoice => _selectedVoice;
-  AudioPlayerEngine get audioPlayerEngine => _audioPlayerEngine;
   int? get sleepTimerMinutes => _sleepTimerMinutes;
   int? get sleepRemainingSeconds => _sleepRemainingSeconds;
   String? get playbackError => _playbackError;
@@ -465,32 +457,6 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
     await _refreshChapterPinState();
-  }
-
-  Future<void> setAudioPlayerEngine(AudioPlayerEngine engine) async {
-    if (_audioPlayerEngine == engine) return;
-    _audioPlayerEngine = engine;
-    _isPlaying = false;
-    notifyListeners();
-    await _repository?.saveAudioPlayerEngine(engine);
-    try {
-      await _coordinator?.stop();
-    } catch (e) {
-      debugPrint('[OnasAudioEngine] coordinator stop failed: $e');
-    }
-    final player = _audioPlayer;
-    if (player is SwitchableAudioPlayerBackend) {
-      try {
-        await player.switchEngine(engine);
-      } catch (e) {
-        debugPrint('[OnasAudioEngine] switchEngine failed: $e');
-      }
-    }
-    try {
-      await _onAudioEngineChanged?.call(engine);
-    } catch (e) {
-      debugPrint('[OnasAudioEngine] listener sync failed: $e');
-    }
   }
 
   void setSleepTimer(int? minutes) {

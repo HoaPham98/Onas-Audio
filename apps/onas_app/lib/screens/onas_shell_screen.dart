@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controllers/background_music_controller.dart';
 import '../controllers/library_controller.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/prerender_queue_controller.dart';
@@ -23,6 +24,7 @@ class OnasShellScreen extends StatefulWidget {
     super.key,
     required this.libraryController,
     required this.playerController,
+    this.backgroundMusicController,
     required this.ttsController,
     required this.themeController,
     this.preRenderQueueController,
@@ -31,6 +33,7 @@ class OnasShellScreen extends StatefulWidget {
 
   final LibraryController libraryController;
   final PlayerController playerController;
+  final BackgroundMusicController? backgroundMusicController;
   final TtsController ttsController;
   final ThemeController themeController;
   final PreRenderQueueController? preRenderQueueController;
@@ -224,6 +227,7 @@ class _OnasShellScreenState extends State<OnasShellScreen> {
             ),
             ReaderScreen(
               controller: widget.playerController,
+              backgroundMusicController: widget.backgroundMusicController,
               spec: spec,
               themeController: widget.themeController,
               preRenderQueueController: widget.preRenderQueueController,

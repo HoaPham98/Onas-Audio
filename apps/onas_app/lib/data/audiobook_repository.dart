@@ -6,7 +6,7 @@ import 'package:flutter/material.dart' show Color, ThemeMode;
 import '../epub/epub_isolate_parser.dart';
 import '../epub/utterance_packer.dart';
 import '../models/audiobook_models.dart';
-import '../services/audio_player_backend.dart';
+import '../models/bgm_track.dart';
 import '../services/device_compute_specs.dart';
 import '../services/engine_telemetry_tracker.dart';
 import '../src/rust/engine.dart'
@@ -23,7 +23,6 @@ class PersistedAppSettings {
     this.selectedVoice,
     this.activeBookId,
     this.packingConfig = const UtterancePackingConfig(),
-    this.audioPlayerEngine = AudioPlayerEngine.soloud,
     this.readerViewMode = ReaderViewMode.bookPage,
     this.readerFontFamily = ReaderFontFamily.beVietnamPro,
     this.readerFontSize = 18.0,
@@ -40,6 +39,10 @@ class PersistedAppSettings {
     this.viPocketLengthScale = 1.0,
     this.viPocketNoiseScaleW = 0.45,
     this.routerTelemetryEnabled = false,
+    this.bgmEnabled = false,
+    this.bgmTrackId,
+    this.bgmVolume = 0.2,
+    this.bgmLibrary = const <BgmTrack>[],
   });
 
   final ThemeMode themeMode;
@@ -47,7 +50,6 @@ class PersistedAppSettings {
   final String? selectedVoice;
   final String? activeBookId;
   final UtterancePackingConfig packingConfig;
-  final AudioPlayerEngine audioPlayerEngine;
   final ReaderViewMode readerViewMode;
   final ReaderFontFamily readerFontFamily;
   final double readerFontSize;
@@ -64,6 +66,10 @@ class PersistedAppSettings {
   final double viPocketLengthScale;
   final double viPocketNoiseScaleW;
   final bool routerTelemetryEnabled;
+  final bool bgmEnabled;
+  final String? bgmTrackId;
+  final double bgmVolume;
+  final List<BgmTrack> bgmLibrary;
 }
 
 /// Repository mediating between [OnasDatabase] (Drift/SQLite) and UI controllers.
@@ -77,7 +83,6 @@ class AudiobookRepository {
   static const _kSelectedVoice = 'selectedVoice';
   static const _kActiveBookId = 'activeBookId';
   static const _kPackingConfig = 'packingConfigJson';
-  static const _kAudioPlayerEngine = 'audioPlayerEngine';
   static const _kReaderViewMode = 'readerViewMode';
   static const _kReaderFontFamily = 'readerFontFamily';
   static const _kReaderFontSize = 'readerFontSize';
@@ -94,6 +99,10 @@ class AudiobookRepository {
   static const _kViPocketLengthScale = 'viPocketLengthScale';
   static const _kViPocketNoiseScaleW = 'viPocketNoiseScaleW';
   static const _kRouterTelemetryEnabled = 'routerTelemetryEnabled';
+  static const _kBgmEnabled = 'bgmEnabled';
+  static const _kBgmTrackId = 'bgmTrackId';
+  static const _kBgmVolume = 'bgmVolume';
+  static const _kBgmLibraryJson = 'bgmLibraryJson';
 
   static const List<int> _coverPaletteColors = [
     0xFFB45309,
@@ -432,10 +441,6 @@ class AudiobookRepository {
       } catch (_) {}
     }
 
-    final audioPlayerEngine = AudioPlayerEngine.values.firstWhere(
-      (e) => e.name == map[_kAudioPlayerEngine],
-      orElse: () => AudioPlayerEngine.soloud,
-    );
     final readerViewMode = ReaderViewMode.values.firstWhere(
       (m) => m.name == map[_kReaderViewMode],
       orElse: () => ReaderViewMode.bookPage,
@@ -493,6 +498,17 @@ class AudiobookRepository {
             .toDouble();
     final routerTelemetryEnabled =
         (map[_kRouterTelemetryEnabled] ?? '').trim().toLowerCase() == 'true';
+    final bgmEnabled =
+        (map[_kBgmEnabled] ?? '').trim().toLowerCase() == 'true';
+    final rawBgmTrackId = map[_kBgmTrackId]?.trim();
+    final bgmTrackId = (rawBgmTrackId != null && rawBgmTrackId.isNotEmpty)
+        ? rawBgmTrackId
+        : null;
+    final bgmVolume =
+        (double.tryParse(map[_kBgmVolume] ?? '') ?? 0.2)
+            .clamp(0.0, 1.0)
+            .toDouble();
+    final bgmLibrary = decodeBgmLibrary(map[_kBgmLibraryJson]);
 
     return PersistedAppSettings(
       themeMode: themeMode,
@@ -500,7 +516,6 @@ class AudiobookRepository {
       selectedVoice: map[_kSelectedVoice],
       activeBookId: map[_kActiveBookId],
       packingConfig: packingConfig,
-      audioPlayerEngine: audioPlayerEngine,
       readerViewMode: readerViewMode,
       readerFontFamily: readerFontFamily,
       readerFontSize: readerFontSize,
@@ -517,6 +532,10 @@ class AudiobookRepository {
       viPocketLengthScale: viPocketLengthScale,
       viPocketNoiseScaleW: viPocketNoiseScaleW,
       routerTelemetryEnabled: routerTelemetryEnabled,
+      bgmEnabled: bgmEnabled,
+      bgmTrackId: bgmTrackId,
+      bgmVolume: bgmVolume,
+      bgmLibrary: bgmLibrary,
     );
   }
 
@@ -534,9 +553,6 @@ class AudiobookRepository {
 
   Future<void> savePackingConfig(UtterancePackingConfig config) =>
       _putSetting(_kPackingConfig, config.toJsonString());
-
-  Future<void> saveAudioPlayerEngine(AudioPlayerEngine engine) =>
-      _putSetting(_kAudioPlayerEngine, engine.name);
 
   Future<void> saveReaderViewMode(ReaderViewMode mode) =>
       _putSetting(_kReaderViewMode, mode.name);
@@ -589,6 +605,18 @@ class AudiobookRepository {
 
   Future<void> saveRouterTelemetryEnabled(bool enabled) =>
       _putSetting(_kRouterTelemetryEnabled, enabled.toString());
+
+  Future<void> saveBgmEnabled(bool enabled) =>
+      _putSetting(_kBgmEnabled, enabled.toString());
+
+  Future<void> saveBgmTrackId(String? trackId) =>
+      _putSetting(_kBgmTrackId, trackId?.trim() ?? '');
+
+  Future<void> saveBgmVolume(double volume) =>
+      _putSetting(_kBgmVolume, volume.clamp(0.0, 1.0).toDouble().toString());
+
+  Future<void> saveBgmLibrary(List<BgmTrack> tracks) =>
+      _putSetting(_kBgmLibraryJson, encodeBgmLibrary(tracks));
 
   Future<void> _putSetting(String key, String value) async {
     await _db

@@ -380,6 +380,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.byKey(const Key('appVersionTile')));
+        await tester.pumpAndSettle();
         for (var i = 0; i < 7; i++) {
           await tester.tap(find.byKey(const Key('appVersionTile')));
         }

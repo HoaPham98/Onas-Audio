@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.6.1+14
+version: 0.7.0+15
 
 environment:
   sdk: ^3.13.5
@@ -45,10 +45,6 @@ dependencies:
   xml: ^6.5.0
   html: ^0.15.5
   file_picker: ^10.1.2
-  just_audio: ^0.10.6
-  just_audio_media_kit: ^2.1.0
-  media_kit_libs_windows_audio: ^1.0.9
-  media_kit_libs_linux: ^1.2.1
   audio_session: ^0.2.4
   flutter_soloud: ^5.4.3
   audio_service: ^0.18.19
@@ -79,11 +75,6 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
-
-  # To add assets to your application, add an assets section, like this:
-  # assets:
-  #   - images/a_dot_burr.jpeg
-  #   - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

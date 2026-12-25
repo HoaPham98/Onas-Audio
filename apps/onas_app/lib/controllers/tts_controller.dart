@@ -34,7 +34,6 @@ class TtsController extends ChangeNotifier {
   TtsController(
     this._service, {
     AudioPlayerBackend? audioPlayer,
-    AudioPlayerEngine initialAudioEngine = AudioPlayerEngine.soloud,
     TtsAssetManager? assetManager,
     EngineTelemetryTracker? telemetryTracker,
     SynthesisScheduler? synthesisScheduler,
@@ -60,7 +59,6 @@ class TtsController extends ChangeNotifier {
     Future<void> Function()? onLocalVoiceOrEngineChanged,
     bool? isMobilePlatform,
   }) : _audioPlayer = audioPlayer,
-       _audioPlayerEngine = initialAudioEngine,
        _assetManager = assetManager ?? TtsAssetManager(_service),
        _telemetryTracker = telemetryTracker ?? EngineTelemetryTracker(),
        _deviceSpecs = deviceSpecs ?? DeviceComputeSpecs.detect(),
@@ -146,7 +144,6 @@ class TtsController extends ChangeNotifier {
   })? _onViPocketScalesChanged;
   final Future<void> Function()? _onLocalVoiceOrEngineChanged;
   late final SynthesisScheduler _synthesisScheduler;
-  AudioPlayerEngine _audioPlayerEngine;
   ComputeBackendPreference _computeBackend;
   LocalTtsEngineKind _localEngine;
   String _localVoice;
@@ -239,20 +236,6 @@ class TtsController extends ChangeNotifier {
   List<String> get logs => List.unmodifiable(_logs);
   bool get bootstrapped => _bootstrapped;
   bool get isPreviewPlaying => _isPreviewPlaying;
-  AudioPlayerEngine get audioPlayerEngine => _audioPlayerEngine;
-
-  Future<void> setAudioPlayerEngine(AudioPlayerEngine engine) async {
-    if (_audioPlayerEngine == engine) return;
-    _audioPlayerEngine = engine;
-    _isPreviewPlaying = false;
-    final player = _audioPlayer;
-    if (player is SwitchableAudioPlayerBackend) {
-      await player.switchEngine(engine);
-    } else {
-      await player?.stop();
-    }
-    notifyListeners();
-  }
 
   bool get isBusy =>
       _engineStatus.phase == EnginePhase.initializing ||
